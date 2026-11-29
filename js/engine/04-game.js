@@ -1,7 +1,7 @@
 /* ===================== FULL GAME ===================== */
 const unitPool = () => Object.entries(DEFS).filter(([k,d]) => !d.token).flatMap(([k,d]) => Array(Math.max(0, d.n|0)).fill(k));
 const bldPool = () => Object.entries(BDEFS).filter(([k,d]) => !d.always && d.n > 0).flatMap(([k,d]) => Array(Math.max(0, d.n|0)).fill(k));
-const RULES = {target:3, buysPerShop:3, fieldsPerShop:1, citySlots:5, deckCap:5, baseIncome:3, unitDisplay:5, bldgDisplay:5, maxRounds:20, startFields:0};
+const RULES = {target:3, buysPerShop:4, fieldsPerShop:1, citySlots:5, deckCap:5, baseIncome:3, unitDisplay:5, bldgDisplay:5, maxRounds:20, startFields:0};
 /* Game setup: the starting conditions and limits of one game, chosen on the setup screen. A missing value means the
    rule above. Shared: deckCap, city (Caravan slots), uDisp/bDisp (shop display sizes), catchup (the player behind on
    points gets +$catchup at the start of each shop). Per player (pl[0], pl[1]): water (extra water at the start),
