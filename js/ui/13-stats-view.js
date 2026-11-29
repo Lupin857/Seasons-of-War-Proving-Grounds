@@ -198,7 +198,7 @@ const TIPS = {
   press:'Pressure: Adj. edge × Taken, in points. How much the card swings games across every game it shows up in. A strong card that is rarely taken stays low; a popular strong card scores high.',
   adj:'Adjusted edge: how buyers did compared with players in the same position (behind, tied or ahead) when they bought it, in percentage points. Removes most of the "leaders buy it" effect.',
   imp:'Impact: Win % bought minus Win % passed, in percentage points. Needs 20+ purchases and 20+ passes.',
-  take:'Of the Shops where a player could have bought this card on their turn, how often they did.',
+  take:'Of the Shops where a player could have bought this card on their turn, how often they did. Moisture Harvesters and Drifters (always available) count when the player could afford one and had room.',
   n:'How many armies bought this card at least once. Each game has two armies.',
   cost:'Shop price.',
   pick:'Share of all armies that bought this card at least once.',

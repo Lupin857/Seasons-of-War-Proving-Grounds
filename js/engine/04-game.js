@@ -152,6 +152,8 @@ function noteSeen(g, i){
   for (const c of g.disp.b) g.seen[i].add(c.name);
   if (g.mirSeen) for (const c of g.disp.u.concat(g.disp.b)) for (const m of c.mir || []) g.mirSeen[i].add(m);
   for (const by of PEEK_BY){ const pk = peekOf(g, i, by); if (pk) for (const n of pk.cards) g.seen[i].add(n); }
+  // always-available cards (Moisture Harvester, Drifters) count as offered when this player could buy one right now
+  for (const [n, kind, src] of [['Field', 'b', 'field'], ['Recruit', 'u', 'recruit']]) if (buyInfo(g, i, n, kind, src).ok) g.seen[i].add(n);
 }
 // Discard pile holds units and buildings by name; a card's kind and whether a player owns it
 

@@ -124,6 +124,9 @@ TRAINING (evolution strategies, SPRT safety check, hall of fame, learned pairing
   (per unit: Attack wins / Defense holds) and `__raidBase` (all raids). Every game also adds `__habits`
   (buys per round from `g.buyLog`, water left at Shop end from `g.shopLeft`, fight-order spots from `g.battles`).
   `buyLog` and `shopLeft` are in `SEARCH_SKIP`, so search clones don't copy them.
+  Offers (`__offer`, `__lead`: Taken, Adj. edge, Pressure) come from `noteSeen` on each Shop action. Cards that are
+  always available (Moisture Harvester = `Field`, Drifters = `Recruit`) count as offered whenever that player could
+  buy one at that moment (`buyInfo(...).ok`), so they get Pressure too.
 - Raid search enters through `shopMoves`, `planShop`, `evalState`, `poRound` and `mobilizeSearch` (08-search).
   Raid's roster and resource rules stay in 10-raid. The live AI worker reuses the same Shop and Mobilize requests
   and keys the next lineup by game, round and bout.
