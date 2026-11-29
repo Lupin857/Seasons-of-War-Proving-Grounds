@@ -59,6 +59,38 @@ async function shareWithClaude(){
   syncState.busy = false; refreshViews();
 }
 document.addEventListener('click', e => { const t = e.target.closest('[data-act="sync"]'); if (t && !t.disabled) shareWithClaude(); });
+/* Raid card stats: backed up on the server under sync/*-traid, the same way as each game length's stats. Players see
+   the owner's copy; the owner's browser takes the server copy when it has more games (storage cleared, another device). */
+const RAID_SYNC = 'raid';
+async function shareRaidStats(){
+  if (!dbns || isPlayer() || !(raidStats.__games > 0)) return;
+  try{
+    const m = await dbns.doc(syncPath('meta', RAID_SYNC)).get(), theirs = m.exists && m.data().sheet === SHEET_VER ? (m.data().games || 0) : 0;
+    const cleared = LS.get('sow-stats-raid-cleared') || 0;
+    if ((raidStats.__games || 0) < theirs && !(cleared > ((m.exists && m.data().at) || 0))) return;
+    const base = {}; for (const k in raidStats) if (!['__pairs','__adj','__vs'].includes(k)) base[k] = raidStats[k];
+    const parts = {stats:base, pairs:raidStats.__pairs || {}, adj:raidStats.__adj || {}, vs:raidStats.__vs || {}};
+    for (const [k, v] of Object.entries(parts)){ const json = JSON.stringify(v); if (json.length <= 240000) await dbns.doc(syncPath(k, RAID_SYNC)).set({json, at:Date.now()}); }
+    await dbns.doc(syncPath('meta', RAID_SYNC)).set({at:Date.now(), games:raidStats.__games || 0, mode:'raid', page:'Oasis', sheet:SHEET_VER});
+  }catch(e){}
+}
+let raidStatsLoaded = false;
+async function loadRaidStats(){
+  if (!dbns || raidStatsLoaded) return;
+  raidStatsLoaded = true;
+  try{
+    const meta = await dbns.doc(syncPath('meta', RAID_SYNC)).get();
+    if (!meta.exists || meta.data().sheet !== SHEET_VER || (meta.data().games || 0) <= (raidStats.__games || 0)) return;
+    if (!isPlayer() && (LS.get('sow-stats-raid-cleared') || 0) > (meta.data().at || 0)) return;
+    const [s, pr, ad, vs] = await Promise.all(['stats','pairs','adj','vs'].map(k => dbns.doc(syncPath(k, RAID_SYNC)).get()));
+    if (!s.exists) return;
+    const out = jparse(s.data().json);
+    if (pr.exists) out.__pairs = jparse(pr.data().json); if (ad.exists) out.__adj = jparse(ad.data().json); if (vs.exists) out.__vs = jparse(vs.data().json);
+    if ((out.__games || 0) <= (raidStats.__games || 0)) return;
+    raidStats = out; saveRaidStats();
+    if (!$('view-stats').hidden) renderStats();
+  }catch(e){ raidStatsLoaded = false; }
+}
 
 /* ===================== ONE AI EVERYWHERE (db: ai/brain[-t<L>] + aibrain/[t<L>]c<k>) ===================== */
 // Each length's trained AI lives on the server so every device uses the same one. The meta document holds

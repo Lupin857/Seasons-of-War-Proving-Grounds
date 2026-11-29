@@ -33,6 +33,15 @@ function workerMain(){
         postMessage({id:m.id, part:true, stats:one, games:2}); }
       postMessage({id:m.id, score:m.each ? each : s / m.seeds.length, stats:st, games:0}); return;
     }
+    if (m.cmd === 'raid'){
+      // Raid stat games: each finished game's stats go back right away
+      for (let k = 0; k < m.n; k++){
+        const g = safe(() => raidAIGame(m.genome, m.seed + k), null);
+        const one = {}; if (g) recordStats(one, g);
+        postMessage({id:m.id, part:true, stats:one, games:1});
+      }
+      postMessage({id:m.id, score:0, stats:{}, games:0}); return;
+    }
     if (m.cmd !== 'match') return;
     const st = {}; let w = 0;
     for (let k = 0; k < m.n; k++){
@@ -54,6 +63,8 @@ function ensurePool(){
 }
 // a finished game's stats count right away, whether or not the rest of its batch ever finishes
 function takeGames(d, t){
+  // Raid stat games keep their own card stats and don't count as AI training games
+  if (t && t.job && t.job.raid){ mergeStats(d.stats || {}, raidStats); if (t.job === job && d.games){ job.done += d.games; if (!$('view-stats').hidden) renderStats(); } return; }
   mergeStats(d.stats || {}); brain.games += d.games || 0;
   if (d.stats && d.stats.__ctx) brain.ctxEv = deepAdd(brain.ctxEv || {}, d.stats.__ctx);
   if (t && t.job && t.job === job && job.win && t.msg && t.msg.win) mergeStats(d.stats || {}, job.win);
@@ -106,7 +117,7 @@ function mergeStats(st, T){
     if (k === '__ctx') continue;   // buy context goes to the pairing evidence (brain.ctxEv), not the card stats
     if (k === '__first'){ T.__first = deepAdd(T.__first || {}, st[k]); continue; }
     if (k === '__mir'){ T.__mir = deepAdd(T.__mir || {}, st[k]); continue; }
-    if (k === '__offer' || k === '__lead' || k === '__base'){ T[k] = deepAdd(T[k] || {}, st[k]); continue; }
+    if (k === '__offer' || k === '__lead' || k === '__base' || k === '__raid' || k === '__raidBase' || k === '__habits'){ T[k] = deepAdd(T[k] || {}, st[k]); continue; }
     if (k === '__pairs' || k === '__adj' || k === '__units' || k === '__vs' || k === '__sold'){
       const tbl = T[k] || (T[k] = {});
       for (const kk in st[k]){ const s = tbl[kk] || (tbl[kk] = {n:0, w:0}); s.n += st[k][kk].n; s.w += st[k][kk].w; }
@@ -257,12 +268,22 @@ async function startTrain(steps){
 }
 async function startSim(n){
   if (job || isPlayer()) return;
+  if (statView === 'raid') return startRaidSim(n);
   ensurePool();
   job = {kind:'sim', total:n, done:0, stop:false, depth:thinkDepth()};
   refreshViews();
   const tasks = []; for (let k = 0; k < n; k += 10) tasks.push(match(brain.champ, brain.champ, Math.min(10, n - k)));
   await Promise.all(tasks);
   saveBrain(); saveStats(); job = null; refreshViews(); shareWithClaude();
+}
+async function startRaidSim(n){
+  ensurePool();
+  job = {kind:'sim', raid:true, total:n, done:0, stop:false};
+  refreshViews();
+  const seed0 = (Math.random() * 2147483647) | 0, tasks = [];
+  for (let k = 0; k < n; k += 5) tasks.push(task({cmd:'raid', n:Math.min(5, n - k), seed:seed0 + k, genome:brain.champ}));
+  await Promise.all(tasks);
+  saveRaidStats(); job = null; refreshViews(); shareRaidStats();
 }
 function stopJob(){
   if (!job || job.kind === 'lab') return;
@@ -274,6 +295,6 @@ function stopJob(){
     w.terminate(); pending.delete(w.taskId); t.resolve(null);
     return makeWorker();
   });
-  saveStats(); saveBrain(); refreshViews(); pump();
+  saveStats(); saveRaidStats(); saveBrain(); refreshViews(); pump();
 }
 

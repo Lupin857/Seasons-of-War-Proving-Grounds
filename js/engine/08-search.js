@@ -14,7 +14,7 @@
    option stayed best and leads clearly, or every option left is about equal, or the next step won't fit in its
    time or work budget. Options that clearly can't catch up are dropped between steps, so deeper steps only
    separate the real contenders. */
-const SEARCH_SKIP = new Set(['log', 'rec', '_why', '_mobWhy', '_mobLevel', '_es', '_qsD', 'battles', 'lastBattle']);
+const SEARCH_SKIP = new Set(['log', 'rec', '_why', '_mobWhy', '_mobLevel', '_es', '_qsD', 'battles', 'lastBattle', 'buyLog', 'shopLeft']);
 function dcopy(v){
   if (v === null || typeof v !== 'object') return v;
   if (Array.isArray(v)) return v.map(dcopy);

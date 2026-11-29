@@ -25,3 +25,9 @@ Cathedral, Pack Beasts, and miracles sit out this prototype.
 ## AI playtest opponent
 
 Raid uses the standard AI’s card valuation, token placement and gear heuristics. It values buys against the public Attack and Defense rosters and estimates the economy horizon from the distance to eight points. It tests lineups against guesses drawn from public information, evaluates expected points, and may save supplies for the counterattack. This opponent is unrated.
+
+## Card stats
+Balance & stats has a **Mode: Standard / Raid** switch. Raid stat games (Run 200 / 1,000) play whole Raids with the
+default setup and the strongest Raid AI on both seats, using exactly the Play tab's Raid rules (opening Shop,
+transfers, scoring). Raid keeps its own card stats, apart from Standard, and they never train the AI. Extra Raid
+columns per unit: share of raids on Attack, Attack wins and Defense holds (compared with all raids).

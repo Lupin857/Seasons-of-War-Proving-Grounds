@@ -142,6 +142,9 @@ function raidDoBattle(g, record){
   const points = res.result.w === attacker ? res.left[attacker] : 0;
   res.raid = {attacker, points, bout:g.raid.bout};
   g.lastBattle = {w:res.result.w};
+  // card stats: each raid is one battle for the pairs, counters and fight-order tables, marked with who attacked
+  (g.battles || (g.battles = [])).push({w:res.result.w, raid:attacker, d:[0, 1].map(i => g.decks[i].filter(u => u.name !== 'Recruit').map(u => u.name)),
+    c:[0, 1].map(i => Object.keys(g.players[i].city || {}).filter(n => n !== 'Field' && g.players[i].city[n] > 0))});
   g.raid.points[attacker] = points;
   for (const [i, p] of g.players.entries()) raidSpend(p, g.decks[i]);
   g.log.push({t:raidPointsText(g.labels[attacker], points, g.raid.bout === 0), side:attacker});
@@ -273,4 +276,24 @@ function raidAiMobilize(g, i){
     }
   }
   return best;
+}
+
+/* Stat games: one whole Raid between two AIs with the default setup, played exactly as a Raid game on the Play tab
+   (same Shop, opening deal, battles and scoring); both seats use the Raid AI at its strongest. */
+function raidAIGame(genome, seed){
+  const g = newGame({raid:true, genomes:[genome, genome], rnd: seed != null ? mulberry32(seed) : undefined});
+  for (let guard = 0; !g.over && guard < 40; guard++){
+    startShop(g);
+    for (let t = 0; g.phase === 'shop' && t < 80; t++) raidAiShop(g, cur(g));
+    if (g.phase === 'shop'){ g.passed = [true, true]; endShop(g); }
+    for (let bout = 0; bout < 2 && !g.over; bout++){
+      const decks = [0, 1].map(i => raidAiMobilize(g, i) || []);
+      for (const i of [0, 1]) setDeck(g, i, decks[i]);
+      finishMobilize(g);
+      doBattle(g, false);
+      if (!raidNextFight(g)) break;
+    }
+  }
+  if (!g.over){ g.over = true; const [a, b] = g.players.map(p => p.score); g.winner = a === b ? -1 : a > b ? 0 : 1; }
+  return g;
 }

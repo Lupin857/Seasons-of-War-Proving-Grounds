@@ -83,6 +83,18 @@ textarea{width:100%;font-family:var(--f-mono);font-size:.78rem;min-height:90px}
 .flag{display:inline-block;font-family:var(--f-body);font-size:.7rem;line-height:1.3;padding:1px 6px;border-radius:999px;border:1px solid currentColor;vertical-align:1px}
 .flag.hot{color:var(--gules)}
 .flag.trap{color:var(--muted)}
+.flag.v-hot{color:var(--gules);font-weight:700}
+.flag.v-strong{color:var(--or)}
+.flag.v-fine{color:var(--ok)}
+.flag.v-weak{color:var(--azure)}
+.flag.v-trap{color:var(--gules);border-style:dashed}
+.flag.v-na{color:var(--muted);border-style:dotted;opacity:.8}
+/* stats: AI habits panel */
+.habits{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px 22px}
+.habits .wide{grid-column:1/-1}
+.habits h3{margin:0 0 6px}
+.spot{position:relative;display:inline-block;width:90px;height:8px;border-radius:4px;background:var(--sunk);border:1px solid var(--line);vertical-align:middle}
+.spot i{position:absolute;top:-2px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--ink)}
 .tag{font-family:var(--f-mono);font-size:.68rem;padding:1px 5px;border-radius:4px;background:var(--or-soft);color:var(--or);font-weight:600}
 .err{color:var(--gules);font-weight:700}
 
@@ -209,8 +221,8 @@ table.sticky tbody tr:hover td, table.sticky tbody tr:hover .first{background:va
 table.sticky tbody th{text-align:left;font-weight:700;text-transform:none;letter-spacing:0;font-size:.9rem;color:var(--ink);cursor:default}
 table.sticky .cname{display:block}
 table.sticky .ckind{display:block;font-size:.7rem;color:var(--muted);font-weight:400}
-table.sticky .g1,table.sticky .g2,table.sticky .g3{border-left:1px solid var(--line)}
-table.sticky .grp .g1,table.sticky .grp .g2,table.sticky .grp .g3{text-align:center;color:var(--muted)}
+table.sticky .g0,table.sticky .g1,table.sticky .g2,table.sticky .g3,table.sticky .g4{border-left:1px solid var(--line)}
+table.sticky .grp .g0,table.sticky .grp .g1,table.sticky .grp .g2,table.sticky .grp .g3,table.sticky .grp .g4{text-align:center;color:var(--muted)}
 .up{color:var(--ok);font-weight:700} .down{color:var(--gules);font-weight:700} .dim{color:var(--muted);opacity:.7}
 .pts{display:inline-flex;align-items:center;gap:6px;justify-content:flex-end;min-width:5.5em}
 .bar{background:var(--ok)} .bar.lo{background:var(--gules)}

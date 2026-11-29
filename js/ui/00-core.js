@@ -366,6 +366,14 @@ function forgetPairings(names){
   saveBrain(); return n;
 }
 function forgetOpinions(names){ const b = brain.champ && brain.champ.bias; if (!b) return; let n = 0; for (const k of names) if (k in b){ delete b[k]; n++; } if (n) saveBrain(); return n; }
+// Raid keeps its own card stats (one set: Raid is always first to 8), and the Stats page shows Standard or Raid
+let statView = LS.get('oasis-stat-view') === 'raid' ? 'raid' : 'std';
+let raidStats = statsFresh(isPlayer() ? {} : (LS.get('sow-stats-raid-v1') || {}));
+const saveRaidStats = () => {
+  if (isPlayer()) return;
+  raidStats.__sheet = SHEET_VER;
+  try{ localStorage.setItem('sow-stats-raid-v1', JSON.stringify(raidStats)); }catch(e){ statsSaveFailed = true; }
+};
 let statsSaveFailed = false;
 const saveStats = () => {
   if (isPlayer()) return;
