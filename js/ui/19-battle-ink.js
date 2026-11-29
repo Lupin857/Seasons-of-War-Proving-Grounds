@@ -184,6 +184,8 @@
       Q = ln ? [E, {x: E.x + bowL * 1.6, y: E.y + gy * .45}, {x: end.x, y: end.y - gy * .5}, end]
              : [E, {x: E.x, y: E.y + gy * .45}, {x: end.x, y: end.y - gy * .45}, end];
     }
+    const key = [s0, ...Q, tipEnd].map(({x, y}) => x + ',' + y).join(';');
+    if (e.pathGeometry?.key === key) return e.pathGeometry;
     const bend = u => bez(Q, u);
     let bl = 0, bp = bend(0); for (let n = 1; n <= 40; n++){ const q = bend(n / 40); bl += Math.hypot(q.x - bp.x, q.y - bp.y); bp = q; }
     const ce = bend(1), fa = RUN / (bl + RUN);   // the straight run's share of the stroke, by length
@@ -191,7 +193,7 @@
     const HID = .18, pt = t => t < HID ? {x: s0.x + (E.x - s0.x) * t / HID, y: s0.y + (E.y - s0.y) * t / HID} : curve((t - HID) / (1 - HID));
     const nrm = t => { const a = pt(Math.max(0, t - .004)), b = pt(Math.min(1, t + .004)), dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return {x: -dy / l, y: dx / l, tx: dx / l, ty: dy / l}; };
     let len = 0, prev = pt(HID); for (let n = 1; n <= 40; n++){ const q = pt(HID + (1 - HID) * n / 40); len += Math.hypot(q.x - prev.x, q.y - prev.y); prev = q; }
-    return {pt, nrm, HID, len};
+    return e.pathGeometry = {key, pt, nrm, HID, len};
   }
 
   // a note's dabs: out of its card's top (enemy) or bottom (yours), clear of the row, then across to where the note
@@ -201,6 +203,8 @@
     const g = nt.g, el = (abIsSave(g) && bDeckEl(g.ab.s)) || abSrcEl(stage, g.ab); if (!el) return {box};
     const cr = rectIn(el, sr), br = rectIn(box, sr); if (!cr.w || !br.w) return {box};
     const dx = box._inkDX || 0; br.l -= dx; br.cx -= dx;   // the note's resting place, not where its slide has got to
+    const key = [cr.l, cr.t, cr.w, cr.h, br.l, br.t, br.w, br.h].join(',');
+    if (nt.dabGeometry?.key === key) return {...nt.dabGeometry, box};
     const top = br.cy < cr.cy, left = br.cx < cr.cx;
     const E = {x: cr.cx + (left ? -.2 : .2) * cr.w, y: top ? cr.t : cr.t + cr.h}, end = {x: left ? br.l + br.w + 2 : br.l - 2, y: br.cy};
     const rise = Math.abs(end.y - E.y) * .6 * (top ? -1 : 1), run = Math.max(40, Math.abs(end.x - E.x) * .55), Q = [E, {x: E.x, y: E.y + rise}, {x: end.x + (left ? run : -run), y: end.y}, end];
@@ -210,7 +214,8 @@
     const r = rng(nt.i * 31 + 5), dabs = [];
     for (let d = 4; d < acc - 4; d += INK.dabGap) dabs.push({...at(d), f: d / acc, j: (r() - .5) * .5});
     dabs.forEach((q, i) => q.at = (i + .5) / dabs.length);   // an even rhythm
-    return {box, dabs, end, left, side: g.ab.s, src: cr};
+    nt.dabGeometry = {key, dabs, end, left, side:g.ab.s, src:cr};
+    return {...nt.dabGeometry, box};
   }
 
   // ---------- state
@@ -233,14 +238,14 @@
     impact = battle && {battle, k, at:performance.now(), hold:clash?.hold || 0, recoil:clash?.recoil || 220};
     wake();
   };
-  let lastInk = null, lastHtml = '', lastInkU = null, lastHtmlU = '', lastSig = '', lastDabSig = '', strokeCache = null;
-  let lastMask = '', lastStrokes = '', lastLabels = '';
+  let lastInk = null, lastHtml = '', lastSig = '', lastDabSig = '', strokeCache = null;
   const ghosts = [], touched = new Set();
   function restoreNotes(){ touched.forEach(b => { b.style.opacity = ''; b.style.transform = ''; b.style.animation = ''; b._inkDX = 0; arriveShow(b, null, 'now'); }); touched.clear(); }
   // moving on: the last step's ink soaks away (the game may already have redrawn the board, and the layers with it)
   function soakAway(stage){
     const line = stage.querySelector('.line.table');
-    if (lastInkU && line) ghostOf(lastInkU, line, false); lastInkU = null; if (over) over.innerHTML = ''; lastHtmlU = '';
+    if (over?.firstElementChild && line) ghostOf({html:over.innerHTML, w:over.getAttribute('width'), h:over.getAttribute('height')}, line, false);
+    if (over) over.replaceChildren();
     if (lastInk) ghostOf(lastInk, stage, false); lastInk = null; if (layer) layer.innerHTML = ''; lastHtml = '';
   }
   function ghostOf(ink, host, first){
@@ -256,6 +261,100 @@
     const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', cls); s.setAttribute('data-keep', ''); s.setAttribute('aria-hidden', 'true');   // (a redraw leaves it alone)
     if (first) host.insertBefore(s, host.firstChild); else host.appendChild(s);
     return s;
+  }
+
+  function inkAttr(node, name, value){
+    if (node.getAttribute(name) !== value) node.setAttribute(name, value);
+  }
+  function ribbonPoints(e, path, end, growing){
+    const front = .035, steps = 80, base = baseOf(e);
+    let ribbon = e.ribbon;
+    if (ribbon?.path !== path || ribbon.base !== base){
+      const phase = (hash(e.from + e.to) % 997) / 50;
+      const sample = t => {
+        const u = Math.max(0, (t - path.HID) / (1 - path.HID));
+        const tail = u < .66 ? 1 : Math.pow(Math.max(0, 1 - (u - .66) / .34), 1.3);
+        const width = base * (.38 + INK.swell * G(u, .46, .27)) * tail;
+        const rough = side => 1 + INK.rough * .022 * (Math.sin(t * 311 + phase + side * 2.1) + .7 * Math.sin(t * 757 + phase * 1.7 + side));
+        const q = path.pt(t), m = path.nrm(t);
+        const wa = width * rough(0), wb = width * rough(1);
+        return {t, q, ax:m.x * wa, ay:m.y * wa, bx:m.x * wb, by:m.y * wb};
+      };
+      const point = (x, y) => x.toFixed(1) + ',' + y.toFixed(1);
+      const samples = Array.from({length:steps + 1}, (_, i) => {
+        const s = sample(path.HID + (1 - path.HID) * i / steps);
+        s.a = point(s.q.x + s.ax, s.q.y + s.ay);
+        s.b = point(s.q.x - s.bx, s.q.y - s.by);
+        return s;
+      });
+      const full = samples.map(s => s.a).concat(samples.map(s => s.b).reverse()).join(' ');
+      ribbon = e.ribbon = {path, base, samples, full, point, sample};
+    }
+    if (end === 1 && !growing) return ribbon.full;
+    const a = [], b = [];
+    for (const s of ribbon.samples){
+      if (s.t >= end) break;
+      const remaining = end - s.t;
+      if (!growing || remaining >= front){ a.push(s.a); b.push(s.b); }
+      else {
+        const cap = Math.sqrt(remaining / front);
+        a.push(ribbon.point(s.q.x + s.ax * cap, s.q.y + s.ay * cap));
+        b.push(ribbon.point(s.q.x - s.bx * cap, s.q.y - s.by * cap));
+      }
+    }
+    const tip = ribbon.sample(end);
+    const cap = growing ? 0 : 1;
+    a.push(ribbon.point(tip.q.x + tip.ax * cap, tip.q.y + tip.ay * cap));
+    b.push(ribbon.point(tip.q.x - tip.bx * cap, tip.q.y - tip.by * cap));
+    return a.concat(b.reverse()).join(' ');
+  }
+  function strokeNode(e, points, ink, opacity, wedge, waiting){
+    if (!e.strokeNode){
+      const g = document.createElementNS(NS, 'g'), ribbon = document.createElementNS(NS, 'polygon'), head = document.createElementNS(NS, 'path');
+      g.append(ribbon, head);
+      if (e.damage){ g.setAttribute('class', 'ink-hit-arrow'); g.setAttribute('data-target', e.to); }
+      e.strokeNode = g;
+    }
+    const g = e.strokeNode, [ribbon, head] = g.children;
+    inkAttr(g, 'visibility', waiting ? 'hidden' : 'visible');
+    inkAttr(ribbon, 'points', points);
+    inkAttr(ribbon, 'fill', ink);
+    inkAttr(ribbon, 'opacity', opacity);
+    inkAttr(head, 'd', wedge);
+    inkAttr(head, 'fill', ink);
+    return g;
+  }
+  function paintStrokes(over, width, height, faces, strokes, marks, labels){
+    if (!over.firstElementChild){
+      over.innerHTML = '<defs><mask id="inkfaces" maskUnits="userSpaceOnUse" x="-200" y="-200"><rect x="-200" y="-200" fill="#fff"/></mask></defs><g mask="url(#inkfaces)"><g></g><g></g></g><g></g>';
+    }
+    const [defs, masked, readable] = over.children, mask = defs.firstElementChild;
+    const [paths, blots] = masked.children;
+    const w = String(width + 400), h = String(height + 400);
+    for (const target of [mask, mask.firstElementChild]){
+      inkAttr(target, 'width', w);
+      inkAttr(target, 'height', h);
+    }
+    faces.forEach((face, i) => {
+      const type = face.pts ? 'polygon' : 'rect';
+      let shape = mask.children[i + 1];
+      if (shape?.localName !== type){
+        const next = document.createElementNS(NS, type);
+        next.setAttribute('fill', '#000');
+        if (shape) shape.replaceWith(next); else mask.appendChild(next);
+        shape = next;
+      }
+      if (face.pts) inkAttr(shape, 'points', face.pts);
+      else for (const [name, value] of [['x', face.l], ['y', face.t], ['width', face.w], ['height', face.h], ['rx', 8]])
+        inkAttr(shape, name, String(value));
+    });
+    while (mask.children.length > faces.length + 1) mask.lastElementChild.remove();
+    strokes.forEach((stroke, i) => {
+      if (paths.children[i] !== stroke) paths.insertBefore(stroke, paths.children[i] || null);
+    });
+    while (paths.children.length > strokes.length) paths.lastElementChild.remove();
+    if (marks !== blots.inkMarkup){ blots.innerHTML = marks; blots.inkMarkup = marks; }
+    if (labels !== readable.inkMarkup){ readable.innerHTML = labels; readable.inkMarkup = labels; }
   }
 
   // once per step, from where the cards lie: strokes into the same card land apart (spread from where they'd land
@@ -330,7 +429,7 @@
     // no battle on screen: the layers go (they survive redraws on purpose, so the shop's redraw could otherwise take one in)
     if (!stage || !line){
       for (const x of [layer, over]) if (x) x.remove();
-      layer = over = null; lastHtml = lastHtmlU = ''; lastInk = lastInkU = null;
+      layer = over = null; lastHtml = ''; lastInk = null;
       if (!ui.battle){ curK = -1; lastFrame = -1; ui.inkStart = null; plan = curBattle = impact = null; restoreNotes(); }
       if (ghosts.length) wake();
       return;
@@ -339,7 +438,11 @@
     // the strokes lie over the tokens but under the card faces: their own layer inside the (tilted) table, after its rows
     // (re-made if a redraw puts rows after it), with the cards' faces masked out; the dabs go over everything, on the
     // stage (the notes are outside the table)
-    if (!over || over.parentNode !== line || over !== line.lastElementChild && !line.lastElementChild.classList.contains('inkghost')){ if (over) over.remove(); over = layerIn(line, 'inkover', false); lastHtmlU = ''; lastSig = ''; }
+    if (!over) over = layerIn(line, 'inkover', false);
+    else if (over.parentNode !== line || over !== line.lastElementChild && !line.lastElementChild.classList.contains('inkghost')){
+      line.append(over);
+      lastSig = '';
+    }
     if (!layer || layer.parentNode !== stage){ layer = layerIn(stage, 'inklayer', false); lastHtml = ''; lastSig = ''; }
     const width = line.offsetWidth, height = line.offsetHeight;
     sizeLayer(over, width, height);
@@ -379,16 +482,16 @@
     const liveDamage = !!hit && (ui.inkStart === k || now < hit.at + hit.hold + hit.recoil + 175);
     const settleAt = Math.max(0, ...plan.fx.map(e => Math.max(startOf(e), e.seen != null && t0 > 0 ? e.seen : 0) + durOf(e)), ...plan.notes.map(n => startOf(n) + INK.dabTime + INK.slideTime)) + 300;
     // Only faces cover the arrow. Keep its label clear of the HUD even where the trail crosses it.
-    const cards = [...line.querySelectorAll('.card')].filter(c => !c.closest('.deathfly') && c.offsetParent);
+    const cards = plan.fx.length ? [...line.querySelectorAll('.card')].filter(c => !c.closest('.deathfly') && c.offsetParent) : [];
     const faces = cards.map(c => faceIn(c, line)).filter(r => r.w);
     const hud = plan.fx.some(e => e.damage) ? cards.flatMap(c => {
       const hud = c.querySelector(':scope > .hprow');
       return hud ? [faceIn(c, line, hud)] : [];
     }).filter(r => r.w) : [];
     const size = width + 'x' + height;
-    if (plan.inkSize && plan.inkSize !== size) for (const e of plan.fx) if (e.damage){ e.path = e.mark = e.stroke = null; }
+    if (plan.inkSize && plan.inkSize !== size) for (const e of plan.fx) if (e.damage){ e.path = e.mark = null; }
     plan.inkSize = size;
-    const sig = faces.map(r => r.pts || `${r.l},${r.t},${r.w},${r.h}`).join(';') + '#' + (plan.watch || (plan.watch = [...new Set([...plan.fx.flatMap(e => [e.from, e.to, e.via]), ...plan.notes.map(n => n.g.ab.u)].filter(Boolean))])).map(u => { const el = findCard(stage, u); return el ? layoutSig(el, line) : '-'; }).join(';') + '|' + size;
+    const sig = faces.map(r => r.pts || `${r.l},${r.t},${r.w},${r.h}`).join(';') + '#' + (plan.watch || (plan.watch = [...new Set([...plan.fx.flatMap(e => [e.from, e.to, e.via]), ...plan.notes.map(n => n.g.ab.u)].filter(Boolean))])).map(u => { const el = findCard(stage, u); return el ? layoutSig(el, line) : '-'; }).join(';') + '|' + size + ':' + LAB.inkMin + ':' + LAB.inkMax;
     const dabSig = plan.notes.map(nt => { const b = stage.querySelector(`.abbox[data-abi="${nt.i}"]`), el = b && ((abIsSave(nt.g) && bDeckEl(nt.g.ab.s)) || abSrcEl(stage, nt.g.ab));
       if (!b || !el) return '-'; const r = el.getBoundingClientRect(), q = b.getBoundingClientRect(); return [r.left - sr.left, r.top - sr.top, r.width, q.left - sr.left, q.top - sr.top].map(v => Math.round(v)).join(','); }).join(';');
     const settled = !liveDamage && (ui.inkStart == null || hit) && (t0 < 0 || T > settleAt);
@@ -401,14 +504,14 @@
     lastSig = sig; lastDabSig = dabSig;
     const C = {you: cssVar('--azure'), ai: cssVar('--gules'), arm: cssVar('--or'), tr: cssVar('--azure'), sh: cssVar('--muted'), rec: cssVar('--ok'), sil: '#3a3d45'};   // sil: Silence's black ink (deepened like the rest)
     let defs = `<filter id="ink-edge" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="1.3" numOctaves="2" seed="5"/><feDisplacementMap in="SourceGraphic" scale="${INK.rough}"/></filter>`;
-    let out = '', outU = '', readable = '';
-    if (reuse) ({ink:outU, readable} = strokeCache);
+    let out = '', marks = '', readable = '';
+    let strokes = [];
+    if (reuse) ({strokes, marks, readable} = strokeCache);
     else {
     if (!plan.laid) layOut(plan, stage, line);
     const order = plan.fx.map((e, i) => [e, i]).sort((a, b) => {   // later strokes on top; together: yours on top
       const sa = a[0].keep ? -1e9 : startOf(a[0]), sb = b[0].keep ? -1e9 : startOf(b[0]);
       return sa - sb || (VS(a[0].by) === 0) - (VS(b[0].by) === 0) || a[1] - b[1]; });
-    let outL = '';   // blots, numbers and token labels: over all the strokes
     order.forEach(([e, i]) => {
       const e0 = e.keep ? -1e9 : startOf(e);
       const waitingForHit = e.damage && !e.keep && ui.inkStart === k && (!hit || now < hit.at);
@@ -418,16 +521,14 @@
       const raw = e.keep || e.damage ? 1 : (T - Math.max(e0, t0 > 0 ? e.seen : -1e9)) / durOf(e); if (raw <= 0) return;
       // a stopped ability (cut): its stroke sets off in its own ink and stops dead at CUT, where black ink floods over
       // its end; then it fades back (it never arrives, so no wedge)
-      const p = EASE[INK.ease](Math.min(1, raw)), tEnd = pa.HID + (1 - pa.HID) * (e.cut ? Math.min(p, CUT) : p), front = .035;
+      const p = EASE[INK.ease](Math.min(1, raw)), tEnd = pa.HID + (1 - pa.HID) * (e.cut ? Math.min(p, CUT) : p);
       const col = e.sil ? C.sil : e.tok ? (C[e.tok] || C.you) : (VS(e.by) === 0 ? C.you : C.ai);
       const ink = shade(col, -INK.ink), dark = shade(col, -.68);
       const base = baseOf(e);
-      const W = t => { const u = Math.max(0, (t - pa.HID) / (1 - pa.HID)), tail = u < .66 ? 1 : Math.pow(1 - (u - .66) / .34, 1.3); return base * (.38 + INK.swell * G(u, .46, .27)) * tail; };
-      const ph1 = (hash(e.from + e.to) % 997) / 50, rough = (t, side) => 1 + INK.rough * .022 * (Math.sin(t * 311 + ph1 + side * 2.1) + .7 * Math.sin(t * 757 + ph1 * 1.7 + side));
-      const ribbon = (ta, tb, N) => { const A = [], B = [], N0 = N; for (let n = 0; n <= N0; n++){ const t = ta + (tb - ta) * n / N0, q = pa.pt(t), m = pa.nrm(t), cap = p < 1 ? Math.sqrt(Math.max(0, Math.min(1, (tEnd - t) / front))) : 1, w = W(t) * cap; const wa = w * rough(t, 0), wb = w * rough(t, 1); A.push(`${(q.x + m.x * wa).toFixed(1)},${(q.y + m.y * wa).toFixed(1)}`); B.unshift(`${(q.x - m.x * wb).toFixed(1)},${(q.y - m.y * wb).toFixed(1)}`); } return A.concat(B).join(' '); };
       const id = 'ik' + i, r = rng(hash(`${plan.k}:${e.from}:${e.to}:${e.tok}`));
       const cutK = e.cut ? smooth(CUT, 1, p) : 0;   // how far the black ink has flooded the stopped end
-      let solid = e.stroke || `<polygon points="${ribbon(pa.HID, tEnd, 80)}" fill="${ink}"${e.cut ? ` opacity="${(1 - .6 * cutK).toFixed(3)}"` : ''}/>`, text = '';
+      const points = ribbonPoints(e, pa, tEnd, p < 1);
+      let wedge = '', text = '';
       if (e.cut && cutK > 0){
         const cq = pa.pt(tEnd), rr = (6 + base * 2.2) * (.4 + .9 * cutK), cp = [], ph = r() * 6;
         for (let n = 0; n < 28; n++){ const a = n / 28 * Math.PI * 2, rad = rr * (1 + .2 * Math.sin(3 * a + ph) + .1 * Math.sin(7 * a + ph * 2)); cp.push(`${(cq.x + Math.cos(a) * rad).toFixed(1)},${(cq.y + Math.sin(a) * rad * .85).toFixed(1)}`); }
@@ -453,25 +554,23 @@
       }
       // one pressed wedge at the tip, square to the stroke, as it arrives
       const wk = e.cut ? 0 : smooth(.94, 1, p);
-      if (wk > 0 && !e.stroke){
+      if (wk > 0){
         const tip = pa.pt(1), tb = pa.pt(.996), ta = Math.atan2(tip.y - tb.y, tip.x - tb.x), bw = Math.max(2.2, base * .8) * INK.wedge * wk, L2 = 9 * INK.wedge * wk + bw * 1.4, wv = 3.8 * INK.wedge * wk + bw * .7;
         const bx = tip.x - Math.cos(ta) * L2, by = tip.y - Math.sin(ta) * L2, px = -Math.sin(ta), py = Math.cos(ta), fx = tip.x + Math.cos(ta) * 2, fy = tip.y + Math.sin(ta) * 2;
-        solid += `<path d="M${fx},${fy} Q${bx + px * wv * .4},${by + py * wv * .4} ${bx + px * wv},${by + py * wv} Q${bx + Math.cos(ta) * 4},${by + Math.sin(ta) * 4} ${bx - px * wv},${by - py * wv} Q${bx - px * wv * .4},${by - py * wv * .4} ${fx},${fy}Z" fill="${ink}"/>`;
+        wedge = `M${fx},${fy} Q${bx + px * wv * .4},${by + py * wv * .4} ${bx + px * wv},${by + py * wv} Q${bx + Math.cos(ta) * 4},${by + Math.sin(ta) * 4} ${bx - px * wv},${by - py * wv} Q${bx - px * wv * .4},${by - py * wv * .4} ${fx},${fy}Z`;
       }
-      if (e.damage) e.stroke = solid;
       if (e.tok && p >= 1){   // a token: its picture and the count beside the stroke's middle
         const lx = mq.x + mn.x * 16, ly = mq.y + mn.y * 16;
         text += (TOKART[e.tok] ? `<clipPath id="c${id}"><circle cx="${lx}" cy="${ly}" r="10"/></clipPath><circle cx="${lx}" cy="${ly}" r="11.5" fill="${shade(col, -.4)}"/><image href="${TOKART[e.tok]}" x="${lx - 10}" y="${ly - 10}" width="20" height="20" preserveAspectRatio="xMidYMid slice" clip-path="url(#c${id})"/>` : '') +
                 `<text x="${lx + 14}" y="${ly + 5}" font-family="Marcellus, serif" font-size="15" fill="#fff" stroke="${dark}" stroke-width="3" paint-order="stroke">+${e.amt}</text>`;
       }
-      outU += `<g${e.damage ? ` class="ink-hit-arrow" data-target="${e.to}"` : ''}${waitingForHit ? ' visibility="hidden"' : ''}>${solid}</g>`; outL += text;
+      strokes.push(strokeNode(e, points, ink, e.cut ? (1 - .6 * cutK).toFixed(3) : '1', wedge, waitingForHit));
+      marks += text;
     });
-    outU += outL;
     }
-    strokeCache = {ink:outU, readable};
-    const strokes = outU;
-    const mask = strokes ? `<mask id="inkfaces" maskUnits="userSpaceOnUse" x="-200" y="-200" width="${width + 400}" height="${height + 400}"><rect x="-200" y="-200" width="${width + 400}" height="${height + 400}" fill="#fff"/>${faces.map(r => r.pts ? `<polygon points="${r.pts}" fill="#000"/>` : `<rect x="${r.l}" y="${r.t}" width="${r.w}" height="${r.h}" rx="8" fill="#000"/>`).join('')}</mask>` : '';
-    outU = strokes ? `<defs>${mask}</defs><g mask="url(#inkfaces)">${strokes}</g><g>${readable}</g>` : '';
+    strokeCache = {strokes, marks, readable};
+    if (strokes.length) paintStrokes(over, width, height, faces, strokes, marks, readable);
+    else if (over.firstElementChild) over.replaceChildren();
     // notes: dabs pressed one by one out to the note; the note slides in from its corner as they arrive
     for (const nt of plan.notes){
       const n0 = startOf(nt);
@@ -499,19 +598,6 @@
     const html = `<defs>${defs}</defs>${out}`;
     if (html !== lastHtml){ layer.innerHTML = html; lastHtml = html; }
     lastInk = out ? {html, w: layer.getAttribute('width'), h: layer.getAttribute('height')} : null;
-    if (outU !== lastHtmlU){
-      // A moving face changes the mask. Keep the full strokes mounted when only that mask changes.
-      if (!outU || !over.firstElementChild) over.innerHTML = outU;
-      else {
-        const [defsLayer, inkLayer, labelLayer] = over.children;
-        if (mask !== lastMask) defsLayer.innerHTML = mask;
-        if (strokes !== lastStrokes) inkLayer.innerHTML = strokes;
-        if (readable !== lastLabels) labelLayer.innerHTML = readable;
-      }
-      lastHtmlU = outU;
-      lastMask = mask; lastStrokes = strokes; lastLabels = readable;
-    }
-    lastInkU = outU ? {html: outU, w: over.getAttribute('width'), h: over.getAttribute('height')} : null;
   }
   function sizeLayer(svg, width, height){
     if (svg.getAttribute('width') !== String(width)) svg.setAttribute('width', width);
