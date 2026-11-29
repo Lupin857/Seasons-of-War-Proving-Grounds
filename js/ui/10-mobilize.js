@@ -440,12 +440,15 @@ function mzDragGeometry(p){
     p.viewportHeight = innerHeight;
     p.strip = p.deckTargets ? mzStripR(true) : p.strip;
     // Take resting strip midpoints before previews can move any rows. Resize resets the reference layout.
-    p.deckTargets = mzRows().filter(row => row !== p.slot).map(row => {
-      const tuck = parseFloat(getComputedStyle(row).marginTop) || 0;
-      return {row, mid:row.offsetTop + (row.offsetWidth * p.strip - tuck) / 2};
-    });
+    p.deckTargets = mzDeckTargets(p, p.slot);
   }
   return p.geometry = {deck, deckRect, bench, scroll, benchRect, benchLeft:bench.closest('.mobright').getBoundingClientRect().left};
+}
+function mzDeckTargets(p, held){
+  return mzRows().filter(row => row !== held).map(row => {
+    const tuck = parseFloat(getComputedStyle(row).marginTop) || 0;
+    return {row, mid:row.offsetTop + (row.offsetWidth * p.strip - tuck) / 2};
+  });
 }
 function mzDown(e){
   const el = e.target.closest('.mz [data-mz]');
@@ -488,8 +491,8 @@ function mzMove(e){
   if (!p.frame) p.frame = requestAnimationFrame(() => mzDragFrame(p));
 }
 // a card's own box on the screen: a card turned in the desktop bench fan counts as its untilted box round the same centre
-function mzBoxOf(el){
-  const r = el.getBoundingClientRect(), slot = el.closest('.osfanslot');
+function mzBoxOf(el, r = el.getBoundingClientRect()){
+  const slot = el.closest('.osfanslot');
   if (!slot) return {left:r.left, top:r.top, width:r.width, height:r.height, rot:0};
   const w = el.offsetWidth, h = el.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   const tf = getComputedStyle(slot).transform, m = new DOMMatrix(tf === 'none' ? undefined : tf);
@@ -497,20 +500,30 @@ function mzBoxOf(el){
 }
 function mzStart(){
   const p = mzP, el = p.el;
+  p.desktop = !!el.closest('.osdeskmob');
+  // The touch lift scales the source. Clear that scale before measuring a touch pickup.
+  if (p.touch) el.classList.remove('mz-press', 'mz-lift');
+  const fan = el.closest('#mz-bench')?._cardLayout;
+  const box = fan ? el.getBoundingClientRect() : null;
+  const r = p.grip?.r || (box ? mzBoxOf(el, box) : mzBoxOf(el));
+  p.strip = mzStripR();
+  const geometry = p.desktop && mzDragGeometry(p);
+  if (geometry && (p.type === 'deck' || p.type === 'bunit')){
+    p.deckWidth = geometry.deckRect.width;
+    p.viewportWidth = innerWidth;
+    p.viewportHeight = innerHeight;
+    p.deckTargets = mzDeckTargets(p, el);
+  }
   if (p.inspector) closePeek(true);
-  p.drag = true; el.classList.remove('mz-press', 'mz-lift');
-  const r = p.grip?.r || mzBoxOf(el);
+  p.drag = true;
+  if (!p.touch) el.classList.remove('mz-press', 'mz-lift');
   const point = p.grip?.point || matGrabPoint({r, rot:r.rot}, p.x0, p.y0);
   p.dx = point.x; p.dy = point.y;
   p.left = p.x0 - p.dx; p.top = p.y0 - p.dy; p.width = r.width;
-  p.strip = mzStripR();
-  p.desktop = !!el.closest('.osdeskmob');
   p.blocked = p.type === 'bunit' ? mzAddBlock(p.name) : '';
   // the card in your hand: a copy of the same card, art drawn from what's already loaded so it's never blank
   const g = solidArt(el.cloneNode(true), r.width);
-  const fan = el.closest('#mz-bench')?._cardLayout;
   if (fan){
-    const box = el.getBoundingClientRect();
     p.reorder = {fan, original:[...fan.slots], held:el.parentElement,
       dx:p.inspector ? 0 : box.left + box.width / 2 - p.x0,
       dy:p.inspector ? 0 : box.top + box.height / 2 - p.y0};
@@ -582,10 +595,7 @@ function mzStart(){
       row.classList.toggle('mz-ok', !why);
     }
   }
-  if (p.desktop){
-    const geometry = mzDragGeometry(p);
-    if (geometry) for (const el of [geometry.deck, geometry.scroll]) mzDragResize.observe(el);
-  }
+  if (geometry) for (const target of [geometry.deck, geometry.scroll]) mzDragResize.observe(target);
   if (!p.lifted || !p.touch) sfx.pick();
 }
 function mzDragFrame(p, scroll = true){

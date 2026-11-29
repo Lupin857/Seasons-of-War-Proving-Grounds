@@ -38,7 +38,8 @@ global scope and run in the order index.html loads them, exactly like the old in
   player mode, finalized balance, ratings) · `16-new-game` · `17-card-peek-tooltips` (ends with the STARTUP SYNC,
   which must start after every UI file has loaded) · `18-game-menu` (the ☰ menu in the game top bar: the tabs and the
   sound switch while a game is on screen, plus BATTLE CODES: copy / load / replay a battle; after `js/cards-tab.js`) · `19-battle-ink` (the battle's ink strokes and the
-  ability notes' brush dabs, on its own animation loop; it reads the step being started from `ui.inkStart`, set by
+  ability notes' brush dabs. It keeps the SVG strokes and face masks mounted during a step, reuses sampled curves
+  while their endpoints hold still, and sleeps once the effects and board motion settle. It reads the step being started from `ui.inkStart`, set by
   `stepForward`; designed in the "Oasis battle lab: ink helpers" artifact).
   `20-mat-shop` (v89, the one-screen UI: `matShopOn()` enables it when `localStorage.oasisRug` is not '0' and the
   device is a phone ≤640 px or the default-on desktop table preference. The shop, Mobilize and battle sit on one fixed
@@ -68,8 +69,10 @@ global scope and run in the order index.html loads them, exactly like the old in
   glow) · `js/board-settings.js` (`LAB_DEF`, `OASIS_BUILD`, table view, depth, splay, clash, cube hooks) ·
   `js/cards-tab.js` (Cards tab).
 - `cubes.js` (~640 KB): a minified three.js bundle that draws the 3D wooden damage cubes. It exposes
-  `window.OasisCubes` (`warm`, `prepare`, `afterRender`, `settle`, `koNow`). The Play tab loads it at idle after the first board is visible.
-  PeerJS loads when someone opens online play or connects from an invite. Both URLs are stamped in index.html.
+  `window.OasisCubes` (`warm`, `prepare`, `afterRender`, `settle`, `koNow`). The Oasis frame scheduler sleeps
+  after motion and shadow fades settle, then wakes on board redraw, scroll, resize, or visibility changes.
+  Leave the Three.js library section of the bundle intact. The Play tab loads the bundle at idle after the first board
+  is visible. PeerJS loads when someone opens online play or connects from an invite. Both URLs are stamped in index.html.
 - `art/<Oasis name>.webp`: Brian's Dextrous card fronts (750×1037), mirrored from the artifact's `art/` folder.
   `art/table/<Oasis name>.webp` contains 480-pixel-wide phone variants. When replacing a full-size card front,
   resize its variant from the same original. Inspection requests the original. `art/tabmask.svg` is the phone crop shape.
@@ -160,6 +163,7 @@ to a feature live in that feature's file as plain named functions. **Never wrap 
   On a standard desktop purchase against the AI, `matRefreshPurchase` updates the market, stock and turn controls
   while keeping the fitted tabletop. The same post-draw steps launch the payment, purchase flight and refill.
   During the opening Shop exit of an AI match, `mzPrepareDraft` requests the player's Mobilize deck from the AI worker.
+  The desktop Mobilize pickup reads the resting card, deck, and bench geometry before it writes the drag preview.
   The draft applies only to the game and round that started the request.
 - `goFrame(k, glide)` (js/ui/07-battle-steps.js): `labBeforeStep` → `cubesBeforeStep` → `showFrame` (the step
   itself; the save slide-under `deckFly` is in it) → `healRefillAfterStep` → `labAfterStep` (splay glide, `labPrep`).
