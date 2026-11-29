@@ -35,16 +35,16 @@ function addGhost(k, idx, name, price, who, frz){
   if (!ui.ghosts || ui.ghosts.round !== G.round) ui.ghosts = {round:G.round, u:[], b:[]};
   ui.ghosts[k].push(frz ? {idx, name, price, who, frz:true} : {idx, name, price, who});
 }
-const MOVE_SOUND = {i:() => sfx.rustle(), b:v => sfx.coin(v), s:() => sfx.sell(), m:() => sfx.rustle(), v:() => sfx.rustle(), f:() => sfx.rustle(), z:() => sfx.rustle(), r:() => sfx.rustle(), a:() => sfx.sell(), p:() => sfx.wood(), 'raid-transfer':() => sfx.pick()};
+const MOVE_SOUND = {i:() => sfx.rustle(), b:v => sfx.coin(v), s:() => sfx.sell(), m:() => sfx.rustle(), v:() => sfx.rustle(), f:() => sfx.rustle(), z:() => sfx.rustle(), r:() => sfx.rustle(), a:() => sfx.sell(), p:() => sfx.wood(), 'raid-transfer':() => sfx.drop()};
 // Make a shop move for player i, plus what the screen does around it: the ghost card and a sound.
 // vol: how loud a successful move sounds (null: silent); own: a failed move is this screen's player's, so it buzzes.
-function shopMove(i, a, vol, own){
+function shopMove(i, a, vol, own, landingSounds = false){
   const n0 = G.log.length;
   const ok = applyMove(i, a);
   if (ok && a[0] === 'r') redealSeen();
   if (ok) ghostsFrom(i, n0);
   if (vol != null){
-    if (ok && !((a[0] === 'b' || a[0] === 's') && shopCoinEnabled())) MOVE_SOUND[a[0]](vol);
+    if (ok && !landingSounds && !((a[0] === 'b' || a[0] === 's') && shopCoinEnabled())) MOVE_SOUND[a[0]](vol);
     else if (!ok && own) sfx.err();
   }
   return ok;
@@ -53,17 +53,18 @@ function shopMove(i, a, vol, own){
 // otherwise it happens here, and a bought card flies to its new owner.
 // Named playerMove (not doMove): the engine's doMove(g, j, m) shares the page's global scope, and a second
 // function with the same name silently replaced it, so the AI's main-thread search sent its trial moves here.
-function playerMove(a){
+function playerMove(a, landingSounds = false){
   if (raidBuyPrompt(a)) return;
   if (G.net){ netDo(netEncode(a)); return; }
   const S = seat(), n0 = G.log.length;
   snapNow();
-  const ok = shopMove(S, a, 1, true);
+  const ok = shopMove(S, a, 1, true, landingSounds);
   if (ok) motionFrom(S, n0);   // its flights start with the redraw below
   const action = a[0];
   if (action === 'b' || action === 'p' || action === 'i' || (ok && action === 'raid-transfer'))
     afterAction({purchase:ok && action === 'b'});
   else renderPlay();
+  return ok;
 }
 // apply every move both players have made that this page hasn't applied yet
 function netPump(){

@@ -86,6 +86,8 @@
 - Desktop Shop income drops into the banks during the opening. Sale proceeds arc from the departing card
   into its bank. A purchase sends water to the bottom edge of the bought card, where it clinks before the
   card continues to its destination. The flying coins match the scale of the cards' printed water icons.
+  Each group has one clink at the last coin's contact. Playback allows for the recording's lead-in and
+  device audio latency. A group whose last frame was missed drops its expired cue.
   A detached WebGL canvas warms at its animation size when the browser is idle.
 - Desktop mat Mobilize overlaps the market sweep with the bought piles merging. In the lift, the deck, bench fan,
   fight order numbers, labels and controls settle together. Cards and controls take input once those animations
@@ -111,6 +113,10 @@
   draft it was requested for.
 - Flying cards travel **under** the bars, decks, discard pile and banners (use `LAYER` / `flyZ`).
 - Dealt cards come out of their own deck; cards going to the discard pile end at the pile.
+- A pickup sounds when the card lifts. Successful Mobilize drops and Raid transfers use the landing animation
+  for the contact cue. Desktop Shop carryovers, Miracle cards dealt underneath offers, and cards swept off the
+  market also sound at contact. Battle's impact cues follow the contact point on the card animation timeline.
+  Fast-forward cancels a queued clash. A successful move with no animation can sound immediately.
 - On the earlier Shop layout, cleanup (unbought cards to the discard pile), upkeep (hourglass stamps) and the deal overlap in
   fixed windows (`ROUND_FX` in 09-play-screen), so more cards means a tighter stagger, not a longer wait: about 2.5 s
   for a full turnover. Brian tuned these numbers in the "Oasis shop animation lab" artifact (Nov 2026); change them

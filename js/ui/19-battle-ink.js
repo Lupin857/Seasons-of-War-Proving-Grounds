@@ -496,7 +496,7 @@
       if (!b || !el) return '-'; const r = el.getBoundingClientRect(), q = b.getBoundingClientRect(); return [r.left - sr.left, r.top - sr.top, r.width, q.left - sr.left, q.top - sr.top].map(v => Math.round(v)).join(','); }).join(';');
     const settled = !liveDamage && (ui.inkStart == null || hit) && (t0 < 0 || T > settleAt);
     // Transforms can move a card or a note without resizing their boxes. Give finite board motion a final paint.
-    if (!settled || pendingArrival || ghosts.length || ui.animT || matBatBusy() ||
+    if (!settled || pendingArrival || ghosts.length || battleAnimating() || matBatBusy() ||
         stage.getAnimations({subtree:true}).some(a => (a.pending || a.playState === 'running') &&
           Number.isFinite(a.effect?.getComputedTiming().endTime))) wake();
     if (settled && sig === lastSig && dabSig === lastDabSig) return;
