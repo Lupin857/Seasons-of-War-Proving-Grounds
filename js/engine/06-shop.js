@@ -385,12 +385,12 @@ function asSeenBy(g, i, fn){
   try{ return fn(); } finally { o.hand = o._realHand; delete o._realHand; }
 }
 // AI: peek at whichever deck it expects to find more in (ties and empty decks fall back to units)
-function aiBMKind(g, i){
+function aiBMKind(g, i, futureShops){
   if (g._po) return g.uDeck.length ? 'u' : 'b';
   const n = bVal(g.players[i], 'Black Market');
   if (!g.bDeck.length) return 'u';
   if (!g.uDeck.length) return 'b';
-  const gu = bmPeekGain(g, i, n, 'u'), gb = bmPeekGain(g, i, n, 'b');
+  const gu = bmPeekGain(g, i, n, 'u', futureShops), gb = bmPeekGain(g, i, n, 'b', futureShops);
   return gb > gu ? 'b' : 'u';
 }
 function useBMRule(g, i, k){

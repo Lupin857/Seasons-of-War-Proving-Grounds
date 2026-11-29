@@ -83,7 +83,18 @@ Strong Villager [Pipewalker] reference on the same random battles for every pair
 
 ## Raid playtests
 
-The [Raid prototype](raid.md) uses an unrated opponent. It reuses standard card valuation and army assembly. Its shop decisions account for both public rosters and the score, and its lineup search evaluates raid points and supply use across the round.
-When the AI transfers a unit between decks, the transfer is its action for that Shop turn.
+The [Raid prototype](raid.md) reuses Standard's Shop search, lineup permutations, and guesses about the other
+player's order. Raid compares legal purchases and deck assignments, transfers, sales, purchases after a sale, and
+saving Water by estimated game win probability. The Shop first estimates both fights for each option. It then
+samples plausible draws and plays promising options through the current round and up to two more. At the cutoff,
+the score and expected raid points estimate the rest of the race to eight. Saved Water and income matter through
+the purchases they make possible in the simulated Shops.
 
-The difficulty picker also offers Beginner through Master in standard games whose point target has no calibrated ladder. Those levels use the existing AI rungs and play unrated. Raid uses the same difficulty labels with its own lineup search budgets.
+The first Mobilize decision tries different orders and ways to spend supplies, then checks the counterattack with
+what remains. The second decision uses the actual first fight's result and remaining supplies. The AI can see public
+rosters, earlier revealed orders, and its own Black Market peek. It samples unseen market cards and guesses the
+other player's current order. The live Shop and Mobilize searches run in the background when workers are available.
+
+Raid is unrated. Beginner through Master change its thinking budget. Raid stat games use the training budget.
+`node tools/raid-audit.mjs` compares this budget with the old AI, forced buys, a defense-first economy opening, and
+full-game playouts on paired seeds. Its output includes confidence intervals, game length, and the 40-round guard count.

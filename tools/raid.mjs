@@ -137,6 +137,59 @@ vm.runInContext(`
   assert.equal(raidCopies(splitPlayer, 'Fencer', 'defense'), 1);
   assert.equal(raidCopies(splitPlayer, 'Fencer', 'attack'), 3, 'the sale only touches the selected deck');
 
+  const searchShop = makeRaid();
+  const searchPlayer = searchShop.players[0];
+  searchPlayer.city.Field = 1;
+  own(searchShop, 0, 'Fencer', 'attack');
+  raidAddCopy(searchPlayer, 'Fencer', 'defense');
+  own(searchShop, 0, 'Brawler', 'attack');
+  searchShop.disp.u = [{name:'Pikeman'}, {name:'Armored Knight'}];
+  searchShop.refill = false;
+  const moves = shopMoves(searchShop, 0, baseGenome(), 1, true);
+  const roles = (act, name) => moves.filter(m => m.act === act && m.name === name).map(m => m.role).sort().join();
+  assert.equal(roles('buy', 'Pikeman'), 'attack,defense');
+  assert.equal(roles('sell', 'Fencer'), 'attack,defense');
+  assert.equal(roles('transfer', 'Brawler'), 'defense');
+  assert.ok(moves.some(m => m.act === 'pass'));
+  assert.ok(moves.some(m => m.act === 'sellbuy' && m.sn === 'Fencer' && m.sellRole === 'defense' && m.name === 'Armored Knight' && m.role === 'attack'));
+  assert.ok(!moves.some(m => m.act === 'sellbuy' && m.sn === 'Field' && m.name === 'Field'), 'exclude a sale followed by buying back the same card');
+  doMove(searchShop, 0, moves.find(m => m.act === 'sell' && m.name === 'Fencer' && m.role === 'defense'));
+  assert.equal(raidCopies(searchPlayer, 'Fencer', 'attack'), 1);
+  assert.equal(raidCopies(searchPlayer, 'Fencer', 'defense'), 0);
+  assert.equal(cur(searchShop), 0, 'selling is free');
+
+  const searchBattle = makeRaid();
+  own(searchBattle, 0, 'Fencer', 'attack');
+  searchBattle.players[0].score = 7;
+  endShop(searchBattle);
+  const searchResult = evalState(searchBattle, 0, baseGenome(), DEPTH.fast.search, new Map(), {evals:0});
+  assert.equal(searchResult.v, 1, 'a winning Raid is scored after both fights');
+  assert.equal(searchBattle.players[0].score, 7, 'estimation does not play the live game');
+  const hidden = makeRaid();
+  hidden.peek[1] = [{by:'bm', k:'u', cards:[hidden.uDeck.pop()]}];
+  const hiddenView = raidSearchView(hidden, 0, 11);
+  hidden.uDeck.reverse();
+  assert.equal(raidSearchView(hidden, 0, 11).uDeck.join(), hiddenView.uDeck.join());
+  assert.equal(hiddenView.peek[1][0].cards.length, 1, 'the public peek count is still modeled');
+  hidden.uDeck.unshift(...hidden.peek[1][0].cards);
+  hidden.peek[1][0].cards = [hidden.uDeck.pop()];
+  assert.deepEqual(raidSearchView(hidden, 0, 11).peek[1], hiddenView.peek[1], 'private peek identities do not affect the samples');
+  const hiddenPlan = planShop(hidden, 0, baseGenome(), DEPTH.s1.search).opts;
+  hidden.uDeck.reverse();
+  assert.deepEqual(planShop(hidden, 0, baseGenome(), DEPTH.s1.search).opts, hiddenPlan, 'the live market order cannot change a fair decision');
+  hidden.players[0].raidDifficulty = 0;
+  assert.equal(raidSearchDepth(hidden, 0), DEPTH.s1);
+  hidden.players[0].raidDifficulty = 4;
+  assert.equal(raidSearchDepth(hidden, 0), DEPTH.master);
+  const searchLineup = makeRaid();
+  searchLineup.players[0].score = 7;
+  own(searchLineup, 0, 'Fencer', 'attack');
+  own(searchLineup, 0, 'Marksman', 'defense');
+  own(searchLineup, 1, 'Fencer', 'attack');
+  endShop(searchLineup);
+  const line = mobilizeSearch(searchLineup, 0, DEPTH.fast, 1).cands[0].d;
+  assert.equal(validateDeck(searchLineup, 0, line), null, 'shared search uses the active Raid front');
+
   const aiTransfer = makeRaid();
   own(aiTransfer, 0, 'Brawler', 'attack');
   own(aiTransfer, 0, 'Fencer', 'attack');
@@ -145,7 +198,8 @@ vm.runInContext(`
   aiTransfer.passed[1] = true;
   aiTransfer.players[0].money = 30;
   const ai = aiTransfer.players[0], aiMoney = ai.money, aiBuys = baseLeft(aiTransfer.buys[0]);
-  assert.equal(raidAiShop(aiTransfer, 0), true);
+  const transferChoice = shopMoves(aiTransfer, 0, baseGenome(), 1, true).find(m => m.act === 'transfer');
+  assert.equal(doMove(aiTransfer, 0, transferChoice), true);
   assert.equal(ai.raidTransfer, true, 'the AI can choose a transfer for its action');
   assert.equal(aiTransfer.passed[0], false, 'the AI does not pass after transferring');
   assert.deepEqual([ai.money, baseLeft(aiTransfer.buys[0])], [aiMoney, aiBuys], 'the AI does not also buy after transferring');
@@ -222,8 +276,8 @@ vm.runInContext(`
 
   for (const seed of [2, 7, 19, 41, 71, 99]){
     const game = newGame({raid:true, rnd:mulberry32(seed), genomes:[baseGenome(), baseGenome()]});
-    game.players[0].raidDifficulty = seed % RAID_AI_SEARCH.length;
-    game.players[1].raidDifficulty = (seed + 1) % RAID_AI_SEARCH.length;
+    game.players[0].raidDifficulty = seed % AI_DIFFICULTY_RUNGS.length;
+    game.players[1].raidDifficulty = (seed + 1) % AI_DIFFICULTY_RUNGS.length;
     let bought = 0;
     // A legal Raid can keep going if neither side pulls ahead at eight, so bound the simulation here.
     while (!game.over && game.round < 30){
@@ -231,12 +285,12 @@ vm.runInContext(`
       for (let turns = 0; game.phase === 'shop'; turns++){
         assert.ok(turns < 20, 'Raid shop must end');
         const i = cur(game), player = game.players[i], before = player.bought.length;
-        assert.equal(raidAiShop(game, i), true);
+        assert.equal(aiShopTurn(game, i, DEPTH.s1), true);
         bought += player.bought.length - before;
         assert.ok(RAID_ROLES.every(role => raidDeckSize(player, role) <= RAID.deck));
       }
       for (let bout = 0; bout < 2; bout++){
-        const specs = [0, 1].map(i => raidAiMobilize(game, i));
+        const specs = [0, 1].map(i => aiMobilize(game, i, 1, DEPTH.s1));
         fightRaid(game, specs);
         if (bout === 0) assert.equal(raidNextFight(game), true);
       }

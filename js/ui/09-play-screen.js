@@ -740,10 +740,18 @@ function lockDeck(){
     const S = seat(), orders = ui.raidOrders || (ui.raidOrders = [{}, {}]);
     orders[S][raidRole(G, S)] = d.map(u => u.name);
     if (!PP()){
-      sfx.lock(); ui.err = '';
-      showBattle(playBattle(d, raidAiMobilize(G, 1)));
-      ui.bannerOff = false;
-      renderPlay(); toGame(); startAuto(); return;
+      const game = G, round = G.round, bout = G.raid.bout;
+      sfx.lock(); ui.err = ''; ui.planning = true;
+      const decision = aiMobResult();
+      if (AIMOB?.r === undefined) renderPlay();
+      decision.then(r => {
+        if (G !== game || G.round !== round || G.raid.bout !== bout || G.phase !== 'mobilize') return;
+        const deck = r && !r.error && r.deck ? r.deck : aiMobilize(G, 1, 1, playAIDepth());
+        showBattle(playBattle(d, deck));
+        ui.planning = false; ui.bannerOff = false;
+        renderPlay(); toGame(); startAuto();
+      });
+      return;
     }
   }
   if (PP()){

@@ -124,8 +124,11 @@ TRAINING (evolution strategies, SPRT safety check, hall of fame, learned pairing
   (per unit: Attack wins / Defense holds) and `__raidBase` (all raids). Every game also adds `__habits`
   (buys per round from `g.buyLog`, water left at Shop end from `g.shopLeft`, fight-order spots from `g.battles`).
   `buyLog` and `shopLeft` are in `SEARCH_SKIP`, so search clones don't copy them.
-- Raid stat games: `raidAIGame(genome, seed)` (10-raid) plays one whole Raid between two AIs with the default
-  setup, through the same Shop / Mobilize / battle / scoring code as the Play tab.
+- Raid search enters through `shopMoves`, `planShop`, `evalState`, `poRound` and `mobilizeSearch` (08-search).
+  Raid's roster and resource rules stay in 10-raid. The live AI worker reuses the same Shop and Mobilize requests
+  and keys the next lineup by game, round and bout.
+- Raid stat games use `raidAIGame(genome, seed, depth)` (10-raid) and the default Raid setup. The audit tool runs
+  paired seeded games using the same search and scoring.
 
 ## Main UI (`js/ui/`)
 
