@@ -1,6 +1,7 @@
 /* ===================== BATTLE ENGINE ===================== */
 function runBattle(cfgs, record, options){
   if (record === undefined) record = true;
+  const eventsOnly = record === 'events';
   // a recorded battle keeps a copy of both armies as they were sent in: a battle code rebuilds the fight from them
   const cfgCopy = record ? JSON.parse(JSON.stringify(cfgs)) : undefined;
   let uidc = 0;
@@ -140,7 +141,7 @@ function runBattle(cfgs, record, options){
     if (ATK && a > 0 && key(u) === 'Brawler' && ab(u) && !isDead(u)){ u.brawl = 1; }
     // Healing Balm: when the wearer survives an attack, remove up to 2 of that attack's damage
     if (ATK && a > 0 && u.gear === 'Healing Balm' && !isDead(u)) u.balm = (u.balm || 0) + Math.min(2, a);   // Healing Balm: checked in the casualty step, like Brawler
-    if (record && a > 0) hitsLog.push({uid:u.uid, a, heal:Math.max(0, hb - u.dmg), from:OVFROM ? OVFROM.uid : undefined});   // for the damage cubes: the hit, then any heal
+    if (record && !eventsOnly && a > 0) hitsLog.push({uid:u.uid, a, heal:Math.max(0, hb - u.dmg), from:OVFROM ? OVFROM.uid : undefined});   // for the damage cubes: the hit, then any heal
     return a;
   }
   function train(u, src, side){
@@ -570,7 +571,7 @@ function runBattle(cfgs, record, options){
   let stepTag = '';
   const frameIf = label => { if (record && logs.length > logMark) frame(stepTag + label); };
   function frame(label){
-    if (!record) return;
+    if (!record || eventsOnly) return;
     frames.push({label, lines:logs.slice(logMark), hits:hitsLog.splice(0),
       snap:P.map((pl,p) => ({charge:snapU(pl.charge,p), deck:pl.deck.map(u=>snapU(u,p)), grave:pl.grave.map(u=>snapU(u,p)),
         tail:pl.tail.slice(), sil:pl.silence, drums:pl.drums}))});
@@ -626,5 +627,5 @@ function runBattle(cfgs, record, options){
   }
   else log(result.w < 0 ? 'Draw.' : `${P[result.w].nm} ${P[result.w].nm === 'You' ? 'win' : 'wins'} the battle and ${P[result.w].nm === 'You' ? 'score' : 'scores'} 1 point.`, result.w < 0 ? undefined : result.w);
   frame('Result');
-  return {frames, result, left:[left(0), left(1)], cfgs:cfgCopy};
+  return {frames, result, left:[left(0), left(1)], cfgs:cfgCopy, ...(eventsOnly ? {events:logs} : {})};
 }

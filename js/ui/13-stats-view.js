@@ -252,6 +252,8 @@ function drawStats(){
       ${raid ? raidKpisHTML(S) : ''}
       ${syncBarHTML()}
       <div class="row" ${isPlayer() ? 'hidden' : ''}><button type="button" class="primary" data-act="s200" ${busy?'disabled':''}>Run 200 ${raid ? 'Raid ' : ''}stat games</button><button type="button" data-act="s1000" ${busy?'disabled':''}>Run 1,000</button><button type="button" data-act="stop" ${thisJob?'':'disabled'}>Stop</button><span class="note">${thisJob ? `Working… ${job.done} of ${job.total}` : busy ? 'Busy with another job' : `${games.toLocaleString()} games recorded`}</span><span class="grow"></span><button type="button" data-act="clear" ${busy?'disabled':''}>Clear ${raid ? 'Raid ' : ''}stats</button></div>
+      <div class="row" ${isPlayer() ? 'hidden' : ''}><label><input type="checkbox" data-act="record-stats" ${captureStatGames ? 'checked' : ''} ${busy ? 'disabled' : ''}> Record games</label>
+        ${statGameArchives[statView] ? `<button type="button" data-act="download-stats">Download ${statGameArchives[statView].lines.length} game records</button>` : ''}</div>
     </div>
     <div class="panel">
       <div class="row"><span class="seg" role="group" aria-label="Show">${kinds.map(f => `<button type="button" data-act="sf" data-f="${f}" aria-pressed="${statFilter.kind===f}">${f === 'all' ? 'All cards' : f + 's'}</button>`).join('')}</span>
@@ -296,6 +298,8 @@ $('view-stats').addEventListener('click', e => {
   if (s){ const k = s.dataset.sort; statSort = {k, dir: statSort.k === k ? -statSort.dir : (k === 'c' ? 1 : -1)}; renderStats(); return; }
   const t = e.target.closest('[data-act]'); if (!t || t.disabled) return;
   const a = t.dataset.act;
+  if (a === 'record-stats'){ captureStatGames = t.checked; return; }
+  if (a === 'download-stats'){ downloadStatGames(statView); return; }
   if (a === 'sv'){ if (job || calState.busy) return; statView = t.dataset.v === 'raid' ? 'raid' : 'std'; LS.set('oasis-stat-view', statView); renderStats(); return; }
   if (a === 'hr'){ habitRound = +t.dataset.r; renderStats(); return; }
   if (a === 'sf'){ statFilter.kind = t.dataset.f; renderStats(); return; }

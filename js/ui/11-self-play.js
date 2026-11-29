@@ -36,20 +36,21 @@ function workerMain(){
     if (m.cmd === 'raid'){
       // Raid stat games: each finished game's stats go back right away
       for (let k = 0; k < m.n; k++){
-        const g = safe(() => raidAIGame(m.genome, m.seed + k, m.depth), null);
+        const g = safe(() => raidAIGame(m.genome, m.seed + k, m.depth, m.capture), null);
         const one = {}; if (g) recordStats(one, g);
-        postMessage({id:m.id, part:true, stats:one, games:1});
+        postMessage({id:m.id, part:true, stats:one, games:1, record:g?.statTrace ? statGameLine(g) : undefined});
       }
       postMessage({id:m.id, score:0, stats:{}, games:0}); return;
     }
-    if (m.cmd !== 'match') return;
+    if (m.cmd !== 'match' && m.cmd !== 'stat') return;
     const st = {}; let w = 0;
     for (let k = 0; k < m.n; k++){
-      const sw = k % 2, g = safe(() => playAIGame(sw ? m.B : m.A, sw ? m.A : m.B, 8, m.depth), null);
+      const sw = k % 2, seed = m.capture ? m.seed + k : undefined;
+      const g = safe(() => playAIGame(sw ? m.B : m.A, sw ? m.A : m.B, 8, m.depth, seed), null);
       if (!g){ w += 0.5; postMessage({id:m.id, part:true, stats:{}, games:1}); continue; }
       const one = {}; recordStats(one, g);
       const my = sw ? 1 : 0; w += scoreFor(g.winner, my);
-      postMessage({id:m.id, part:true, stats:one, games:1});
+      postMessage({id:m.id, part:true, stats:one, games:1, record:g.statTrace ? statGameLine(g) : undefined});
     }
     postMessage({id:m.id, score:w / m.n, stats:st, games:0});
   };
@@ -57,12 +58,42 @@ function workerMain(){
 const POOL_SIZE = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 2) - 1));
 let pool = [], queue = [], pending = new Map(), nextId = 1, job = null, poolErr = null;
 let poolUrl = null;
+let captureStatGames = false;
+const statGameArchives = {};
+function statGameBatch(mode, n, depth){
+  if (!captureStatGames) return null;
+  return {header:{format:'oasis-stat-games', version:1, mode, build:OASIS_BUILD, started:new Date().toISOString(),
+    requested:n, depth, genome:brain.champ, overrides:ovLen(effOV(), LEN), synergies:SYN, names:OASIS_NAMES,
+    marketFields:['units','supports','scrapyard','peek','frozen'],
+    options:{mo:mode === 'raid' ? false : MIRACLES_ON, bmo:mode === 'raid' ? false : BATTLE_MIR_ON, rf:REFILL_ON}},
+    lines:[]};
+}
+function finishStatGameBatch(J){
+  if (!J.records?.lines.length) return;
+  J.records.header.finished = J.records.lines.length;
+  if (J.stop) J.records.header.stopped = true;
+  statGameArchives[J.records.header.mode] = J.records;
+}
+function downloadStatGames(mode){
+  const batch = statGameArchives[mode];
+  if (!batch) return;
+  const header = batch.header;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(header) + '\n', ...batch.lines], {type:'application/x-ndjson;charset=utf-8'}));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `oasis-${mode}-${header.build}-${header.started.replace(/[:.]/g, '-')}.jsonl`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 function ensurePool(){
   if (pool.length) return;
   for (let k = 0; k < POOL_SIZE; k++) pool.push(makeWorker());
 }
 // a finished game's stats count right away, whether or not the rest of its batch ever finishes
 function takeGames(d, t){
+  if (d.record && t?.job?.records) t.job.records.lines.push(d.record);
   // Raid stat games keep their own card stats and don't count as AI training games
   if (t && t.job && t.job.raid){ mergeStats(d.stats || {}, raidStats); if (t.job === job && d.games){ job.done += d.games; if (!$('view-stats').hidden) renderStats(); } return; }
   mergeStats(d.stats || {}); brain.games += d.games || 0;
@@ -96,7 +127,8 @@ function pump(){
     if (w.busy || !queue.length) continue;
     const t = queue.shift(), id = nextId++;
     pending.set(id, t); w.busy = true; w.taskId = id;
-    w.postMessage(t.msg ? {mo:MIRACLES_ON, bmo:BATTLE_MIR_ON, rf:REFILL_ON, ...t.msg, id, ov:t.ov, syn:SYN} : {cmd:'match', id, A:t.A, B:t.B, n:t.n, depth:t.depth, ov:ovLen(effOV(), LEN), syn:SYN, mo:MIRACLES_ON, bmo:BATTLE_MIR_ON, rf:REFILL_ON});
+    const syn = t.job?.records ? t.job.records.header.synergies : SYN;
+    w.postMessage(t.msg ? {mo:MIRACLES_ON, bmo:BATTLE_MIR_ON, rf:REFILL_ON, ...t.msg, id, ov:t.ov, syn} : {cmd:'match', id, A:t.A, B:t.B, n:t.n, depth:t.depth, ov:ovLen(effOV(), LEN), syn, mo:MIRACLES_ON, bmo:BATTLE_MIR_ON, rf:REFILL_ON});
   }
 }
 function task(msg, ov){ return new Promise(resolve => { queue.push({msg, ov: ov === undefined ? ovLen(effOV(), LEN) : ov, resolve, job}); pump(); }); }
@@ -270,19 +302,29 @@ async function startSim(n){
   if (job || isPlayer()) return;
   if (statView === 'raid') return startRaidSim(n);
   ensurePool();
-  job = {kind:'sim', total:n, done:0, stop:false, depth:thinkDepth()};
+  const depth = thinkDepth(), records = statGameBatch('std', n, depth);
+  const J = job = {kind:'sim', total:n, done:0, stop:false, depth, records};
   refreshViews();
-  const tasks = []; for (let k = 0; k < n; k += 10) tasks.push(match(brain.champ, brain.champ, Math.min(10, n - k)));
+  const tasks = [], seed = records ? (Math.random() * 2147483647) | 0 : null;
+  for (let k = 0; k < n; k += 10){
+    const count = Math.min(10, n - k);
+    tasks.push(records ? task({cmd:'stat', A:brain.champ, B:brain.champ, n:count, depth, capture:true,
+      seed:seed + k, ...records.header.options}, records.header.overrides) : match(brain.champ, brain.champ, count));
+  }
   await Promise.all(tasks);
+  finishStatGameBatch(J);
   saveBrain(); saveStats(); job = null; refreshViews(); shareWithClaude();
 }
 async function startRaidSim(n){
   ensurePool();
-  job = {kind:'sim', raid:true, total:n, done:0, stop:false};
+  const records = statGameBatch('raid', n, DEPTH.train);
+  const J = job = {kind:'sim', raid:true, total:n, done:0, stop:false, records};
   refreshViews();
   const seed0 = (Math.random() * 2147483647) | 0, tasks = [];
-  for (let k = 0; k < n; k += 5) tasks.push(task({cmd:'raid', n:Math.min(5, n - k), seed:seed0 + k, genome:brain.champ, depth:DEPTH.train}));
+  for (let k = 0; k < n; k += 5) tasks.push(task({cmd:'raid', n:Math.min(5, n - k), seed:seed0 + k, genome:brain.champ,
+    depth:DEPTH.train, capture:!!records, ...records?.header.options}, records?.header.overrides));
   await Promise.all(tasks);
+  finishStatGameBatch(J);
   saveRaidStats(); job = null; refreshViews(); shareRaidStats();
 }
 function stopJob(){

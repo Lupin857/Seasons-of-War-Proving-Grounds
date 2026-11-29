@@ -132,6 +132,10 @@ TRAINING (evolution strategies, SPRT safety check, hall of fame, learned pairing
   and keys the next lineup by game, round and bout.
 - Raid stat games use `raidAIGame(genome, seed, depth)` (10-raid) and the default Raid setup. The audit tool runs
   paired seeded games using the same search and scoring.
+- Standard and Raid stat runs can export complete games. The worker sends one compact JSON record per finished game.
+  The download starts with a batch header, then one game per line. Shop records store the starting market and any
+  changes in the order units, Supports, Scrapyard, peeks, and frozen cards. Battle records store the lineup, outcomes,
+  and Chronicle with no replay frames.
 
 ## Main UI (`js/ui/`)
 

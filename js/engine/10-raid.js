@@ -188,14 +188,17 @@ function raidSearchDepth(g, i, depth){
 }
 
 /* Stat games use the same rules and search as the Play tab, with a fixed training budget. */
-function raidAIGame(genome, seed, depth = DEPTH.train){
-  const g = newGame({raid:true, genomes:[genome, genome], rnd: seed != null ? mulberry32(seed) : undefined});
+function raidAIGame(genome, seed, depth = DEPTH.train, capture = false){
+  const g = newGame({raid:true, genomes:[genome, genome], rnd: seed != null ? mulberry32(seed) : undefined, statSeed:capture ? seed : undefined});
   for (let guard = 0; !g.over && guard < 40; guard++){
     startShop(g);
     for (let t = 0; g.phase === 'shop' && t < 80; t++) aiShopTurn(g, cur(g), depth);
     if (g.phase === 'shop'){ g.passed = [true, true]; endShop(g); }
     raidPlayRound(g, (game, i) => aiMobilize(game, i, 1, depth));
   }
-  if (!g.over){ g.over = true; const [a, b] = g.players.map(p => p.score); g.winner = a === b ? -1 : a > b ? 0 : 1; }
+  if (!g.over){
+    if (g.statTrace) g.statTrace.capped = true;
+    g.over = true; const [a, b] = g.players.map(p => p.score); g.winner = a === b ? -1 : a > b ? 0 : 1;
+  }
   return g;
 }
