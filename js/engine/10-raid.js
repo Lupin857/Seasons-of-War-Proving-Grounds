@@ -1,5 +1,5 @@
 /* Raid uses the standard Shop and battle engine with persistent, public deck assignments. */
-const RAID = Object.freeze({target:8, deck:5, siegePrice:2});
+const RAID = Object.freeze({target:8, deck:5});
 const RAID_ROLES = ['attack', 'defense'];
 const raidRoleName = role => role === 'attack' ? 'Attack' : 'Defense';
 
@@ -9,7 +9,6 @@ function raidInit(g){
   g.bDeck = g.bDeck.filter(n => n !== 'Cathedral' && n !== 'Reserve Encampment');
   for (const p of g.players){
     p.raidRoster = {};
-    p.raidSiege = 0;
   }
 }
 
@@ -87,29 +86,6 @@ function raidTransfer(g, i, n, role){
   return true;
 }
 
-function raidSiegeReason(g, i){
-  const p = g.players[i];
-  if (!g.raid || g.phase !== 'shop' || cur(g) !== i || g.passed[i] || altarWaiting(g, i)) return 'Available during your Shop turn.';
-  if (p.raidSiege === 2) return 'Siege Workshop is ready.';
-  if (p.raidSiegeRound === g.round) return 'Finish the Workshop in a later Shop.';
-  if (p.money < RAID.siegePrice) return `Need ${RAID.siegePrice} Water.`;
-  if (baseLeft(g.buys[i]) <= 0 && g.buys[i].carp >= bVal(p, "Carpenter's Guild")) return 'No buys left.';
-  return '';
-}
-
-function raidBuySiege(g, i){
-  if (raidSiegeReason(g, i)) return false;
-  const p = g.players[i], b = g.buys[i], ready = p.raidSiege === 1;
-  noteSeen(g, i);
-  p.money -= RAID.siegePrice;
-  useSlot(b, 'b', baseLeft(b) > 0 ? 'base' : 'carp', '');
-  p.raidSiege++;
-  p.raidSiegeRound = g.round;
-  g.log.push({t:`${g.labels[i]} ${ready ? 'finishes' : 'builds'} the Siege Workshop.`, side:i});
-  nextTurn(g);
-  return true;
-}
-
 function raidBattlePlayer(g, i, role = raidRole(g, i)){
   const p = g.players[i];
   const hand = raidHand(p, role);
@@ -140,7 +116,6 @@ function raidBattleCfg(g, i, role = raidRole(g, i)){
     cfg.yard = 0;
     cfg.drill = 0;
     cfg.infirmary = false;
-    cfg.raidSiege = g.players[i].raidSiege === 2;
   } else cfg.treb = 0;
   return cfg;
 }
@@ -204,7 +179,7 @@ function raidAiPosition(g, i, roster = g.players[i].raidRoster){
 }
 
 function raidAiShop(g, i){
-  const me = g.players[i], foe = g.players[1 - i];
+  const me = g.players[i];
   if (altarWaiting(g, i)) altarPick(g, i, aiAltarPick(me, g.altarPend[i]));
   const position = raidAiPosition(g, i);
   let transfer = null, gain = .35;
@@ -237,9 +212,6 @@ function raidAiShop(g, i){
       if (score > bestScore){ bestScore = score; best = {...o, role}; }
     }
   }
-  const siegeValue = (me.raidSiege === 1 ? 5 : 3.2) + raidDeckSize(foe, 'defense') * .7
-    + bVal(foe, 'Armory') * .5 - RAID.siegePrice * weights.m * .65;
-  if (raidDeckSize(me, 'attack') >= 2 && siegeValue > bestScore && raidBuySiege(g, i)) return true;
   if (best && buy(g, i, best.src, best.idx, null, null, best.role)) return true;
   return pass(g, i);
 }

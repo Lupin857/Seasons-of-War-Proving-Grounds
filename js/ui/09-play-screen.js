@@ -804,7 +804,6 @@ $('view-play').addEventListener('click', e => {
     case 'roll-go': if (!ui.roll || ui.roll.first == null) return; sfx.soft(); bazaarEnterFirstShop(t); return;
     case 'raid-pile': if (G?.raid) matOpenShopPile(t); return;
     case 'raid-transfer': raidTransferUI(t.dataset.name, t.dataset.role); return;
-    case 'raid-siege': playerMove(['raid-siege']); return;
     case 'raid-buy': {
       const pick = ui.raidBuy;
       if (!pick || pick.seat !== seat() || sourceCard(G, seat(), pick.a[1], pick.a[2])?.name !== pick.name) return;

@@ -102,13 +102,6 @@ function raidShopStatusHTML(i){
   return `<small class="raid-shop-status">Bought this shop<br>${left}/${cap} buys left${bonus ? ` · +${bonus} bonus` : ''}</small>`;
 }
 
-function raidSiegeButtonHTML(){
-  const S = seat(), stage = G.players[S].raidSiege;
-  const why = raidSiegeReason(G, S);
-  const label = stage === 2 ? 'Siege ready' : `${stage === 1 ? 'Finish' : 'Build'} siege · ${RAID.siegePrice}`;
-  return `<button type="button" class="raid-siege-btn" data-act="raid-siege" ${why ? 'disabled' : ''} title="${esc(why || label + ' Water')}">${label}</button>`;
-}
-
 async function raidClearBattle(view, battle){
   if (reduceMotion()) return;
   const line = view.querySelector('.stage .line.table');
