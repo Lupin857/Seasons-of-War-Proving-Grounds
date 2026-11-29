@@ -77,9 +77,12 @@
   Battle entrance directly, with the same card gathering and deck landing as a desktop match.
 - Match setup fetches and decodes game art before starting. The layout-specific Shop textures load with the
   card art. A missing image is reported and the game can continue.
+- The first desktop Shop prepares its hidden layout and deal across frames while the dice result is on screen.
+  Once the player continues, it reuses that board and plays the regular opening sequence.
 - Desktop Shop income drops into the banks during the opening. Sale proceeds arc from the departing card
   into its bank. A purchase sends water to the bottom edge of the bought card, where it clinks before the
   card continues to its destination. The flying coins match the scale of the cards' printed water icons.
+  A detached WebGL canvas warms at its animation size when the browser is idle.
 - Desktop mat Mobilize overlaps the market sweep with the bought piles merging. In the lift, the deck, bench fan,
   fight order numbers, labels and controls settle together. Cards and controls take input once those animations
   finish. The vertical deck cards are up to 25% wider than the market cards. A crowded stack tightens the
@@ -96,8 +99,9 @@
   before their top cards splay their attachments.
 - Mobilize drag follows the mouse at its grab point. On desktop, the vertical deck opens room at the numbered
   insertion slot while the unit is still held. Bench cards slide aside using the Shop pile's slot selection, motion and
-  landing. Attachment targeting keeps cards opaque and outlines the unit under the pointer, with its name or the reason
-  for refusal. Spare copies stay on the bench while a token or gear card lifts, and the receiving unit
+  landing. The desktop drag reuses its deck bounds and bench slot centers, tracks the bench scroll offset, and
+  refreshes measurements after a layout change. Attachment targeting keeps cards opaque and outlines the unit under
+  the pointer, with its name or the reason for refusal. Spare copies stay on the bench while a token or gear card lifts, and the receiving unit
   covers the attachment as it slides behind the face. Suggest uses the AI worker when available and applies to the
   draft it was requested for.
 - Flying cards travel **under** the bars, decks, discard pile and banners (use `LAYER` / `flyZ`).
@@ -124,7 +128,8 @@
   spilled through. Ability notes are joined to their card by brush dabs pressed one at a time, which follow the unit
   and the note live; the note slides in as they arrive. Abilities play one after another; one logged after the step's
   first defeat waits until the defeated cards have landed. Moving on, the old ink soaks away; Back shows a step at once;
-  2× halves it all. The old straight arrows and dotted note lines are gone.
+  2× halves it all. The old straight arrows and dotted note lines are gone. Ink and note positioning share frame
+  updates while the battle moves, then wake on play or layout changes.
 - Tokens: a new token splays out from behind the card (`labSplayIn`); one more of a kind already there splays out on top
   of it and the count goes up as it lands (the token underneath never disappears). A Shield that stops a hit glows gold
   like an ability; when you move on it cracks and its halves (copies of the token, cut to what showed) tumble up and away
@@ -132,6 +137,7 @@
 - A defeated card flies to the graveyard inside the tilted table (same perspective as the cards), re-aiming every frame
   at its card in the pile. Sand Sailor slides a full card width out of its deck (left for yours, right for the
   opponent's), over the new top card, then back in under it. Each graveyard's pile sits level with its row's charging card.
+  Normal Battle steps copy cards only when a flip or deck flight may need the old face.
 - Flips are real 3D turns (pattern in docs/code-map.md). The slide into the charge zone starts slow.
 - Damage cubes: real 3D wooden cubes dropped straight onto the top card with a random starting angle, contained on
   it; lifted upward to remove; a defeated unit's cubes lift as its card flips to the graveyard. Shadows fade in.
@@ -160,6 +166,8 @@
 - **Nothing on the board moves.** Every charge and deck spot always keeps room for the biggest stack a card can have
   (`STACK_MAX` = 5 bands: copies, gear, Might, Training, Shield), on desktop and phone, in every splay
   (`labFixedRoom`). Duplicate copies share one band with a "×2" count, like tokens. Zone labels are one fixed height.
+  The desktop mat measures one frame per layout. The layout accounts for both graveyards and whether each deck
+  and charge spot is empty, has an art card, or has a plain card.
   Row heights only ever grow (`window.__rowKeep`), never shrink between battles. Check board changes with a
   headless test that a card and the empty outline sit at the same pixel spot in every step, on both sides.
 - Empty outlines (deck "Deck empty", charge and graveyard "Empty", in the zone-label lettering) are part of the
