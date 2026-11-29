@@ -1048,6 +1048,9 @@ function matDragOver(p, e){
   };
   if (p.raidTargets){
     const targets = raidShopDropTargets(p.card);
+    for (const previous of p.raidTargets) if (!targets.includes(previous)) previous.classList.remove('osdrop', 'osover');
+    for (const target of targets) if (!p.raidTargets.includes(target)) target.classList.add('osdrop');
+    p.raidTargets = targets;
     if (p.target) p.target.classList.remove('osover');
     p.target = targets.find(hit) || null;
     return !!p.target;
@@ -1211,7 +1214,7 @@ function matDragArm(e, card, inspector, face){
 $('view-play').addEventListener('pointerdown', e => {
   const mobileRaid = G?.raid && !matDesk() && matShopOn() ? e.target.closest('.osshop .osmkt .mcard[data-ck]') : null;
   const card = matDeskShopCard(e.target) || e.target.closest('.osdeckfan-card') || mobileRaid;
-  if (card && !e.target.closest('.ostag, .osright button, .osdeckfan[data-pile=discard], .osdeckfan[data-raid-pile]')) matDragArm(e, card);
+  if (card && !e.target.closest('.ostag, .osright button, .raid-pile, .osdeckfan[data-pile=discard], .osdeckfan[data-raid-pile]')) matDragArm(e, card);
 });
 window.addEventListener('pointermove', e => {
   const p = MATDRAG.p; if (!p || e.pointerId !== p.pid) return;
