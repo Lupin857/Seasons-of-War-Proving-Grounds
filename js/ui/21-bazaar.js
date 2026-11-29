@@ -53,11 +53,6 @@ function bazaarFlightCard(card){
   card.classList.remove('canbuy');
 }
 
-function bazaarDiscardFace(name){
-  const kind = DEFS[name] ? 'u' : BDEFS[name] ? 'b' : '';
-  return kind ? `<span class="mcard ${kind} osdiscardface">${cardFace(name, kind, 0, true)}</span>` : '';
-}
-
 function bazaarPreload(){
   if (bazaarRugImage) return;
   bazaarRugImage = new Image();
