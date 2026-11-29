@@ -87,10 +87,15 @@ function sourceCard(g, i, src, idx){
 }
 
 function shopAct(name, rule, g, i, args){
-  if (!SHOP_WATCH) return rule(g, i, ...args);
-  const t = SHOP_WATCH.before(g, i, name, args);
-  const r = rule(g, i, ...args);
-  SHOP_WATCH.after(t, r);
+  if (!SHOP_WATCH && !g.statTrace) return rule(g, i, ...args);
+  const t = SHOP_WATCH?.before(g, i, name, args), water = g.players[i].money;
+  const trace = g.statTrace, outer = trace && !trace.inAction;
+  if (outer) trace.inAction = true;
+  let r;
+  try{ r = rule(g, i, ...args); }
+  finally { if (outer) trace.inAction = false; }
+  SHOP_WATCH?.after(t, r);
+  if (outer && r !== false) statGameAction(g, i, name, args, water);
   return r;
 }
 function buy(g, i, ...a){ return shopAct('buy', buyRule, g, i, a); }
@@ -551,7 +556,12 @@ function battleCfg(g, i){
   return {units:g.decks[i], spells:(g.spells && g.spells[i]) || [], treb:bLvl(p,'Trebuchet'), yard:bVal(p,'Training Yard'), drill:bVal(p,'Muster Hall'), infirmary:!!p.city.Infirmary, label:g.labels[i]};
 }
 function doBattle(g, record){
-  if (g.raid) return raidDoBattle(g, record);
+  if (g.statTrace) record = 'events';
+  if (g.raid){
+    const res = raidDoBattle(g, record);
+    if (g.statTrace) statGameFight(g, res);
+    return res;
+  }
   const res = runBattle([battleCfg(g,0), battleCfg(g,1)], record);
   const w = res.result.w;
   g.lastBattle = {w, res};
@@ -570,7 +580,11 @@ function doBattle(g, record){
     const L = t[0] > t[1] ? 0 : 1;
     if (!g.players[L].city.Cathedral || g.players[L].wonLast){ g.winner = L; g.over = true; }
   }
-  if (!g.over && g.round >= RULES.maxRounds){ g.over = true; g.winner = t[0] === t[1] ? -1 : (t[0] > t[1] ? 0 : 1); }
+  if (!g.over && g.round >= RULES.maxRounds){
+    if (g.statTrace) g.statTrace.capped = true;
+    g.over = true; g.winner = t[0] === t[1] ? -1 : (t[0] > t[1] ? 0 : 1);
+  }
   g.phase = g.over ? 'over' : 'shop';
+  if (g.statTrace) statGameFight(g, res);
   return res;
 }

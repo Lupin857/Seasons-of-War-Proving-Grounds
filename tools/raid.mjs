@@ -305,6 +305,35 @@ vm.runInContext(`
   assert.equal(defense.players[0].score, 0);
   assert.equal(defense.players[1].score, 0);
 
+  for (const raid of [false, true]){
+    const create = statSeed => newGame({raid, rnd:mulberry32(31), statSeed, genomes:[baseGenome(), baseGenome()]});
+    const traced = create(31), ordinary = create();
+    for (const game of [traced, ordinary]){
+      if (!raid){ autoRound(game, 8, DEPTH.s1); continue; }
+      startShop(game);
+      while (game.phase === 'shop') aiShopTurn(game, cur(game), DEPTH.s1);
+      raidPlayRound(game, raidQuickDeck);
+    }
+    assert.deepEqual(traced.battles, ordinary.battles);
+    assert.deepEqual(traced.players.map(p => p.score), ordinary.players.map(p => p.score));
+    assert.equal(simClone(traced).statTrace, undefined);
+    const line = statGameLine(traced), rec = JSON.parse(line), round = rec.rounds[0];
+    assert.equal(line.split(String.fromCharCode(10)).length, 2, 'one compact line per game, with a newline');
+    assert.equal(rec.seed, 31);
+    assert.equal(round.market.length, 5);
+    assert.ok(round.actions.some(a => a.action === 'pass'));
+    assert.equal(round.fights.length, raid ? 2 : 1);
+    for (const f of round.fights){
+      assert.equal(f.cfg.length, 2);
+      assert.ok(f.events.length > 0);
+      assert.equal(f.frames, undefined);
+      if (raid){
+        assert.equal(f.raid.points, f.winner === f.raid.attacker ? f.left[f.raid.attacker] : 0);
+      }
+    }
+    if (raid) assert.notEqual(round.fights[0].raid.attacker, round.fights[1].raid.attacker);
+  }
+
   for (const seed of [2, 7, 19, 41, 71, 99]){
     const game = newGame({raid:true, rnd:mulberry32(seed), genomes:[baseGenome(), baseGenome()]});
     game.players[0].raidDifficulty = seed % AI_DIFFICULTY_RUNGS.length;

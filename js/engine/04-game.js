@@ -46,6 +46,7 @@ function newGame(o){
   const g = newGame0(o);
   applySetup(g, o.su);
   if (o.raid) raidInit(g);
+  if (o.statSeed != null) g.statTrace = {seed:o.statSeed, rounds:[]};
   return g;
 }
 function newGame0(o){
@@ -76,6 +77,7 @@ function applySetup(g, su){
 const cur = g => g.order[g.turnIdx];
 
 function startShop(g){
+  const startLog = g.log.length;
   g.round++; g.phase = 'shop';
   if (g.raid) raidResetRound(g);
   for (const p of g.players) p.money += Math.max(0, income(p));
@@ -115,6 +117,34 @@ function startShop(g){
   g.shopLead = [0,1].map(i => total(g.players[i]) - total(g.players[1-i]));
   g.log.push({t:`Round ${g.round}. ${g.labels[first]} ${g.labels[first] === 'You' ? 'shop' : 'shops'} first.`});
   if (catchMsg) g.log.push(catchMsg);
+  if (g.statTrace){
+    const market = statGameMarket(g);
+    g.statTrace.rounds.push({round:g.round, first, score:g.players.map(total), market:JSON.parse(market), buys:g.buys.map(b => ({...b})),
+      players:g.players.map(p => ({water:p.money, income:income(p), units:{...p.hand}, supports:{...p.city},
+        ...(g.raid ? {roster:JSON.parse(JSON.stringify(p.raidRoster))} : {}),
+        gear:{...p.gear}, miracles:p.mir.slice()})),
+      actions:[], fights:[], opening:g.log.slice(startLog)});
+    g.statTrace.market = market;
+    g.statTrace.logAt = g.log.length;
+  }
+}
+function statGameMarket(g){ return JSON.stringify([g.disp.u, g.disp.b, g.muster, g.peek, g.frozen]); }
+function statGameAction(g, i, action, args, water){
+  const rec = g.statTrace, shop = rec.rounds.at(-1), market = statGameMarket(g);
+  shop.actions.push({i, action, args, water, after:g.players[i].money, events:g.log.slice(rec.logAt),
+    ...(market === rec.market ? {} : {market:JSON.parse(market)})});
+  rec.market = market;
+  rec.logAt = g.log.length;
+}
+function statGameFight(g, result){
+  const rec = g.statTrace;
+  rec.rounds.at(-1).fights.push({cfg:result.cfgs, winner:result.result.w, left:result.left, score:g.players.map(total),
+    ...(result.raid ? {raid:result.raid} : {}), events:result.events, gameEvents:g.log.slice(rec.logAt)});
+  rec.logAt = g.log.length;
+}
+function statGameLine(g){
+  return JSON.stringify({seed:g.statTrace.seed, target:g.target, rounds:g.statTrace.rounds, winner:g.winner,
+    score:g.players.map(total), ...(g.statTrace.capped ? {capped:true} : {})}) + '\n';
 }
 // Altar of Blood: the units tied for most expensive (by cost), or [] if the player has no Altar or no units
 function altarOpts(p){

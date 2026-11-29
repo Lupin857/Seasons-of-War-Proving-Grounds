@@ -40,3 +40,7 @@ columns per unit: share of raids on Attack, Attack wins and Defense holds (compa
 
 Clear existing Raid stats before collecting balance data from the new search. The stat simulator still stops at
 40 rounds. The audit reports those games separately because the leading side may still be below eight.
+
+To keep individual games in Standard or Raid, check **Record games** before starting the stat run. Download the
+resulting JSON Lines text file before closing the page. The latest recorded batch for each mode is available until
+the page closes or another recording for that mode replaces it. If you stop a run, its finished games are available.
