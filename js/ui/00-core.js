@@ -21,6 +21,26 @@ function engineWorkerURL(main){
 }
 const $ = id => document.getElementById(id);
 
+const PLAY_LIBRARIES = new Map();
+function loadPlayLibrary(id){
+  if (PLAY_LIBRARIES.has(id)) return PLAY_LIBRARIES.get(id);
+  const src = $(id)?.dataset.src;
+  if (!src) return Promise.resolve(false);
+  const script = document.createElement('script');
+  const pending = new Promise(resolve => {
+    script.onload = () => resolve(true);
+    script.onerror = () => {
+      script.remove();
+      PLAY_LIBRARIES.delete(id);
+      resolve(false);
+    };
+    script.src = src;
+    document.head.append(script);
+  });
+  PLAY_LIBRARIES.set(id, pending);
+  return pending;
+}
+
 /* ===================== SOUND ===================== */
 // Small synthesized effects (no audio files): quiet, short, and off with one click.
 const sfx = (() => {

@@ -319,7 +319,7 @@ $('view-play').addEventListener('click', async e => {
   if (a === 'st-back'){ ui.start = false; renderPlay(); return; }
   if (a === 'st-mode'){
     startMode = t.dataset.mode; ui.resignArm = false; ui.netErr = ''; renderPlay(); window.scrollTo({top:0});
-    prepareMatchArt();
+    if (startMode === 'net') roomNS();
     return;
   }
   if (a === 'st-modes'){ startMode = null; ui.resignArm = false; renderPlay(); return; }
@@ -335,8 +335,6 @@ $('view-play').addEventListener('click', async e => {
     let names = [val('pp-n0', 'Player 1'), val('pp-n1', 'Player 2')];
     if (names[0] === names[1]) names = [names[0] + ' 1', names[1] + ' 2'];
     if (names.includes('You')) names = names.map((n, i) => n === 'You' ? `Player ${i + 1}` : n);   // "You" is the solo game's name
-    const before = ui, mode = startMode;
-    if (!(await waitForMatchArt(t)) || ui !== before || !ui.start || startMode !== mode) return;
     if (resign) recordResult(true);
     try{ LS.set('sow-pp-names', names); }catch(e){}
     netLeave(); ui.pick = null; newPassPlay(names); return;
@@ -344,8 +342,6 @@ $('view-play').addEventListener('click', async e => {
   if (a === 'st-go' || a === 'st-free'){
     const key = a === 'st-go' ? true : 'free';
     if (resign && ui.resignArm !== key){ ui.resignArm = key; renderPlay(); return; }
-    const before = ui, mode = startMode;
-    if (!(await waitForMatchArt(t)) || ui !== before || !ui.start || startMode !== mode) return;
     if (resign) recordResult(true);
     const placing = ME.rating == null;
     ui.pick = null; netLeave();

@@ -2,7 +2,7 @@
 /* ===== Board settings: the battle board's look (table view, card size, splay, impact, depth, zoom), saved per browser ===== */
 // Which version of the game this is: the artifact's publish number, bumped on every publish (shown in Board settings,
 // so a bug report can say which version it came from; the repo's commit message ends with the same number)
-const OASIS_BUILD = 'v107-raid-shop';
+const OASIS_BUILD = 'v107-opening-performance';
 const LAB_DEF = {view:'table', tilt:15, size:'auto', splay:'now', stock:true, light:true, freeze:true, dust:true, squash:true, jolt:false, stopMs:85, power:1, thump:true, thumpPx:4, thumpMin:4, recoil:true, recoilPx:8, abWind:true, abStamp:true, abStop:true, tokPop:true, kwOverrun:true, kwLethal:true, shBlock:true, shStyle:'glint', shRim:true, inkMin:10, inkMax:25, zoom:115, morph:true, open:false};
 let LAB = {...LAB_DEF};
 try{ Object.assign(LAB, JSON.parse(localStorage.getItem('oasisBoard') || '{}')); }catch(e){}
@@ -603,7 +603,20 @@ function labPrep(){
 addEventListener('load', () => setTimeout(() => labApply(false), 50));
 // Compile the battle renderer during match loading. It can block the main thread, so never run it on a page-load timer.
 let battleCubeWarmup;
-function prepareBattleCubes(){
+let battleCubesQueued = false, battleCubesTried = false;
+function queueBattleCubes(){
+  if (battleCubesTried || battleCubesQueued) return;
+  battleCubesQueued = true;
+  const run = () => {
+    battleCubesQueued = false;
+    if (G && !ui.start && !ui.roll) prepareBattleCubes();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, {timeout:2500});
+  else setTimeout(run, 500);
+}
+async function prepareBattleCubes(){
+  battleCubesTried = true;
+  if (!window.OasisCubes && !(await loadPlayLibrary('battle-cubes-library'))) return;
   const cubes = window.OasisCubes;
   if (!cubes?.ok || !cubes.warm) return;
   return battleCubeWarmup ??= new Promise(resolve => {
@@ -613,3 +626,6 @@ function prepareBattleCubes(){
     }, 0);
   });
 }
+window.addEventListener('online', () => {
+  if (!window.OasisCubes){ battleCubesTried = false; queueBattleCubes(); }
+});

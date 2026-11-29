@@ -98,9 +98,9 @@ function zhMark(name){
 }
 // One face for every card that should look the same: name and cost, power curve, the chip, then the rules text.
 // Each place adds its own wrapper classes, stamps (shown under the card) and buttons.
-function cardFace(name, kind, own, noNext){
+function cardFace(name, kind, own, noNext, fullArt){
   const d = kind === 'u' ? DEFS[name] : BDEFS[name];
-  const art = typeof artURL === 'function' ? artURL(name, kind) : null;
+  const art = typeof artURL === 'function' ? artURL(name, kind, fullArt) : null;
   if (art) return `<div class="cface art">${artImg(art, dispName(name))}<div class="cface-txt">${cardFace0(name, kind, own, noNext, d)}</div></div>${d.c ? `<span class="ccost" aria-hidden="true"><svg viewBox="0 0 12 16"><path d="M6 1C6 1 1 7.5 1 10.5a5 5 0 0 0 10 0C11 7.5 6 1 6 1z"/></svg>${d.c}</span>` : ''}`;
   return cardFace0(name, kind, own, noNext, d);
 }
