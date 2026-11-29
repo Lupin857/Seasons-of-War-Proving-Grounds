@@ -285,7 +285,7 @@ function matTraysHTML(deck, row, extra, side, bazaar = false){
 }
 function matShopTraysHTML(S){
   return matTraysHTML(k => deckPileHTML(k, false, true), (k, src) => marketRow(k, src, true),
-    [writBarHTML(), frozenHTML(S)], `<div class="dbtns ospass">${shopActsHTML()}${G.raid ? raidSiegeButtonHTML() : ''}</div>`, true);
+    [writBarHTML(), frozenHTML(S)], `<div class="dbtns ospass">${shopActsHTML()}</div>`, true);
 }
 function matShopHTML(){
   const S = seat();
@@ -333,7 +333,7 @@ function matDockHTML(mine, mirBtn, acts){
   if (matDesk()) return '';   // desktop: no bottom bar (the water, buys left and Miracles are on your row, Pass by the discard)
   const S = seat();
   if (G.raid) return `<div class="dock osdock raid-shop-controls ph-shop" id="dock"><span class="grow"></span>
-    <div class="dbtns dact">${raidSiegeButtonHTML()}${acts}</div></div>`;
+    <div class="dbtns dact">${acts}</div></div>`;
   return `<div class="dock osdock${mine ? ' mine' : ''} ph-shop" id="dock">${matPurseHTML(S)}${tileSlotsHTML(S)}<span class="grow"></span><div class="dbtns dact">${ui.visArm ? '' : mirBtn}${acts}</div></div><div class="dockspace" aria-hidden="true"></div>`;
 }
 

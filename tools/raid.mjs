@@ -73,14 +73,11 @@ vm.runInContext(`
   assert.equal(raidCopies(me, 'Fencer', 'attack'), 2, 'a transfer joins the receiving stack');
   assert.equal(raidCopies(me, 'Fencer', 'defense'), 0);
   assert.equal(raidTransfer(shop, 0, 'Fencer', 'defense'), false);
-  assert.equal(raidBuySiege(shop, 0), true);
-  assert.equal(raidBuySiege(shop, 0), false, 'the upgrade requires another Shop');
   startShop(shop);
   assert.equal(raidAttacker(shop), 1);
   assert.equal(me.raidTransfer, false);
   assert.equal(pass(shop, 1), true);
-  assert.equal(raidBuySiege(shop, 0), true);
-  assert.equal(me.raidSiege, 2);
+  assert.equal(raidTransfer(shop, 0, 'Fencer', 'defense'), true, 'the transfer resets each Shop');
 
   const limits = makeRaid();
   const units = Object.keys(DEFS).filter(n => !exemptUnit(n) && DEFS[n].n > 0);

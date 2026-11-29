@@ -18,7 +18,7 @@ function runBattle(cfgs, record, options){
     return {nm:cfg.label || ['Azure','Gules'][i], deck, charge:null, grave:[], van:deck.length ? deck[0].uid : null,
             rear:deck.length ? deck[deck.length-1].uid : null,
             revealed:null, inf:!!cfg.infirmary, infUsed:false, treb:+cfg.treb||0, armory:cfg.armory ? BDEFS.Armory.lv[cfg.armory-1] : 0, yard:+cfg.yard||0, drill:+cfg.drill||0,
-            tail, silence:0, drums:0, raidSiege:!!cfg.raidSiege};
+            tail, silence:0, drums:0};
   });
   // AB: the ability being resolved right now; every line it writes carries it (for the battle view's ability windows)
   let AB = null;
@@ -504,15 +504,9 @@ function runBattle(cfgs, record, options){
         withAb(abU(c[p], p), () => log(`${nameOf(c[p])} removes ${many(k, 'an Armament', 'Armaments')} from ${nameOf(e)} (${power(e)} power).`, p, record ? {from:`${c[p].owner}-${c[p].uid}`, to:`${e.owner}-${e.uid}`, by:p, drop:{tok:'arm', n:k}} : undefined));   // drop: the tokens it discards (the screen breaks them)
       }
     }
-    const siege = P.map((side, p) => side.raidSiege && side.van === c[p].uid);
     const atk = [0,1].map(p => {
       let a = power(c[p]);
       if (key(c[p]) === 'Pikeman' && ab(c[p]) && power(c[1-p]) > power(c[p])) a += val(c[p]);
-      if (siege[p]){
-        a++;
-        P[p].raidSiege = false;
-        withAb(abB('Siege Workshop', p), () => log(`${nameOf(c[p])} gains 1 damage and Shieldbreak on this hit.`, p));
-      }
       return a;
     });
     const tgt = [0,1].map(p => (key(c[p]) === 'Assassin' && ab(c[p]) && top(1-p)) ? top(1-p) : c[1-p]);
@@ -525,8 +519,8 @@ function runBattle(cfgs, record, options){
       const N = record ? nameOf(c[p]) : '';
       // a fight hit is the plain fight, unless an ability shaped it (Pikeman's bonus, Assassin's Stealth)
       const shaped = (key(c[p]) === 'Pikeman' && ab(c[p]) && atk[p] > power(c[p])) || tgt[p] !== c[1-p] || (key(c[p]) === 'Executioner' && ab(c[p]));
-      // Shield-break: Fencer, Battle Axe. Overrun: Lancer, Lance.
-      const brk = siege[p] || c[p].gear === 'Battle Axe';
+      // Shield-break: Battle Axe. Overrun: Lancer, Lance.
+      const brk = c[p].gear === 'Battle Axe';
       const over = (key(c[p]) === 'Lancer' && ab(c[p])) || c[p].gear === 'Lance';
       withAb(shaped ? abU(c[p], p) : null, () => asSrc(c[p], () => asAtk(() => {
         if (over) overrunHit(tgt[p], atk[p], N, p, tgt[p] === c[1-p] ? top(1-p) : P[1-p].deck[1], key(c[p]) === 'Lancer' && ab(c[p]) ? abU(c[p], p) : abG(c[p], p, 'Lance'), brk);

@@ -16,7 +16,6 @@ function applyMove(i, a){
     case 'r': return useRedeal(G, i);
     case 'a': return altarPick(G, i, a[1]);
     case 'raid-transfer': return raidTransfer(G, i, a[1], a[2]);
-    case 'raid-siege': return raidBuySiege(G, i);
   }
   return false;
 }
@@ -36,7 +35,7 @@ function addGhost(k, idx, name, price, who, frz){
   if (!ui.ghosts || ui.ghosts.round !== G.round) ui.ghosts = {round:G.round, u:[], b:[]};
   ui.ghosts[k].push(frz ? {idx, name, price, who, frz:true} : {idx, name, price, who});
 }
-const MOVE_SOUND = {i:() => sfx.rustle(), b:v => sfx.coin(v), s:() => sfx.sell(), m:() => sfx.rustle(), v:() => sfx.rustle(), f:() => sfx.rustle(), z:() => sfx.rustle(), r:() => sfx.rustle(), a:() => sfx.sell(), p:() => sfx.wood(), 'raid-transfer':() => sfx.pick(), 'raid-siege':v => sfx.coin(v)};
+const MOVE_SOUND = {i:() => sfx.rustle(), b:v => sfx.coin(v), s:() => sfx.sell(), m:() => sfx.rustle(), v:() => sfx.rustle(), f:() => sfx.rustle(), z:() => sfx.rustle(), r:() => sfx.rustle(), a:() => sfx.sell(), p:() => sfx.wood(), 'raid-transfer':() => sfx.pick()};
 // Make a shop move for player i, plus what the screen does around it: the ghost card and a sound.
 // vol: how loud a successful move sounds (null: silent); own: a failed move is this screen's player's, so it buzzes.
 function shopMove(i, a, vol, own){
@@ -61,7 +60,7 @@ function playerMove(a){
   snapNow();
   const ok = shopMove(S, a, 1, true);
   if (ok) motionFrom(S, n0);   // its flights start with the redraw below
-  if (a[0] === 'b' || a[0] === 'p' || a[0] === 'i' || a[0] === 'raid-siege') afterAction({purchase:ok && a[0] === 'b'}); else renderPlay();
+  if (a[0] === 'b' || a[0] === 'p' || a[0] === 'i') afterAction({purchase:ok && a[0] === 'b'}); else renderPlay();
 }
 // apply every move both players have made that this page hasn't applied yet
 function netPump(){

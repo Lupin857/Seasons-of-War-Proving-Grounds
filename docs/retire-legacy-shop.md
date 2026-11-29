@@ -1,6 +1,6 @@
 # Retire the legacy Shop
 
-Use the current Oasis tabletop as the single Shop across screen sizes and game modes. Keep the desktop and phone arrangements of the same market, Caravan, and card interactions. Raid uses the same Shop and adds its Attack and Defense piles and Siege Workshop.
+Use the current Oasis tabletop as the single Shop across screen sizes and game modes. Keep the desktop and phone arrangements of the same market, Caravan, and card interactions. Raid uses the same Shop and adds its Attack and Defense piles.
 
 ## Cutover
 

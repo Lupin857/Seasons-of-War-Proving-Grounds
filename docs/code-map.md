@@ -19,7 +19,7 @@ global scope and run in the order index.html loads them, exactly like the old in
 - `js/engine/00-runtime-state.js`: engine-owned mutable switches, hooks, and caches. Legacy accessors preserve the
   existing UI and worker bindings while engine code uses the grouped state object.
 - `js/engine/01-card-data.js` through `js/engine/09-learning.js`: card data, battle, miracles, game, balance, shop,
-  AI, search, and training in dependency order. They are classic scripts with no DOM code. `10-raid.js` owns Raid rosters, resources, siege and round scoring. Legacy function bindings
+  AI, search, and training in dependency order. They are classic scripts with no DOM code. `10-raid.js` owns Raid rosters, resources and round scoring. Legacy function bindings
   remain available while callers migrate to the public API.
 - `js/engine.js`: the final script and stable `OasisEngine` public API. Page and worker load the same ordered list
   from `data-engine-module` script tags; `engineWorkerURL` includes every tagged file with its cache stamp. Add or
