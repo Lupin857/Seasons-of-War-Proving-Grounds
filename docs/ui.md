@@ -181,3 +181,8 @@ Raid uses the same tabletop Shop, Mobilize, and Battle presentation as standard 
 In Pass and Play or Play the AI setup, select Raid to play to eight points with separate Attack and Defense rosters. The scoreboard updates after both fights. The fixed Caravan bar opens either public pile. During your Shop turn, drag the top unit directly from its pile to the other pile. Open a pile to drag any eligible unit or use its Move button. You can transfer one stack per Shop. When you drag a market card, eligible destinations glow beneath the cards and brighten as you hover over them. The Caravan panel shows the support inventory. During a fight, the idle roster remains on the Caravan row and can be inspected. Continue returns deployed cards to their piles, then opens the counterattack’s Mobilize or the next Shop. Each fight has its own private Mobilize handoffs. The second lineup can use leftover gear and tokens.
 
 [Legacy Shop retirement brief](retire-legacy-shop.md)
+## Loading and mobile Battle
+
+The opening dice are available before card artwork finishes loading. The first Shop prepares the art for its current cards while the dice screen is open. Phones use lighter table images and request full-size originals when opening a card.
+
+Phone Battles reuse the fitted table width across replay steps. The table refits when the available space, settings or tallest reserved row changes, or when a newly exposed stack would extend past the viewport. Switching to Sand or hiding the Play tab stops the Rug renderer.

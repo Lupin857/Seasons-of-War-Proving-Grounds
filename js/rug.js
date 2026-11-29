@@ -94,12 +94,19 @@ function rugDraw(now){
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 function rugLoop(now){
-  rugRaf = 0; if (!rugCv || !rugCv.isConnected || document.hidden || !document.body.classList.contains('os-mat')) return;
+  rugRaf = 0; if (!rugVisible()) return;
   rugDraw(now);
   if (rugMove) rugRaf = requestAnimationFrame(rugLoop);                       // camera moves run at full speed
-  else if (RUG.flicker > 0) rugRaf = setTimeout(() => requestAnimationFrame(rugLoop), 33);   // the gentle flicker at ~30 fps
+  else if (RUG.flicker > 0) rugRaf = setTimeout(() => { rugRaf = 0; rugKick(); }, 33);
 }
-function rugKick(){ if (!rugRaf){ rugRaf = requestAnimationFrame(rugLoop); } }
+function rugVisible(){ return rugCv?.isConnected && !document.hidden && document.body.matches('.os-mat:not(.os-sand)') && !$('view-play').hidden; }
+function rugStop(){
+  if (!rugRaf) return;
+  cancelAnimationFrame(rugRaf);
+  clearTimeout(rugRaf);
+  rugRaf = 0;
+}
+function rugKick(){ if (!rugRaf && rugVisible()) rugRaf = requestAnimationFrame(rugLoop); }
 function rugPhaseKey(){ return ui.battle ? 'battle' : G.phase === 'mobilize' ? 'mobilize' : 'shop'; }
 // renderPlay step: the rug world under every game screen; a phase change moves the camera (2.2 s)
 function rugAfterDraw(){
@@ -113,7 +120,7 @@ function rugAfterDraw(){
   document.body.classList.toggle('os-sand', sand);
   document.body.classList.toggle('os-rug', want && !sand && !!ui.battle && document.body.classList.contains('lab-v-table'));
   document.body.classList.toggle('os-deskbat', want && !!ui.battle && matDesk() && document.body.classList.contains('lab-v-table'));   // the desktop battle on the mat (css/12-mat-shop.css)
-  if (!want || sand) return;   // sand: a plain page colour, no canvas
+  if (!want || sand){ rugStop(); return; }   // sand: a plain page colour, no canvas
   if (!rugCv && !rugInit()){ document.body.classList.remove('os-mat', 'os-rug'); return; }
   if (!rugT0) rugT0 = performance.now();
   const ph = rugPhaseKey();
@@ -121,8 +128,10 @@ function rugAfterDraw(){
     const to = RUG.cams[ph];
     if (!rugPhase || reduceMotion()) rugCam = {...to}; else rugMove = {a:{...rugCam}, b:to, t0:performance.now(), dur:2200};
     rugPhase = ph;
-    if (rugRaf){ cancelAnimationFrame(rugRaf); clearTimeout(rugRaf); rugRaf = 0; }
+    rugStop();
   }
   rugKick();
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) rugKick(); });
+function rugVisibility(){ if (rugVisible()) rugKick(); else rugStop(); }
+document.addEventListener('visibilitychange', rugVisibility);
+new MutationObserver(rugVisibility).observe($('view-play'), {attributes:true, attributeFilter:['hidden']});

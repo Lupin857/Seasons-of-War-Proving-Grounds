@@ -361,6 +361,7 @@ function bazaarStageFirstShop(){
   const state = bazaarFirstShop = {source, view, roll};
   const current = () => bazaarFirstShop === state && G === source && ui === view && ui.roll === roll && !ui.start;
   state.ready = new Promise(resolve => requestAnimationFrame(resolve)).then(async () => {
+    await matchOpeningArt(source);
     if (!current()) return;
     // Round one already has shuffled decks and a settled first player. Prepare without committing the live game.
     const game = structuredClone({...source, rnd:null});
@@ -391,11 +392,12 @@ function bazaarStageFirstShop(){
 async function bazaarEnterFirstShop(control){
   const source = G, view = ui, roll = ui.roll, state = bazaarFirstShop;
   if (state?.entering) return;
+  control.disabled = true;
+  control.textContent = 'Loading the Shop…';
   if (state){
     state.entering = true;
-    control.disabled = true;
-    await state.ready;
   }
+  await Promise.all([matchOpeningArt(source).catch(() => {}), state?.ready]);
   if (G !== source || ui !== view || ui.roll !== roll || ui.start) return;
   ui.roll = null;
   ui.mktTab = 'u';
@@ -410,6 +412,7 @@ async function bazaarEnterFirstShop(control){
     shopCoinStart(G);
   }
   renderPlay();
+  matchArtOffline();
   scheduleAI();
 }
 

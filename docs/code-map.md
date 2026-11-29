@@ -71,17 +71,19 @@ global scope and run in the order index.html loads them, exactly like the old in
 - `cubes.js` (~640 KB): a minified three.js bundle that draws the 3D wooden damage cubes. It exposes
   `window.OasisCubes` (`warm`, `prepare`, `afterRender`, `settle`, `koNow`). The Oasis frame scheduler sleeps
   after motion and shadow fades settle, then wakes on board redraw, scroll, resize, or visibility changes.
-  Leave the Three.js library section of the bundle intact. The bundle loads with `defer` at the end of index.html.
+  Leave the Three.js library section of the bundle intact. The Play tab loads the bundle at idle after the first board
+  is visible. PeerJS loads when someone opens online play or connects from an invite. Both URLs are stamped in index.html.
 - `art/<Oasis name>.webp`: Brian's Dextrous card fronts (750×1037), mirrored from the artifact's `art/` folder.
-  `art/tabmask.svg` is the phone crop shape.
+  `art/table/<Oasis name>.webp` contains 480-pixel-wide phone variants. When replacing a full-size card front,
+  resize its variant from the same original. Inspection requests the original. `art/tabmask.svg` is the phone crop shape.
 - Installable app (Nov 2026, v87): `manifest.webmanifest` (name, icons, standalone launch), `icons/` (placeholder
   icons cropped from the Might medallion), and `sw.js`, a service worker registered by a small script at the end of
-  index.html. `sw.js` precaches the code (`CORE` list). Match setup starts loading card art and the current board
-  textures, which the start and resume paths wait for. Once match art is ready, the page asks the service worker to retain
-  the art library for offline play (`ART` list). Shop deal canvases use the card's on-table size, display pixel
-  ratio and extra resolution for the raised flip.
-  Code and pages are network first (online players always get the newest files; the cache is only the offline
-  fallback); images and Google Fonts are cache first. **When you add, remove or rename a file the page loads, update
+  index.html. `sw.js` reads the exact core asset stamps from the page during install. The dice screen warms the first Shop's art
+  from a copy of the shuffled decks, and entering or resuming the board waits for just the relevant art. The Shop warms likely
+  replacement cards in idle time and the service worker fills the offline art cache (`ART` list). Shop deal canvases use the card's on-table size,
+  display pixel ratio and extra resolution for the raised flip.
+  Pages are network first. Stamped scripts and styles, images and Google Fonts are cache first with exact URLs.
+  **When you add, remove or rename a file the page loads, update
   `CORE`/`ART` in sw.js and bump its `VERSION`**, or offline play misses the file (a missing `CORE` file makes the
   whole install fail). Service workers don't run inside claude.ai, so test it on the GitHub site or a local http
   server. On iPhone the home-screen app keeps its own storage, separate from Safari's.
