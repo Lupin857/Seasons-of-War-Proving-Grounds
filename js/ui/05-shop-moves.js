@@ -255,7 +255,7 @@ function defaultDraft(deck){
 // While a battle is still playing out, the scoreboard shows the board as it was before the battle, so the score
 // doesn't give the result away. It catches up once the last step is shown (or the battle is skipped to its end).
 const hideResult = () => !!(ui.battle && !ui.revealed && ui.pre);
-const boardSnap = () => ({tot:G.players.map(p => G.raid ? p.health : total(p)), money:G.players.map(p => p.money), inc:G.players.map(p => income(p)), cath:G.players.map(p => !!p.city.Cathedral)});
+const boardSnap = () => ({tot:G.players.map(p => total(p)), money:G.players.map(p => p.money), inc:G.players.map(p => income(p)), cath:G.players.map(p => !!p.city.Cathedral)});
 // the button that ends a battle (the dock and the battle panel)
 function battleDoneLabel(){
   if (G.replay) return 'Back to your game';

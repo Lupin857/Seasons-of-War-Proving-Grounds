@@ -153,7 +153,7 @@ function newPassPlay(names){
   stopTimers();
   const su = setupForGame();
   G = newGame({genomes:[null, null], labels:names, target:gameTarget(), su, raid:SU.raid});
-  G.suLines = G.raid ? ['Raid · 8 Caravan health · 7 unique units total, up to 5 per deck']
+  G.suLines = G.raid ? [`Raid · First to ${RAID.target} while leading · 5 unique units per deck`]
     : suIsDefault() ? null : suLines(su, gameTarget(), {mir:MIRACLES_ON, bmir:MIRACLES_ON && BATTLE_MIR_ON, rf:REFILL_ON}, names);
   G.pp = true; G.opp = null;
   ui = freshUI({roll:newRoll()});

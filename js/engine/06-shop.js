@@ -31,7 +31,7 @@ function buyQuote(p, b, name, kind, src, sur, pair, nm){
   let price = (name === 'Recruit' && kind === 'u' && p.city && p.city['Muster Hall'] ? 0 : Dd.c) + (sur || 0);   // Muster Hall: Recruits cost $0. miracle surcharge: discounts below apply to the total
   const no = cantAcquire(p, name, kind); if (no) return {ok:false, why:no};
   if (p.raidRoster && kind === 'u' && name !== 'Recruit' && !raidChoices(p, name).length)
-    return {ok:false, why:'Raid roster is full'};
+    return {ok:false, why:'Both Raid decks are full'};
   // War College buys duplicates of owned cards from the discard pile for free, using a buy.
   if (src === 'mu' && !(p.city && p.city['War College'])) return {ok:false, why:'Needs War College'};
   if (src === 'mu' && !(ownsCard(p, name) > 0)) return {ok:false, why:'Only duplicates of your cards'};

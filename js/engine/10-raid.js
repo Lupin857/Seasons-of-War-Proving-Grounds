@@ -1,21 +1,21 @@
 /* Raid uses the standard Shop and battle engine with persistent, public deck assignments. */
-const RAID = Object.freeze({health:8, roster:7, deck:5, siegePrice:2});
+const RAID = Object.freeze({target:8, deck:5, siegePrice:2});
 const RAID_ROLES = ['attack', 'defense'];
 const raidRoleName = role => role === 'attack' ? 'Attack' : 'Defense';
 
 function raidInit(g){
-  g.raid = {bout:0, damage:[0, 0]};
+  g.target = RAID.target;
+  g.raid = {bout:0, points:[0, 0]};
   g.bDeck = g.bDeck.filter(n => n !== 'Cathedral' && n !== 'Reserve Encampment');
   for (const p of g.players){
     p.raidRoster = {};
-    p.health = RAID.health;
     p.raidSiege = 0;
   }
 }
 
 function raidResetRound(g){
   g.raid.bout = 0;
-  g.raid.damage = [0, 0];
+  g.raid.points = [0, 0];
   for (const p of g.players){
     p.raidTransfer = false;
     p.raidSpent = {gear:{}, arm:0, sh:0, tr:0, rec:0};
@@ -28,7 +28,6 @@ const raidNames = (p, role) => Object.keys(p.hand).filter(n => p.hand[n] > 0 && 
 const raidDeckSize = (p, role) => raidNames(p, role).filter(n => !exemptUnit(n)).length;
 function raidChoices(p, name){
   if (p.raidRoster[name] && p.hand[name]) return [p.raidRoster[name]];
-  if (uniqueUnits(p) >= RAID.roster) return [];
   return RAID_ROLES.filter(role => raidDeckSize(p, role) < RAID.deck);
 }
 
@@ -108,28 +107,31 @@ function raidBattleCfg(g, i, role = raidRole(g, i)){
   return cfg;
 }
 
+function raidPointWinner(scores){
+  const [a, b] = scores;
+  return Math.max(a, b) < RAID.target || a === b ? null : a > b ? 0 : 1;
+}
+
 function raidDoBattle(g, record){
-  const attacker = raidAttacker(g), defender = 1 - attacker;
+  const attacker = raidAttacker(g);
   const cfgs = [0, 1].map(i => raidBattleCfg(g, i));
   const res = runBattle(cfgs, record, {raidAttacker:attacker});
-  const damage = res.result.w === attacker ? res.left[attacker] : 0;
-  res.raid = {attacker, damage, bout:g.raid.bout};
+  const points = res.result.w === attacker ? res.left[attacker] : 0;
+  res.raid = {attacker, points, bout:g.raid.bout};
   g.lastBattle = {w:res.result.w};
-  g.raid.damage[defender] = damage;
+  g.raid.points[attacker] = points;
   for (const [i, p] of g.players.entries()) raidSpend(p, g.decks[i]);
-  g.log.push({t:damage ? `${g.labels[attacker]} breaches for ${damage} Caravan damage.` : `${g.labels[attacker]}'s raid deals no Caravan damage.`, side:attacker});
+  g.log.push({t:points ? `${g.labels[attacker]} scores ${points} raid ${plural(points, 'point')}.` : `${g.labels[attacker]}'s raid scores no points.`, side:attacker});
 
   if (g.raid.bout === 0) return res;
+  res.raid.roundPoints = g.raid.points.slice();
   for (const [i, p] of g.players.entries()){
-    p.health = Math.max(0, p.health - g.raid.damage[i]);
+    p.score += g.raid.points[i];
     delete p.hand.Recruit;
     delete p.hand.Mercenary;
   }
-  const defeated = g.players.map(p => p.health === 0);
-  if (defeated.some(Boolean) || g.round >= RULES.maxRounds){
-    g.over = true;
-    g.winner = defeated[0] === defeated[1] ? -1 : defeated[0] ? 1 : 0;
-  }
+  g.winner = raidPointWinner(g.players.map(p => p.score));
+  g.over = g.winner !== null;
   g.phase = g.over ? 'over' : 'battle';
   return res;
 }
@@ -150,8 +152,8 @@ function raidAiPosition(g, i, roster = g.players[i].raidRoster){
   const attack = strength(me, roster, 'attack'), defense = strength(me, roster, 'defense');
   const theirAttack = strength(foe, foe.raidRoster, 'attack'), theirDefense = strength(foe, foe.raidRoster, 'defense');
   const contest = (a, b) => Math.tanh((a - b) / (4 + b * .3));
-  return (2 + 3 / Math.max(1, foe.health)) * contest(attack, theirDefense)
-    + (2 + 4 / Math.max(1, me.health)) * contest(defense, theirAttack)
+  return (2 + 3 / Math.max(1, RAID.target - me.score)) * contest(attack, theirDefense)
+    + (2 + 4 / Math.max(1, RAID.target - foe.score)) * contest(defense, theirAttack)
     + (attack > 0 ? .7 : 0);
 }
 
@@ -224,7 +226,7 @@ function raidAiMobilize(g, i){
   const first = g.raid.bout === 0;
   const scarce = myArmy.gear.length + myArmy.arm + myArmy.sh + myArmy.recs + myArmy.core.reduce((n, u) => n + u.tr, 0);
   const budgets = first && scarce > 0 ? search.budgets : [1];
-  const health = g.players.map((p, j) => p.health - g.raid.damage[j]);
+  const pending = g.players.map((p, j) => p.score + g.raid.points[j]);
   let best = [], bestScore = -Infinity;
   for (const budget of budgets){
     const take = n => Math.ceil(n * budget);
@@ -241,9 +243,12 @@ function raidAiMobilize(g, i){
       let score = 0;
       for (const guess of guesses){
         const res = runBattle(cfgs.map((cfg, j) => ({...cfg, units:j === i ? deck : guess})), false);
-        const damage = res.result.w === attacker ? res.left[attacker] : 0;
-        const lethal = damage > 0 && damage >= health[1 - attacker];
-        score += (i === attacker ? 1 : -1) * (damage + (lethal ? 12 : 0));
+        const points = res.result.w === attacker ? res.left[attacker] : 0;
+        const totals = pending.slice();
+        totals[attacker] += points;
+        const winner = raidPointWinner(totals);
+        score += (i === attacker ? points : -points)
+          + (winner === null ? 0 : winner === i ? 12 : -12);
       }
       score = score / guesses.length - spent * (first ? .18 : .001);
       if (score > bestScore){ bestScore = score; best = deck; }

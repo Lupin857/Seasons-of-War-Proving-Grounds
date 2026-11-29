@@ -3,18 +3,23 @@
    and play), then a setup screen with the opponent and the game's rules. The rules start at Default (rated games use
    Default); any change makes the game Custom, which is never rated. The last setup is kept in this browser. */
 let startMode = null;   // null = the mode tiles; 'ai' | 'net' | 'pp' = that mode's setup screen
-const SU_KEY = 'oasis-setup-v1';
+const SU_KEY = 'oasis-setup-v2';
 const SU_LIM = {water:[0, 20], fields:[0, 10], drift:[0, 6], inc:[0, 10], buys:[1, 6], fps:[0, 6], deckCap:[1, 10], city:[1, 10], uDisp:[3, 7], bDisp:[3, 7], catchup:[0, 5], tgt:[2, 10]};
 const SU_PL = ['water', 'fields', 'drift', 'inc', 'buys', 'fps'];
 const SU_SH = ['deckCap', 'city', 'uDisp', 'bDisp', 'catchup'];
 // the setup screen's state: suDefault()'s fields, plus tgt (a custom points-to-win, or null for 3/4/5) and split
 function suFresh(){ return {...suDefault(), tgt:null, split:false, raid:false}; }
 let SU = (() => {
-  const d = suFresh(), s = LS.get(SU_KEY);
+  const d = suFresh(), current = LS.get(SU_KEY), s = current ?? LS.get('oasis-setup-v1');
   if (!s || typeof s !== 'object') return d;
   const out = {...d, tgt:Number.isFinite(s.tgt) ? s.tgt : null, split:!!s.split, raid:!!s.raid};
   for (const k of SU_SH) if (Number.isFinite(s[k])) out[k] = s[k];
   out.pl = d.pl.map((q, i) => { const sq = (s.pl && s.pl[i]) || {}, o = {...q}; for (const k of SU_PL) if (Number.isFinite(sq[k])) o[k] = sq[k]; return o; });
+  // Browsers that saved the old Default should start from the new Default.
+  if (!current && out.tgt == null && SU_SH.every(k => out[k] === d[k])
+      && out.pl.every((q, i) => q.fields === 1 && SU_PL.every(k => k === 'fields' || q[k] === d.pl[i][k]))){
+    out.pl.forEach((q, i) => { q.fields = d.pl[i].fields; });
+  }
   return out;
 })();
 const suSave = () => LS.set(SU_KEY, SU);
@@ -111,9 +116,9 @@ function rulesHTML(names, opts){
         <label class="suswitch"><input type="checkbox" data-su-split ${split ? 'checked' : ''}> Set each player separately</label></div>
       <div class="sugrid">
         <fieldset class="sufs"><legend>Game</legend>
-          ${raid ? '<p class="note">Raid starts each Caravan at 8 health.</p>' : `<div class="surow"><span class="sul">Points to win</span><div class="seg" role="group" aria-label="Points to win">${LENS.map(L => `<button type="button" data-su-pts="${L}" aria-pressed="${pts === L}" ${job || calState.busy ? 'disabled' : ''}>${L}</button>`).join('')}<button type="button" data-su-pts="c" aria-pressed="${pts === 'c'}" ${job || calState.busy ? 'disabled' : ''}>Custom</button></div></div>
+          ${raid ? `<p class="note">The first player to reach ${RAID.target} points while leading wins. Both raids score before checking for a winner.</p>` : `<div class="surow"><span class="sul">Points to win</span><div class="seg" role="group" aria-label="Points to win">${LENS.map(L => `<button type="button" data-su-pts="${L}" aria-pressed="${pts === L}" ${job || calState.busy ? 'disabled' : ''}>${L}</button>`).join('')}<button type="button" data-su-pts="c" aria-pressed="${pts === 'c'}" ${job || calState.busy ? 'disabled' : ''}>Custom</button></div></div>
           ${SU.tgt != null ? `<div class="surow"><span class="sul">Custom points<span class="note">Never rated</span></span><div class="sucell chg">${step('tgt', SU.tgt, SU_LIM.tgt, 'Custom points to win')}</div></div>` : ''}`}
-          ${shRow('catchup', 'Catch-up water', raid ? 'The Caravan with less health gets extra Water' : SU.catchup ? 'Behind on points: +$ each shop' : 'Off. The player behind on points gets this much extra each shop')}
+          ${shRow('catchup', 'Catch-up water', SU.catchup ? 'Behind on points: +$ each shop' : 'Off. The player behind on points gets this much extra each shop')}
         </fieldset>
         <fieldset class="sufs suwide"><legend>Starting cards &amp; economy</legend>
           ${colHead}

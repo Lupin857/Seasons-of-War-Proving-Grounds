@@ -1,7 +1,7 @@
 /* ===================== FULL GAME ===================== */
 const unitPool = () => Object.entries(DEFS).filter(([k,d]) => !d.token).flatMap(([k,d]) => Array(Math.max(0, d.n|0)).fill(k));
 const bldPool = () => Object.entries(BDEFS).filter(([k,d]) => !d.always && d.n > 0).flatMap(([k,d]) => Array(Math.max(0, d.n|0)).fill(k));
-const RULES = {target:3, buysPerShop:3, fieldsPerShop:1, citySlots:5, deckCap:5, baseIncome:3, unitDisplay:5, bldgDisplay:5, maxRounds:20, startFields:1};
+const RULES = {target:3, buysPerShop:3, fieldsPerShop:1, citySlots:5, deckCap:5, baseIncome:3, unitDisplay:5, bldgDisplay:5, maxRounds:20, startFields:0};
 /* Game setup: the starting conditions and limits of one game, chosen on the setup screen. A missing value means the
    rule above. Shared: deckCap, city (Caravan slots), uDisp/bDisp (shop display sizes), catchup (the player behind on
    points gets +$catchup at the start of each shop). Per player (pl[0], pl[1]): water (extra water at the start),
@@ -83,21 +83,23 @@ function startShop(g){
   let catchMsg = null;
   const cu = (g.su && g.su.catchup) || 0;
   if (cu > 0 && g.round > 1){
-    const [t0, t1] = g.players.map(p => g.raid ? p.health : total(p));
+    const [t0, t1] = g.players.map(p => total(p));
     if (t0 !== t1){ const j = t0 < t1 ? 0 : 1; g.players[j].money += cu; catchMsg = {t:`Catch-up: ${g.labels[j]} ${g.labels[j] === 'You' ? 'are' : 'is'} behind and ${g.labels[j] === 'You' ? 'get' : 'gets'} +$${cu}.`, side:j}; }
   }
   for (const k of ['u','b']){
-    const size = dispSize(g, k), deck = k === 'u' ? g.uDeck : g.bDeck;
+    const size = dispSize(g, k), bottomed = k === 'u' && g.round === 1 ? [] : null;
     // each display card has a fixed slot (at); cards that stay keep theirs and new cards fill the empty ones in order
     const used = new Set(g.disp[k].filter(c => c.at != null).map(c => c.at));
     const free = () => { let a = 0; while (used.has(a)) a++; used.add(a); return a; };
     for (const c of g.disp[k]) if (c.at == null) c.at = free();
-    while (g.disp[k].length < size){ const c = dealCard(g, k); if (!c) break; c.at = free(); g.disp[k].push(c); }
+    while (g.disp[k].length < size){ const c = dealCard(g, k, bottomed); if (!c) break; c.at = free(); g.disp[k].push(c); }
+    // Keep skipped units out of the opening draw, then return them in the order they were skipped.
+    if (bottomed?.length) g.uDeck.unshift(...bottomed.reverse());
   }
   let first;
   if (g.round === 1){ first = g.firstOverride != null ? g.firstOverride : g.rnd() < 0.5 ? 0 : 1; g.first1 = first; }
-  else if (g.raid) first = g.players[0].health === g.players[1].health ? 1 - g.order[0]
-    : g.players[0].health < g.players[1].health ? 0 : 1;
+  else if (g.raid) first = g.players[0].score === g.players[1].score ? 1 - g.order[0]
+    : g.players[0].score < g.players[1].score ? 0 : 1;
   else if (g.lastBattle && g.lastBattle.w >= 0) first = 1 - g.lastBattle.w;
   else first = g.order[1];
   g.order = [first, 1 - first]; g.turnIdx = 0; g.passed = [false,false];

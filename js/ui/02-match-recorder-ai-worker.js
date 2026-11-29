@@ -83,7 +83,7 @@ function newPlay(opp, raid = false){
   if (opp && custom) opp = {...opp, rated:false, placement:false};   // custom rules are never rated
   const genome = opp?.rating != null && CAL ? clone(CAL.genome) : clone(brain.champ);
   G = newGame({genomes:[null, genome], labels:['You','AI'], om:[null, raid ? null : loadOm()], target:gameTarget(), su, raid});
-  G.suLines = raid ? ['Raid · 8 Caravan health · 7 unique units total, up to 5 per deck'] : custom ? suLines(su, gameTarget(), {mir:MIRACLES_ON, bmir:MIRACLES_ON && BATTLE_MIR_ON, rf:REFILL_ON}, ['You', 'AI']) : null;
+  G.suLines = raid ? [`Raid · First to ${RAID.target} while leading · 5 unique units per deck`] : custom ? suLines(su, gameTarget(), {mir:MIRACLES_ON, bmir:MIRACLES_ON && BATTLE_MIR_ON, rf:REFILL_ON}, ['You', 'AI']) : null;
   G.opp = opp || null;
   if (opp?.difficulty != null){
     const rung = RUNGS.find(r => r.id === AI_DIFFICULTY_RUNGS[opp.difficulty]);

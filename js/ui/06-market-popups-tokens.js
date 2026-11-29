@@ -245,7 +245,7 @@ function pbarHTML(){
   const shopping = G.phase === 'shop' && !ui.battle && !G.over;
   const L = VS(0), Rt = VS(1);
   const desktop = matDesk() && (matShopOn() || matMobOn() || (ui.battle && labMatZones()));
-  const bar = `<div class="pbsc">${desktop ? '' : GMENU_BTN}<span class="rl">${ui.roll ? 'Opening roll' : `Round ${G.round}`}</span><span class="sc" aria-label="${G.raid ? 'Caravan health' : 'Score'} ${B.tot[L]} to ${B.tot[Rt]}"><b class="a">${B.tot[L]}</b><span class="dash">–</span><b class="b">${B.tot[Rt]}</b></span><span class="rr">${G.raid ? 'Raid · Health' : `First to ${G.target}`}</span></div>`;
+  const bar = `<div class="pbsc">${desktop ? '' : GMENU_BTN}<span class="rl">${ui.roll ? 'Opening roll' : `Round ${G.round}`}</span><span class="sc" aria-label="${G.raid ? 'Raid score' : 'Score'} ${B.tot[L]} to ${B.tot[Rt]}"><b class="a">${B.tot[L]}</b><span class="dash">–</span><b class="b">${B.tot[Rt]}</b></span><span class="rr">${G.raid ? `Raid · First to ${G.target}` : `First to ${G.target}`}</span></div>`;
   const hint = !D ? '' : shopping || matMobOn()   // the mat's Mobilize says what to do on the mat itself (and keeps the top bar the shop's height)
     ? (ui.visArm ? `<div class="pbhint mine"><span class="dtxt">${D.hint}</span></div>` : '')
     : `<div class="pbhint${D.mine ? ' mine' : ''}"><span class="dphase">${esc(D.phase)}</span><span class="dtxt">${D.hint}</span>${D.infob}</div>`;
@@ -485,7 +485,7 @@ function battleHTML(){
   if (G.over){
     const msg = G.winner < 0 ? 'The game ends in a draw.' : PP() ? `${esc(nm(G.winner))} wins the game.` : G.winner === 0 ? 'You win the game.' : 'The AI wins the game.';
     tail = `<div class="row"><span class="verdict ${VS(G.winner)===0?'a':VS(G.winner)===1?'b':'d'}">${msg}</span><span class="note">${esc(res.result.why)}</span>${ratingNoteHTML()}<span class="grow"></span>${G.rec ? '<button type="button" data-act="rec-copy">Copy match for Claude</button>' : ''}<button type="button" class="primary" data-act="newgame">${PP() ? 'New game…' : 'Choose next opponent'}</button></div>`;
-  } else if (!desktopMat) tail = `<div class="row"><span class="note">${esc(res.result.why)}${res.raid?.bout === 0 && res.raid.damage ? ' Applied after the counterattack.' : ''}</span><span class="grow"></span><button type="button" class="primary" data-act="continue">${battleDoneLabel()}</button></div>`;
+  } else if (!desktopMat) tail = `<div class="row"><span class="note">${esc(res.result.why)}${res.raid?.bout === 0 && res.raid.points ? ' Points are added after the counterattack.' : ''}</span><span class="grow"></span><button type="button" class="primary" data-act="continue">${battleDoneLabel()}</button></div>`;
   const banner = atEnd && !ui.bannerOff ? `<button type="button" class="banner ${wc}" data-act="banner-off" aria-label="Hide result and show the final board"><span class="bx"><b>${PP() ? (w < 0 ? 'Draw' : esc(nm(w))) : w===0?'Victory':w===1?'Defeat':'Draw'}</b><span class="note">${PP() ? (w < 0 ? 'Neither side wins' : 'wins the battle') + ' · click to see the board' : w===0?'You win the battle':w===1?'The AI wins the battle':'Neither side wins'} · click to see the board</span></span></button>` : '';
   if (!atEnd) tail = tail.replace('<div class="row">', '<div class="row tailwait" aria-hidden="true" inert>');
   return `<div class="panel">

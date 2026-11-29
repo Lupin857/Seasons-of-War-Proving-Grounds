@@ -1,7 +1,10 @@
 /* Raid keeps both public rosters in the same fixed Caravan bar. Only the active lineup is private. */
+// Legacy Raid saves tracked damage received as health. The opposing player's missing health was your score.
+const raidLegacyScores = health => [1, 0].map(i => Math.max(0, 8 - (health?.[i] ?? 8)));
+
 function raidSetupHTML(){
   return `<label class="raid-setup"><input type="checkbox" data-raid-setup ${SU.raid ? 'checked' : ''}>
-    <span><b>Raid</b><small>Two sequential fights per round · 8 Caravan health</small></span></label>`;
+    <span><b>Raid</b><small>Two sequential fights per round · First to ${RAID.target} while leading</small></span></label>`;
 }
 
 function raidRoundTitle(){
@@ -78,7 +81,8 @@ function raidPileSlotsHTML(i, mode){
 }
 
 function raidMobilizeNoteHTML(){
-  const pending = G.raid.bout === 1 ? ` · ${G.raid.damage[raidAttacker(G)]} damage pending` : '';
+  const points = G.raid.points[1 - raidAttacker(G)];
+  const pending = G.raid.bout === 1 ? ` · ${points} raid ${plural(points, 'point')} pending` : '';
   const O = 1 - seat(), p = G.players[O], role = raidRole(G, O);
   const units = raidNames(p, role).map(n => esc(dispName(n))).join(', ');
   return `<div class="raid-mob-note"><b>${raidRoundTitle()}${pending}</b><span>Facing ${units || 'an empty ' + raidRoleName(role) + ' deck'}</span></div>`;

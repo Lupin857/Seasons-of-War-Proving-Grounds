@@ -604,7 +604,7 @@ function runBattle(cfgs, record, options){
 
   let result = null;
   const check = () => {
-    if (out(0) && out(1)) return {w:-1, why:options?.raidAttacker != null ? 'Both armies ran out. No Caravan damage.' : 'Both armies ran out at the same time. No one scores.'};
+    if (out(0) && out(1)) return {w:-1, why:'Both armies ran out at the same time. No one scores.'};
     if (out(0)) return {w:1, why:`${P[0].nm} ran out of units.`};
     if (out(1)) return {w:0, why:`${P[1].nm} ran out of units.`};
     return null;
@@ -625,8 +625,8 @@ function runBattle(cfgs, record, options){
   const left = p => (P[p].charge ? 1 : 0) + P[p].deck.length;
   if (result.w >= 0) result.why += ` ${P[result.w].nm} ${P[result.w].nm === 'You' ? 'have' : 'has'} ${left(result.w)} unit${left(result.w)===1?'':'s'} left.`;
   if (options?.raidAttacker != null){
-    const attacker = options.raidAttacker, damage = result.w === attacker ? left(attacker) : 0;
-    const impact = damage ? `${P[attacker].nm} breaches for ${damage} Caravan damage.` : 'No Caravan damage.';
+    const attacker = options.raidAttacker, points = result.w === attacker ? left(attacker) : 0;
+    const impact = points ? `${P[attacker].nm} scores ${points} raid ${points === 1 ? 'point' : 'points'}.` : 'No raid points.';
     result.why += ' ' + impact;
     log(impact, attacker);
   }

@@ -252,6 +252,21 @@ function loadSave(){
     const s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null', (k, v) => saveRev(k, renameRevive(k, v)));   // renamed cards, then sets
     if (!s || s.v !== 1 || !s.g || !s.g.players || s.len !== LEN || (s.g.over && !(s.u && s.u.battle && !s.u.revealed))) return false;
     stopTimers();
+    if (s.g.raid?.damage){
+      const {g, u} = s;
+      const scores = raidLegacyScores(g.players.map(p => p.health));
+      g.target = RAID.target;
+      g.raid.points = g.raid.damage.slice().reverse();
+      delete g.raid.damage;
+      g.players.forEach((p, i) => { p.score = scores[i]; delete p.health; });
+      g.suLines = [`Raid · First to ${RAID.target} while leading · 5 unique units per deck`];
+      if (g.over && g.winner === -1){ g.over = false; g.winner = null; g.phase = 'battle'; }
+      if (u?.pre?.tot) u.pre.tot = raidLegacyScores(u.pre.tot);
+      if (u?.battle?.raid){
+        const {damage, ...bout} = u.battle.raid;
+        u.battle.raid = {...bout, points:damage, ...(bout.bout === 1 ? {roundPoints:g.raid.points.slice()} : {})};
+      }
+    }
     G = upgradeSave({...s.g, rnd:Math.random});
     ui = freshUI({...(s.u || {}), start:false});
     if (ui.roll){ ui.roll.rolling = false; if (ui.roll.first == null){ ui.roll.you = null; ui.roll.ai = null; ui.roll.tie = false; } }
