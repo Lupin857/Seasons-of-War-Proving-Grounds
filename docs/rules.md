@@ -22,7 +22,7 @@ For the opt-in Raid mode, see the [Raid prototype](raid.md).
   the discard pile. Refills (module): a bought card is replaced from its deck at once.
 - Deal the opening unit row from the top of the deck. Move units costing more than $2 to the bottom in the order you
   encounter them and keep dealing until the row is full of $1 and $2 units. Shop refills and subsequent Shops draw normally.
-- By default, each player gets 3 buys per shop, shared by units, supports and gear. Mobile Workshop and Divine Favor
+- By default, each player gets 4 buys per shop, shared by units, supports and gear. Mobile Workshop and Divine Favor
   can grant extra buys. Moisture Harvesters [Field] ($1, +$1 income) and Drifters [Recruit] ($1 token) are always for
   sale and each uses a buy. The default limit is 1 Moisture Harvester per shop.
 - The Caravan [City] has 5 support slots. Duplicate supports share a slot, and each Moisture Harvester takes its own slot.

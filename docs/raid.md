@@ -2,7 +2,7 @@
 
 Raid is an opt-in, unrated mode in Pass and Play and Play the AI. It tests whether Oasis can support early economic investment, a credible counterattack, and a full five-on-five battle using the same rules at the table.
 
-The default opening is shared with Standard. Each player has 3 Water, 3 buys, and an empty Caravan. During the opening deal, put units costing more than 2 Water on the bottom of the unit supply and draw replacements.
+The default opening is shared with Standard. Each player has 3 Water, 4 buys, and an empty Caravan. During the opening deal, put units costing more than 2 Water on the bottom of the unit supply and draw replacements.
 
 ## Round sequence
 

@@ -38,7 +38,7 @@ vm.runInContext(`
       assert.equal(player.money, 3);
       assert.equal(income(player), 3);
       assert.equal(Object.keys(player.city).length, 0);
-      assert.equal(baseLeft(opening.buys[i]), 3);
+      assert.equal(baseLeft(opening.buys[i]), 4);
     }
     assert.equal(buy(opening, 0, 'du', 0, null, null, raid ? 'attack' : undefined), true);
     assert.equal(opening.disp.u[0].name, 'Brawler', 'refills draw high-cost units normally');
