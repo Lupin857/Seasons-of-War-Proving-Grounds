@@ -10,7 +10,7 @@
    - Each player's bar (matSeatHTML): flat, fixed, the same in the shop, Mobilize and the battle, so the Caravan never
      moves between phases: the Caravan (supports, one card each; every Moisture Harvester copy takes its own spot) with
      empty spots up to the limit; in the shop and Mobilize also the hand spot (gear waiting for Mobilize) and the deck
-     pile (units: the top card face up, the copies as edges under it; tap: the deck view); the rival's bar also holds
+     pile (units: the top cards face up; tap: the deck view); the rival's bar also holds
      their water as medallion coins with a count pill. Whoever's turn it is, their bar glows (no turn chip).
    - Your purse, buys left, Miracles and Pass sit in the bottom bar (matDockHTML).
    Off: the rug's switch (localStorage.oasisRug = '0') brings back the scrolling phone shop. The desktop table is the
@@ -30,7 +30,13 @@ function matPurseHTML(i){
 function matPileOrder(p, hand, order = p.bought || []){
   return Object.keys(hand).filter(n => hand[n] > 0).sort((a, b) => order.lastIndexOf(a) - order.lastIndexOf(b));
 }
-const matPileTop = (p, hand, order) => matPileOrder(p, hand, order).at(-1) || null;
+function matPileCopies(p, hand, order){
+  return matPileOrder(p, hand, order).flatMap(name => Array(hand[name]).fill(name));
+}
+function matFaceUpLayers(cards, face, limit = 3){
+  return cards.slice(-limit - 1, -1).reverse().map((name, depth) =>
+    `<span class="mcard ${cardKind(name)} osedge oslayer" style="--k:${depth + 1}" aria-hidden="true">${face(name)}</span>`).join('');
+}
 // mode: 'shop', 'mob' (Mobilize: the deck pile shows only while it lifts) or 'battle' (the Caravan alone)
 function matSeatHTML(i, mode = 'shop'){
   const S = seat(), mine = i === S, p = G.players[i], hand = mine ? p.hand : pubHand(p), deckOn = mode !== 'battle';
@@ -57,9 +63,9 @@ function matSeatHTML(i, mode = 'shop'){
     const bank = `<div class="raid-bank">${matPurseHTML(i)}${mode === 'shop' ? raidShopStatusHTML(i) : ''}</div>`;
     rest = `<i class="osbardiv" aria-hidden="true"></i>${raidPileSlotsHTML(i, mode)}${bank}`;
   } else if (deckOn){
-    const copies = Object.values(hand).reduce((t, c) => t + Math.max(0, c), 0), top = matPileTop(p, hand);
+    const cards = matPileCopies(p, hand), copies = cards.length, top = cards.at(-1);
     const uc = deckCap(p), uu = uniqueUnits(hand === p.hand ? p : {...p, hand});
-    const edges = Array.from({length:Math.min(3, Math.max(0, copies - 1))}, (_, k) => `<i class="osedge" style="--k:${k + 1}"></i>`).join('');
+    const edges = matFaceUpLayers(cards, name => cardFace(name, 'u', hand[name], true));
     const pile = `<button type="button" class="ospile deckbtn s${VS(i)}${ui.deckView === i ? ' on' : ''}" data-act="deck-open" data-p="${i}" aria-haspopup="dialog" aria-label="${esc(deckName(i))}: ${copies} unit card${copies === 1 ? '' : 's'}, units ${uu} of ${uc}, tap to view">
       ${edges}${top ? `<span class="mcard u ostop"${matWaitN(i, 'pile') ? ' style="visibility:hidden"' : ''}>${cardFace(top, 'u', hand[top], true)}</span>` : '<span class="osslot">Deck</span>'}
       ${G.phase === 'mobilize' && !mine ? '<span class="oback osbackcover" aria-hidden="true"></span>' : ''}<span class="oscount" aria-hidden="true">${uu}/${uc}</span></button>`;
@@ -117,21 +123,19 @@ function matDeskPilesHTML(i, hand, mode = 'shop'){
   const S = seat(), mine = i === S, p = G.players[i], gear = p.gear || {}, kindOf = n => DEFS[n] ? 'u' : 'b';
   const {deck, purchases, order} = matDeskInventory(i, hand);
   const count = o => Object.values(o).reduce((t, c) => t + c, 0);
-  const edges = (n, faceDown = false) => Array.from({length:Math.min(3, Math.max(0, n - 1))}, (_, k) =>
-    `<i class="osedge${faceDown ? ' oback' : ''}" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
+  const edges = n => Array.from({length:Math.min(3, Math.max(0, n - 1))}, (_, k) =>
+    `<i class="osedge" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
   const canSell = mine && G.phase === 'shop' && !ui.battle && cur(G) === S && !G.passed[S];   // (its Sell button is pressed by a drag to the discard)
   // (the deck pile is itself a button, and a button can't hold another: there the Sell control is a span with the same data-act)
   const sellCtl = (n, inBtn) => { const h = canSell ? shopSellBtnHTML(n, kindOf(n)) : ''; return inBtn ? h.replace(/<button\b/g, '<span').replace(/<\/button>/g, '</span>') : h; };
   const face = n => cardFace(n, kindOf(n), kindOf(n) === 'u' ? (hand[n] || 1) : gear[n] || 1, true);
   const top = (n, hide, inBtn) =>
     `<span class="mcard ${kindOf(n)} ostop"${hide ? ' style="visibility:hidden"' : ''}>${face(n)}${sellCtl(n, inBtn)}</span>`;
-  const layers = cards => cards.slice(-4, -1).reverse().map((n, k) =>
-    `<span class="mcard ${kindOf(n)} osedge oslayer" style="--k:${k + 1}" aria-hidden="true">${face(n)}</span>`).join('');
   // The newest card from an earlier Shop is on top.
   const dn = count(deck), du = Object.keys(deck).filter(n => DEFS[n]).reduce((t, n) => t + deck[n], 0), dtop = order.at(-1);
   const dtag = dn ? `Deck · ${du} unit${du === 1 ? '' : 's'}${dn - du ? ` + ${dn - du} gear` : ''}` : 'Deck';
   const deckPile = `<button type="button" class="ospile osdeck deckbtn s${VS(i)}${ui.deckView === i ? ' on' : ''}" data-act="deck-open" data-p="${i}" aria-haspopup="dialog" aria-label="${esc(deckName(i))}: ${esc(dtag)}, units ${uniqueUnits(hand === p.hand ? p : {...p, hand})} of ${deckCap(p)}, click to view">
-    <span class="ospile-stock">${edges(dn, true)}${dtop ? top(dtop, false, true) : '<span class="osslot" aria-hidden="true"></span>'}</span><span class="ostag">${esc(dtag)}</span></button>`;
+    <span class="ospile-stock">${matFaceUpLayers(order, face)}${dtop ? top(dtop, false, true) : '<span class="osslot" aria-hidden="true"></span>'}</span><span class="ostag">${esc(dtag)}</span></button>`;
   // bought this shop: the latest buy on top (it hides while a rival's buy is still on its way to it)
   const bn = purchases.length, btop = purchases.at(-1), b = G.buys && G.buys[i], left = b ? Math.max(0, baseLeft(b)) : 0, of = b ? buysOf(b) : 3;
   const bonus = b ? Math.max(0, bVal(p, "Carpenter's Guild") - b.carp) + (b.fav || 0) : 0;
@@ -140,7 +144,7 @@ function matDeskPilesHTML(i, hand, mode = 'shop'){
   const pileTag = mine ? 'button' : 'div';
   const pileAction = mine ? ` type="button" data-act="deck-open" data-p="${i}" aria-haspopup="dialog"` : '';
   const boughtPile = `<${pileTag} class="ospile osbought s${VS(i)}"${pileAction} aria-label="Bought this shop: ${bn} card${bn === 1 ? '' : 's'}, ${buysLabel}">
-    <span class="ospile-stock">${layers(purchases)}${btop ? top(btop, bhide, mine) : '<span class="osslot" aria-hidden="true"></span>'}</span><span class="ostag osgold">Bought this shop<br>${left}/${of} buys left${bonus ? ` · +${bonus} bonus` : ''}</span></${pileTag}>`;
+    <span class="ospile-stock">${matFaceUpLayers(purchases, face)}${btop ? top(btop, bhide, mine) : '<span class="osslot" aria-hidden="true"></span>'}</span><span class="ostag osgold">Bought this shop<br>${left}/${of} buys left${bonus ? ` · +${bonus} bonus` : ''}</span></${pileTag}>`;
   // Miracles: face down with the count (yours opens the miracles tray, as the phone's Miracles button does)
   let mir = '';
   // Mobilize: both decks are lifted off the mat (the bought pile joined the deck at the end of the shop)
@@ -1457,9 +1461,10 @@ function matMobOn(){
 function matMobBusy(){ return MATMOB.busy; }
 // a shop deck in Mobilize: last shop's leftovers lie face up on top of it (they come back out at the next deal)
 function matSweptDeck(k){
-  const left = (G.disp[k] || []).filter(c => c && c.name), top = left[0];
-  const edges = Array.from({length:Math.min(3, Math.max(0, left.length - 1))}, (_, j) => `<i class="osswedge" style="--k:${j + 1}"></i>`).join('');
-  return `<div class="osswept" data-k="${k}">${deckPileHTML(k, false, true)}${top ? `<span class="osswstack" aria-hidden="true">${edges}<span class="mcard ${k} osswtop">${cardFace(top.name, k, 0, true)}</span></span>` : ''}</div>`;
+  const cards = (G.disp[k] || []).filter(card => card?.name).map(card => card.name).reverse();
+  const top = cards.at(-1), face = name => cardFace(name, k, 0, true);
+  const edges = matFaceUpLayers(cards, face);
+  return `<div class="osswept" data-k="${k}">${deckPileHTML(k, false, true)}${top ? `<span class="osswstack" aria-hidden="true">${edges}<span class="mcard ${k} osswtop">${face(top)}</span></span>` : ''}</div>`;
 }
 // The always-for-sale piles (Drifter, Moisture Harvester) lead each row in the shop; for Mobilize they slide off the
 // left edge of the screen, in the mat's tilt, and come back from there at the next deal. Their spot: el's flat rect
@@ -2571,7 +2576,7 @@ function matBatFold(L){
       out.forEach(e => go(e, [{opacity:1}, {opacity:0}], {duration:clear, delay:80, easing:'ease-in'}));
       for (const e of [mat, ...mat.querySelectorAll('.osplane, .osinner, .osinner > .osseat')])
         go(e, [{}, {backgroundColor:'transparent', backgroundImage:'none', boxShadow:'none', borderColor:'transparent'}], {duration:clear, delay:80, easing:'ease-in'});
-      mat.querySelectorAll('.oscarrow .oscar, .raid-pile:not(.raid-deployed) .ostop').forEach(card => {
+      mat.querySelectorAll('.oscarrow .oscar, .raid-pile:not(.raid-deployed) :is(.ostop,.oslayer)').forEach(card => {
         const direction = card.closest('.osseat.opp') ? 'up' : 'down';
         motion.push(...matCrop(card, [[0, 'open'], [1, 'crop']], {duration:MAT_FOLD, easing:'ease-in-out', fill:'both'}, direction).anims);
       });

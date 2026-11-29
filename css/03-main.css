@@ -840,10 +840,10 @@ html{touch-action:manipulation}   /* no double-tap zoom: double-tap reads a Mobi
 .alwaysw{display:flex;flex-direction:column;gap:4px;min-width:0}
 .alwaysw .alab{font-size:.62rem;letter-spacing:.06em;text-transform:uppercase;font-weight:700;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .astack{position:relative;display:flex;flex-direction:column}
-/* the copies underneath peek out at the bottom right, outside the card, so the card itself stays full size */
+/* The spare copies peek out at the bottom right of the interactive supply card. */
 .astack>.mcard{position:relative;z-index:1;flex:none}
-.astack>.mcard.u:not(.peek){box-shadow:inset 0 3px 0 var(--muted),3px 3px 0 -1px var(--sunk),3px 3px 0 0 var(--line),6px 6px 0 -1px var(--sunk),6px 6px 0 0 var(--line)}
-.astack>.mcard.b:not(.peek){box-shadow:inset 0 3px 0 var(--or),3px 3px 0 -1px var(--sunk),3px 3px 0 0 var(--line),6px 6px 0 -1px var(--sunk),6px 6px 0 0 var(--line)}
+.astack>.os-supply-layer{position:absolute;inset:0 0 auto;pointer-events:none;
+  transform:translate(calc(var(--k) * 4px),calc(var(--k) * 3px))}
 .market{padding-bottom:6px}
 /* a card you can't afford fades its contents, not the whole card, so the miracles stacked behind it don't show through */
 .mirwrap>.mcard.cant{opacity:1}
@@ -1350,7 +1350,6 @@ body.ingame :is(#view-play,.peekwrap,.turnflash,.labsheet) :is(input,textarea,[c
 .mplbl,.mktp .mplbl{position:static;font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700;line-height:1}
 .mpcards,.mktp .mpcards{width:calc(var(--pile) + 4px);height:calc(var(--pile) + 4px)}
 .mpc,.mpface,.mktp .mpc,.mktp .mpface{width:var(--pile);height:var(--pile);border-radius:7px}
-.mpface .zh{--chip:calc(var(--pile) - 10px);position:absolute;color:var(--ink);opacity:.32}
 .mpface .pcount,.mktp .mpcount{font-size:.95rem;color:var(--ink);text-shadow:0 0 4px var(--surface),0 0 8px var(--surface)}
 .mpile.empty .pcount{color:var(--muted)}
 .mphit{left:auto;right:-4px;top:-5px}

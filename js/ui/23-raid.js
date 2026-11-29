@@ -66,18 +66,17 @@ function raidPileSlotsHTML(i, mode){
     const deployed = role === activeRole && (mode === 'battle' || (mode === 'mob' && !MATMOB.lift));
     // The public card on top follows purchase history, independently of the secret battle order.
     const hand = shared ? raidSharedHand(p) : raidHand(p, role);
-    const top = matPileTop(p, hand, p.raidRecent?.[role]);
+    const cards = matPileCopies(p, hand, p.raidRecent?.[role]), top = cards.at(-1);
     const count = shared ? Object.values(hand).reduce((n, copies) => n + copies, 0) : raidDeckSize(p, role);
     const tally = shared ? String(count) : `${count}/${RAID.deck}`;
     const description = shared ? `${count} gear and Drifter cards` : `${count} of ${RAID.deck} units`;
-    const copies = Object.values(hand).reduce((sum, amount) => sum + amount, 0);
-    const edges = Array.from({length:Math.min(2, Math.max(0, copies - 1))}, (_, k) =>
-      `<i class="osedge oback" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
+    const face = name => cardFace(name, cardKind(name), name === 'Recruit' ? 1 : hand[name], true);
+    const edges = matFaceUpLayers(cards, face, 2);
     const waiting = matWaitN(i, `raid-${role}`) ? ' style="visibility:hidden"' : '';
     const kind = top ? cardKind(top) : 'u';
     const canDrag = top && mine && !shared && mode === 'shop' && !raidTransferReason(G, i, top, raidOtherRole(role));
     const drag = canDrag ? ` data-raid-drag="${esc(top)}" data-role="${role}"` : '';
-    const stock = top ? `<span class="mcard ${kind} ostop" aria-hidden="true"${waiting}${drag}>${cardFace(top, kind, top === 'Recruit' ? 1 : hand[top], true)}</span>` : '';
+    const stock = top ? `<span class="mcard ${kind} ostop" aria-hidden="true"${waiting}${drag}>${face(top)}</span>` : '';
     const slot = '<span class="osslot" aria-hidden="true"></span>';
     const contents = (deployed || !stock ? slot : '') + (stock ? edges + stock : '');
     return `<button type="button" class="ospile raid-pile raid-${role} s${VS(i)}${deployed ? ' raid-deployed' : ''}" data-act="raid-pile" data-role="${role}"

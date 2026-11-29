@@ -257,14 +257,23 @@ function mergedPos(kind, j){
   let m = j; for (const g of ghostList(kind).slice().sort((a, b) => a.idx - b.idx)) if (g.idx <= m) m++;
   return m;
 }
+function shopDiscardFace(name){
+  const kind = DEFS[name] ? 'u' : BDEFS[name] ? 'b' : '';
+  return kind ? `<span class="mcard ${kind} osdiscardface">${cardFace(name, kind, 0, true)}</span>` : '';
+}
+
 // Discard pile: face-up units that went unbought or were sold. You can buy a copy of a unit you own from it (a normal unit buy).
 // The pile glows when it holds a copy of one of your units that could still level up.
 function musterMatch(n){ const me = G.players[seat()]; return ownsCard(me, n) > 0 && !(cardKind(n) === 'u' && exemptUnit(n)) && (G.raid && DEFS[n] ? raidChoices(me, n).length > 0 : !cantAcquire(me, n, cardKind(n))); }
 function musterPileHTML(bazaar = false){
-  const pile = G.muster || [], sm = (G.salvMir || []).length, hits = pile.filter(musterMatch).length, n = Math.min(3, pile.length);
+  const pile = G.muster || [], sm = (G.salvMir || []).length, hits = pile.filter(musterMatch).length;
+  const visible = pile.slice(-3);
+  const stock = visible.length ? visible.map((name, index) =>
+    `<span class="mpc" style="--k:${visible.length - 1 - index}">${shopDiscardFace(name)}</span>`).join('') :
+    '<span class="mpc mpe" style="--k:0"></span>';
   const tip = pile.length ? `Discard pile: ${pile.length} card${pile.length > 1 ? 's' : ''} face-up${hits ? `, ${hits} cop${hits > 1 ? 'ies' : 'y'} of your cards` : ''}. Tap to look through it.` : 'Discard pile: empty. Unbought and sold cards land here face-up.';
   return `<button type="button" class="mpile${hits ? ' glow' : ''}${pile.length ? '' : ' empty'}" id="muster-pile" data-act="muster" aria-expanded="false" ${pile.length || sm ? '' : 'disabled'} title="${esc(tip)}" aria-label="${esc(tip)}">
-    <span class="mplbl" aria-hidden="true">Discard</span><span class="mpcards" aria-hidden="true">${Array.from({length:Math.max(1, n)}, (_, k) => `<span class="mpc${pile.length ? '' : ' mpe'}" style="--k:${Math.max(1, n) - 1 - k}"></span>`).join('')}<span class="mpface">${pile.length ? bazaar ? bazaarDiscardFace(pile[pile.length - 1]) : zhChip(pile[pile.length - 1]) : ''}${bazaar ? '' : `<b class="mpcount pcount">${pile.length}</b>`}</span></span>${hits && !bazaar ? `<span class="mphit" aria-hidden="true">${hits}</span>` : ''}</button>`;
+    <span class="mplbl" aria-hidden="true">Discard</span><span class="mpcards" aria-hidden="true">${stock}${bazaar ? '' : `<span class="mpface"><b class="mpcount pcount">${pile.length}</b></span>`}</span>${hits && !bazaar ? `<span class="mphit" aria-hidden="true">${hits}</span>` : ''}</button>`;
 }
 // Keep each logical slot in one place for the whole Shop, including refills and placeholders.
 // On desktop, reserve the spots nearest discard for the cards that returned sideways.
@@ -298,8 +307,12 @@ function marketRow(kind, src, bazaar = false){
       cards.splice(Math.min(g.idx, cards.length), 0, ghostCard(g, kind));
   }
   // the always-available card (Recruit or Field) leads its row
-  const always = kind === 'u' ? marketCard('Recruit', 'u', 'recruit', 0, false, true) : marketCard('Field', 'b', 'field', 0, false, true);
-  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${G.raid ? '<i class="raid-supply-back oback" aria-hidden="true"></i><i class="raid-supply-back oback" aria-hidden="true"></i>' : ''}${always}</div></div>`;
+  const name = kind === 'u' ? 'Recruit' : 'Field', srcAlways = kind === 'u' ? 'recruit' : 'field';
+  const always = marketCard(name, kind, srcAlways, 0, false, true);
+  const layer = cardFace(name, kind, 1, true);
+  const stock = [2, 1].map(depth =>
+    `<span class="os-supply-layer ${kind}" style="--k:${depth}" aria-hidden="true">${layer}</span>`).join('');
+  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${stock}${always}</div></div>`;
   return alwaysWrap + '<div class="mdiv" aria-hidden="true"></div>' + cards.join('');
 }
 // Freeze: cards set aside, under the market. Yours can be bought like display cards; your opponent's are shown so you know.

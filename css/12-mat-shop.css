@@ -65,6 +65,8 @@ body.os-sand #view-play .ostray{background:rgba(74,52,32,.14);box-shadow:inset 0
 #view-play .osdisc .mpile{flex-direction:row-reverse;align-items:center;gap:6px;padding:0}
 #view-play .osdisc .mpcards{width:30px!important;height:29px!important;transform:rotate(90deg)}
 #view-play .osdisc :is(.mpc,.mpface){width:28px!important;height:27px!important}
+#view-play .osdisc .mpcount{inset:auto -3px 1px auto;padding:1px 3px;border-radius:5px;
+  font-size:.66rem;color:#fff;background:#2a2018;text-shadow:none;transform:rotate(-90deg)}
 #view-play .osdisc .bmtag{font-size:.55rem}
 #view-play .osdisc .mplbl{font:400 .7rem/1 Marcellus,serif!important;letter-spacing:.04em!important;text-transform:none!important;color:#c4b597}
 body.os-sand #view-play .osdisc .mplbl{color:#4a3420}
@@ -108,11 +110,12 @@ body.os-sand #view-play .osbardiv{background:rgba(74,52,32,.3)}
 #view-play .osbar .oshandrow>*+*{margin-left:-24px!important}
 #view-play .osbar.opp .oshandrow>*{width:30px!important}
 #view-play .osbar .oshandslot{display:flex!important;align-items:center;justify-content:center;font:400 .58rem/1 var(--f-body);color:#c4b597}
-/* the deck pile: the top unit face up, copies as edges under it, units used of the limit on a pill */
-#view-play .osbar .ospile{position:relative;flex:none;width:calc(var(--osbw) + 2px);padding:0;margin:0 0 6px;border:0;background:none;display:block;min-height:0;box-shadow:none}
+/* The compact deck pile shows its top cards face-up and its unit limit on a pill. */
+#view-play .osbar .ospile{position:relative;flex:none;width:calc(var(--osbw) + 2px);padding:0;margin:0 0 6px;border:0;background:none;display:block;min-height:0;box-shadow:none;isolation:isolate}
 #view-play .osbar .ospile .ostop,#view-play .osbar .ospile>.osslot{position:relative;z-index:2;width:100%;aspect-ratio:750/728!important;height:auto!important;min-height:0;overflow:hidden;display:block}
 #view-play .osbar .ospile>.osslot{display:flex;align-items:center;justify-content:center;font:700 .55rem var(--f-body);letter-spacing:.1em;text-transform:uppercase;color:#c4b597}
 #view-play .osbar .ospile .osedge{position:absolute;left:0;width:100%;top:calc(var(--k) * 2px);aspect-ratio:750/728;border-radius:5px;background:#e3d6b8;border:1px solid #8c7552;box-shadow:0 2px 3px rgba(0,0,0,.5);z-index:1;clip-path:url(#tabclip)}
+#view-play .osbar .ospile .oslayer{left:calc(var(--k) * 2px);z-index:calc(2 - var(--k));height:auto!important;min-height:0;overflow:hidden;border:0;pointer-events:none}
 #view-play .osbar .ospile .oscount{position:absolute;right:-6px;bottom:-4px;z-index:4;padding:0 4px;height:15px;border-radius:8px;background:rgba(20,15,11,.9);border:1px solid #7fb0d4;
   font:400 .68rem/15px Marcellus,serif;color:#fff;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
 #view-play .osbar .ospile.s1 .oscount{border-color:#e0907f}
@@ -211,9 +214,9 @@ body.os-sand #view-play .osbar.s0 .oscarrow .osslot{border-color:rgba(36,86,124,
 /* last shop's leftovers, face up on top of their deck */
 #view-play .osswept{position:relative;display:flex;justify-content:center}
 #view-play .osswstack{position:absolute;left:0;top:0;width:34px;aspect-ratio:750/728;z-index:3;pointer-events:none}
-#view-play .osswtop{position:relative;z-index:2;display:block;width:100%!important;height:auto!important;aspect-ratio:750/728!important;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:url(#tabclip)}
-#view-play .osswtop>.ccost,#view-play .osswtop .hgtok{display:none!important}
-#view-play .osswedge{position:absolute;left:0;width:100%;top:calc(var(--k) * 2px);aspect-ratio:750/728;border-radius:5px;background:#e3d6b8;border:1px solid #8c7552;z-index:1;clip-path:url(#tabclip)}
+#view-play .osswtop{position:relative;z-index:4;display:block;width:100%!important;height:auto!important;aspect-ratio:750/728!important;min-height:0;margin:0!important;padding:0!important;overflow:hidden;clip-path:url(#tabclip)}
+#view-play .osswstack .ccost,#view-play .osswtop .hgtok{display:none!important}
+#view-play .osswstack .oslayer{position:absolute;left:calc(var(--k) * 2px);width:100%;height:auto!important;min-height:0;top:calc(var(--k) * 2px);aspect-ratio:750/728;overflow:hidden;z-index:calc(4 - var(--k));clip-path:url(#tabclip)}
 
 #view-play .osmob{position:fixed;left:0;right:0;top:calc(var(--gtb, var(--bh,46px)) + var(--osbt));bottom:calc(var(--dockh,64px) + var(--osbb));z-index:2;overflow:hidden}
 #view-play .osmobdim{position:absolute;inset:0;background:rgba(12,8,5,.66)}
@@ -313,10 +316,9 @@ body.os-deskbat #view-play #gtop.gtop-mat>.pbsc{left:auto;right:12px;top:calc(50
 #view-play .osdesk .ospile-stock>.ostop{box-sizing:border-box;height:calc(var(--mw) * 1037 / 750)!important;min-height:0}
 #view-play .osdesk .ospile-stock>.ostop>.cface.art{height:100%;aspect-ratio:750/1037;clip-path:none;mask:none}
 #view-play .osdesk .ospile .osedge{position:absolute;left:calc(var(--k) * 4px);top:calc(var(--k) * 3px);width:var(--mw);aspect-ratio:750/1037;border-radius:8px;background:#efe3c8;border:2px solid #3a2a18;box-sizing:border-box;box-shadow:0 2px 5px rgba(40,25,10,.35);z-index:calc(4 - var(--k))}
-#view-play .osdesk .ospile .oslayer{height:calc(var(--mw) * 1037 / 750);pointer-events:none;overflow:hidden;background:#c5ae83}
+#view-play .osdesk .ospile .oslayer{left:calc(var(--k) * 6px);height:calc(var(--mw) * 1037 / 750);pointer-events:none;overflow:hidden;border:0;border-radius:var(--oasis-card-radius)}
 #view-play .osdesk .ospile .oslayer>.cface.art{height:100%}
 #view-play .osdesk .osdeck .ostop{border-radius:var(--oasis-card-radius)}
-#view-play .osdesk .osdeck .osedge.oback{background:var(--oasis-card-back);border:0;border-radius:var(--oasis-card-radius)}
 #view-play .osdesk .osdeck :is(.oback){--bcw:var(--mw);padding-bottom:0}
 #view-play .osdesk .osdeck .oback::after{bottom:calc(var(--bcw) * .035)}
 #view-play .osdesk .ostag{position:absolute;left:calc(var(--mw) / 2);top:calc(100% + 2px);transform:translateX(-50%);z-index:5;white-space:nowrap;text-align:center;pointer-events:none}
@@ -381,7 +383,8 @@ body.os-sand #view-play .osdesk .ostray{background:rgba(70,45,22,.2)}
 #view-play .osdesk .osdisc{height:auto;margin:0}
 #view-play .osdesk .osdisc .mpile{flex-direction:column;align-items:center;gap:6px}
 #view-play .osdesk .osdisc .mpcards{width:var(--mw)!important;height:calc(var(--mw) * 1.3827)!important;transform:rotate(90deg);margin:calc(var(--mw) * -.19) 0}
-#view-play .osdesk .osdisc :is(.mpc,.mpface){width:var(--mw)!important;height:calc(var(--mw) * 1.3827)!important}
+#view-play .osdesk .osdisc .mpc{width:var(--mw)!important;height:calc(var(--mw) * 1.3827)!important;
+  transform:translate(calc(var(--k) * 4px),calc(var(--k) * 6px))}
 #view-play .osdesk .osdisc .mplbl{font:700 .9rem/1 var(--f-body)!important;letter-spacing:.025em!important}
 #view-play .osdesk .ospass{display:flex;flex-direction:column;gap:8px;width:100%}
 #view-play .osdesk .ospass button{width:100%;min-height:calc(var(--mw) * .38);border-radius:12px;font:700 calc(var(--mw) * .13)/1 var(--f-body)}
@@ -528,7 +531,7 @@ body.mz-dragging #view-play .osdeskmob #mz-deck>.mzc.mz-room{translate:var(--mz-
 #view-play .osdesk.osmobmat .osmkgap{display:block;flex:none;order:2;width:calc(var(--mw) * 1.4);height:calc(var(--mw) * 1.3827);aspect-ratio:auto}
 #view-play .osdesk .ostray[data-k="u"]>.osswept>.sdeck::after{content:"Units"} #view-play .osdesk .ostray[data-k="b"]>.osswept>.sdeck::after{content:"Support & gear"}
 #view-play .osdesk .osswstack{width:var(--mw);aspect-ratio:750/1037}
-#view-play .osdesk :is(.osswtop,.osswedge){aspect-ratio:750/1037!important;clip-path:none;border-radius:8px}
+#view-play .osdesk :is(.osswtop,.osswstack .oslayer){aspect-ratio:750/1037!important;clip-path:none;border-radius:8px}
 #view-play .osdesk .mcard>[data-act^="sell-"]{display:none!important}
 /* copies flying off the desktop mat (sweep, merge): no tags or buttons, as on the mat */
 .flyhost.osdesk .mcard :is(.stamps,.ctag,.ccost),.flyhost.osdesk .mcard>button,.flyhost.osdesk .mcard>[data-act^="sell-"]{display:none!important}

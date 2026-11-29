@@ -49,7 +49,8 @@
   their Always cards enter together from the left, and discard arrives on the sand at the right. Fresh cards deal
   from under the carryover stacks and fill each row from left to right. Carryovers then slide face-up and sideways
   into the slots nearest discard.
-- The desktop deal and cleanup use the same full printed face as the market. Flight artwork fills its card box.
+- Shop supply piles, the discard, and public player piles show the actual card faces beneath the top card in every game mode.
+  The desktop deal and cleanup use the same full printed face as the market. Flight artwork fills its card box.
 - At desktop Shop close, eligible unsold cards turn sideways onto their decks. Expiring cards glide in an arc
   onto the face-up discard at their existing sideways angle. The decks and Always cards leave left, discard leaves
   right, and the rug rolls up.
