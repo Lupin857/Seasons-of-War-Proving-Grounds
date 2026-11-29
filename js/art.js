@@ -11,12 +11,14 @@ function artChanged(name, kind){
   const keys = kind === 'u' ? ['c', 'p', 'v', 'x', 'm'] : ['c', 'lv'];
   return keys.some(k => JSON.stringify(o[k]) !== JSON.stringify(d[k]));
 }
-function artURL(name, kind){
+const OASIS_SMALL_ORIGINAL = new Set(['Drifter', 'Might', 'Moisture Harvester', 'Shield', 'Training']);
+function artURL(name, kind, full = false){
   if (!name) return null;
   kind = kind || (DEFS[name] ? 'u' : 'b');
   const n = dispName(name);
   if (!OASIS_ART.has(n) || OASIS_STALE.has(n) || artChanged(name, kind)) return null;
-  return 'art/' + encodeURIComponent(n) + '.webp';
+  const small = !full && !OASIS_SMALL_ORIGINAL.has(n) && typeof compact === 'function' && compact();
+  return (small ? 'art/table/' : 'art/') + encodeURIComponent(n) + '.webp';
 }
 const tokArtURL = k => TOK_ART[k] ? 'art/' + TOK_ART[k] + '.webp' : null;
 const artImg = (url, alt) => `<img class="cart" src="${url}" alt="${esc(alt || '')}" draggable="false">`;
@@ -25,15 +27,18 @@ const artImg = (url, alt) => `<img class="cart" src="${url}" alt="${esc(alt || '
    that is already loaded: painting is immediate, so a copy is never blank. A picture not loaded yet stays an <img>. */
 const ART_READY = new Map();
 const MATCH_ART_PENDING = new Map();
+const MATCH_OPENING_ART = new WeakMap();
+let matchLookaheadQueued = false;
 let matchArtCacheQueued = false;
 function matchArtSurface(){
   if (!compact()) return 'bazaar';
   return typeof rugSand === 'function' && !rugSand() ? 'rug' : 'sand';
 }
-function matchArtDecode(src){
+function matchArtDecode(src, priority = 'auto'){
   if (MATCH_ART_PENDING.has(src)) return MATCH_ART_PENDING.get(src);
   if (artReady(src)) return null;
   const img = new Image();
+  img.fetchPriority = priority;
   img.src = src;
   const pending = (async () => {
     try{ await img.decode(); ART_READY.set(src, img); return null; }
@@ -47,42 +52,88 @@ async function prepareMatchArt(surface = matchArtSurface()){
   paths.push('art/banner.png', 'art/medallion.png');
   if (surface === 'bazaar') paths.push('art/rug/bazaar-rug.webp', 'art/rug/bazaar-sand.webp');
   if (surface === 'rug') paths.push('art/rug/rug_albedo.webp', 'art/rug/rug_normal.webp');
-  const failed = await Promise.all(paths.map(matchArtDecode));
-  if (!matchArtCacheQueued){
-    matchArtCacheQueued = true;
-    // Fill the offline cache after the page's image requests, including on the first visit.
-    try{ navigator.serviceWorker?.ready.then(r => r.active?.postMessage('warm-art')).catch(() => {}); }
-    catch(e){}   // optional in sandboxed previews
-  }
-  return failed.filter(Boolean);
+  return (await Promise.all(paths.map(src => matchArtDecode(src)))).filter(Boolean);
 }
 
-async function prepareMatchPresentation(){
-  const cubes = prepareBattleCubes();
+function matchArtOffline(){
+  if (!matchArtCacheQueued){
+    matchArtCacheQueued = true;
+    // Let the first board and its animation use the connection before warming offline inspection art.
+    setTimeout(() => {
+      navigator.serviceWorker?.ready.then(r => r.active?.postMessage('warm-art')).catch(() => {});
+    }, 5000);
+  }
+}
+
+async function matchBoardArt(game, view){
   let surface, missing;
   do {
     surface = matchArtSurface();
-    [missing] = await Promise.all([prepareMatchArt(surface), cubes]);
+    const paths = ['art/banner.png', 'art/medallion.png', ...Object.values(TOK_ART).map(n => 'art/' + n + '.webp')];
+    if (surface === 'bazaar') paths.push('art/rug/bazaar-rug.webp', 'art/rug/bazaar-sand.webp');
+    if (surface === 'rug') paths.push('art/rug/rug_albedo.webp', 'art/rug/rug_normal.webp');
+    const card = (n, k) => {
+      if (!n) return;
+      n = n.replace(/^Jester → .*/, 'Jester');
+      const path = artURL(DEFS[n]?.token ? 'Recruit' : n, k);
+      if (path) paths.push(path);
+    };
+    for (const k of ['u', 'b']){
+      for (const c of game.disp[k]){
+        card(c.name, k);
+        for (const n of c.pair || []) card(n, k);
+      }
+    }
+    for (const p of game.players){
+      for (const n of Object.keys(p.hand)) card(n, 'u');
+      for (const n of [...Object.keys(p.city), ...Object.keys(p.gear)]) card(n, 'b');
+    }
+    // A resumed Battle can display cards and gear no longer present in either inventory.
+    for (const f of view?.battle?.frames.slice(view.frame, view.frame + 2) || []){
+      for (const s of f.snap){
+        for (const u of [s.charge, ...s.deck, ...s.grave]){
+          if (!u) continue;
+          card(u.name, 'u');
+          card(u.gear, 'b');
+        }
+      }
+    }
+    missing = (await Promise.all([...new Set(paths)].map(src => matchArtDecode(src)))).filter(Boolean);
   } while (matchArtSurface() !== surface);
   return missing;
 }
 
-let matchArtButtonBusy = false;
-async function waitForMatchArt(button){
-  if (matchArtButtonBusy) return false;
-  matchArtButtonBusy = true;
-  const label = button.textContent;
-  button.disabled = true;
-  button.textContent = 'Loading artwork…';
-  try{
-    const missing = await prepareMatchPresentation();
-    if (missing.length) showToast('Some artwork could not load.');
-    return true;
-  } finally {
-    button.disabled = false;
-    button.textContent = label;
-    matchArtButtonBusy = false;
-  }
+function matchOpeningArt(game){
+  if (MATCH_OPENING_ART.has(game)) return MATCH_OPENING_ART.get(game);
+  const pending = new Promise(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))).then(() => {
+    // Opening draws use the already-shuffled decks. The die winner only determines the turn order.
+    const preview = structuredClone({...game, rnd:null, rec:null});
+    preview.rnd = () => 0;
+    preview.firstOverride = 0;
+    startShop(preview);
+    return matchBoardArt(preview);
+  });
+  MATCH_OPENING_ART.set(game, pending);
+  return pending;
+}
+
+function matchShopLookahead(){
+  if (matchLookaheadQueued || !G || ui.roll || ui.start || ui.battle || G.phase !== 'shop') return;
+  matchLookaheadQueued = true;
+  const run = () => {
+    matchLookaheadQueued = false;
+    if (!G || ui.roll || ui.start || ui.battle || G.phase !== 'shop') return;
+    for (const k of ['u', 'b']){
+      const deck = k === 'u' ? G.uDeck : G.bDeck;
+      // Only prepare the next few likely replacements. Peeking on a copy leaves the real deck order alone.
+      for (const name of peekCards(deck.slice(), 3)){
+        const src = artURL(name, k);
+        if (src) matchArtDecode(src, 'low');
+      }
+    }
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, {timeout:1200});
+  else setTimeout(run, 300);
 }
 document.addEventListener('load', e => { const t = e.target; if (t && t.tagName === 'IMG' && t.naturalWidth){ const k = t.getAttribute('src'); if (k && k.startsWith('art/')) ART_READY.set(k, t); } }, true);
 function artReady(src){

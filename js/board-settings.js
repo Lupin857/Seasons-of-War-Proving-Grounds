@@ -603,7 +603,20 @@ function labPrep(){
 addEventListener('load', () => setTimeout(() => labApply(false), 50));
 // Compile the battle renderer during match loading. It can block the main thread, so never run it on a page-load timer.
 let battleCubeWarmup;
-function prepareBattleCubes(){
+let battleCubesQueued = false, battleCubesTried = false;
+function queueBattleCubes(){
+  if (battleCubesTried || battleCubesQueued) return;
+  battleCubesQueued = true;
+  const run = () => {
+    battleCubesQueued = false;
+    if (G && !ui.start && !ui.roll) prepareBattleCubes();
+  };
+  if (window.requestIdleCallback) requestIdleCallback(run, {timeout:2500});
+  else setTimeout(run, 500);
+}
+async function prepareBattleCubes(){
+  battleCubesTried = true;
+  if (!window.OasisCubes && !(await loadPlayLibrary('battle-cubes-library'))) return;
   const cubes = window.OasisCubes;
   if (!cubes?.ok || !cubes.warm) return;
   return battleCubeWarmup ??= new Promise(resolve => {
@@ -613,3 +626,6 @@ function prepareBattleCubes(){
     }, 0);
   });
 }
+window.addEventListener('online', () => {
+  if (!window.OasisCubes){ battleCubesTried = false; queueBattleCubes(); }
+});

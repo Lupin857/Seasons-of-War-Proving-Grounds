@@ -154,7 +154,7 @@ function cardPop0(card){
   if (m){
     const k = m.dataset.k === 'b' ? 'b' : 'u', o = m.dataset.o === '' ? 0 : +m.dataset.o;
     pk.className = `mcard cardpop peek ${k}${side}`;
-    pk.innerHTML = cardFace(m.dataset.n, k, o, !!m.dataset.x);
+    pk.innerHTML = cardFace(m.dataset.n, k, o, !!m.dataset.x, true);
   } else {
     // a card drawn without cardFace (a token card, the Discard Writ picker): its own contents, none of its context
     pk.className = `mcard cardpop peek ${card.classList.contains('b') ? 'b' : 'u'}${side}`;
@@ -465,7 +465,12 @@ try{ if (!document.documentElement.lang) document.documentElement.lang = 'en'; }
 async function resumeOrStart(){
   if (typeof bazaarLabRequested === 'function' && bazaarLabRequested()) return;
   let resumed = false;
-  try{ if (loadSave()){ await prepareMatchPresentation(); renderPlay(); resumed = true; if (ui.battle) startAuto(600); else scheduleAI(); } }
+  try{ if (loadSave()){
+    if (!ui.roll) await matchBoardArt(G, ui);
+    renderPlay(); resumed = true;
+    if (!ui.roll) matchArtOffline();
+    if (ui.battle) startAuto(600); else scheduleAI();
+  } }
   catch(e){   // kept aside rather than deleted, in case a later fix can read it
     console.error('Saved game could not be resumed', e);
     try{ localStorage.setItem('sow-save-unreadable', localStorage.getItem(SAVE_KEY)); localStorage.removeItem(SAVE_KEY); }catch(e2){}

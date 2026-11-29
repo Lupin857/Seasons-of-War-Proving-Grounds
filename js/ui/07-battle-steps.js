@@ -178,12 +178,11 @@ function reserveRows(){
   if (!st || !line || !ui.battle) return;
   const mz = typeof labMatZones === 'function' && labMatZones();
   // phone battle on the mat: the cards start at the board's own size each battle; matFitBattle shrinks them to fit
-  if (mz && (ui.battle.fitW == null || matDesk())){
-    const width = matBatBase();
-    if (ui.battle.fitW !== width){
-      ui.battle.fitW = width;
-      document.documentElement.style.setProperty('--matbcw', width + 'px');
-    }
+  if (mz){
+    const base = matBatBase(), width = matDesk() ? base : Math.min(base, ui.battle.fitW ?? base);
+    ui.battle.fitW = width;
+    const style = document.documentElement.style, value = width + 'px';
+    if (style.getPropertyValue('--matbcw') !== value) style.setProperty('--matbcw', value);
   }
   const tight = document.body.matches('.os-deskbat.os-battle-tight');
   const w = Math.round(st.getBoundingClientRect().width), key = w + ':' + ui.battle.frames.length + ':' + (typeof LAB === 'object' ? LAB.splay : '') + ':' + (mz ? ui.battle.fitW + ':' + tight : '');
@@ -319,52 +318,56 @@ function matFitDesktopBattle(line, b){
   matSetBattlePivot(line);
   panel.onscroll = panel.classList.contains('os-battle-scroll') ? () => matSetBattlePivot(line) : null;
 }
+const phoneBattleFits = new WeakMap();
 function matFitBattle(line){
   const b = ui.battle; if (!b || !line || b.fitting) return;
   const desk = typeof matDesk === 'function' && matDesk();
   if (desk) { matFitDesktopBattle(line, b); return; }
   const base = matBatBase(), {top, bot} = battleRoom(), room = bot - top - 6;
   if (room < 120) return;
-  const H = () => line.getBoundingClientRect().height;
-  document.documentElement.style.setProperty('--matgap', '0px');   // measured without the extra gap (added back below)
-  let w = b.fitW, h = H(), pw = null, ph = null;
-  b.fitting = true;
-  try{
-    for (let i = 0; i < 5; i++){
-      if (h <= room && (w >= base || room - h < 10)) break;   // fits, and no room to grow
-      let next = pw == null || Math.abs(h - ph) < 1 ? w * room / h : w + (room - h) * (w - pw) / (h - ph);
-      next = Math.max(56, Math.min(base, Math.floor(next)));
-      if (next === w) break;
-      pw = w; ph = h; w = next;
-      b.fitW = w; document.documentElement.style.setProperty('--matbcw', w + 'px');
-      reserveRows(); h = H();
-    }
-    if (h > room && w > 56){ b.fitW = w = Math.max(56, w - 2); document.documentElement.style.setProperty('--matbcw', w + 'px'); reserveRows(); }
-    // and across: on a narrow phone the three spots of a row (the near row is drawn wider, in the tilt) must stay on
-    // screen, so the cards shrink a little more if a spot hangs past either edge
-    const vw = document.documentElement.clientWidth;
-    const over = () => Math.max(0, ...[...line.querySelectorAll('.trow > .tz > .tzc')].map(z => { const r = z.getBoundingClientRect(); return Math.max(-r.left, r.right - vw); }));
-    for (let i = 0; i < 6 && w > 56; i++){
-      const o = over(); if (o <= 1) break;
-      const rw = line.querySelector('.trow.s0').getBoundingClientRect().width || vw;
-      b.fitW = w = Math.max(56, Math.min(w - 1, Math.floor(w * (rw - 2 * o - 4) / rw)));
-      document.documentElement.style.setProperty('--matbcw', w + 'px'); reserveRows();
-    }
-    // room left over once the cards are full size goes between the two battle rows (Brian, Nov 24: more space there),
-    // up to 90 px more than the 28 px they always keep (--matgap, css/11-rug.css)
-    const gap = Math.max(0, Math.min(90, Math.floor(room - H())));
-    b.fitGap = gap; document.documentElement.style.setProperty('--matgap', gap + 'px');
-    // and down: the page stays at its top on the mat, so where the page flow puts the table is where it is drawn; if
-    // that hangs under the bottom bar (or above the top one), the table moves just enough to sit between them
-    // (--matdy, css/11-rug.css; Brian, Nov 24: nothing cut off on short phones). Worked out from the table's own
-    // place in the flow each time, so a battle that fits where it lands doesn't move.
-    const de = document.documentElement, cur = parseFloat(de.style.getPropertyValue('--matdy')) || 0;
-    const r = line.getBoundingClientRect(), t0 = r.top - cur, b0 = r.bottom - cur;
-    let dy = 0;
-    if (b0 > bot - 3) dy = bot - 3 - b0;
-    if (t0 + dy < top + 3) dy = top + 3 - t0;
-    dy = Math.round(dy); if (dy !== cur) de.style.setProperty('--matdy', dy + 'px');
-  } finally { b.fitting = false; }
+  const de = document.documentElement, vw = de.clientWidth;
+  const fits = () => [vw, innerHeight, top, bot, base, LAB.tilt, LAB.splay, LAB.size, b.rowKey, ...b.rowH].join(':');
+  const over = () => Math.max(0, ...[...line.querySelectorAll('.trow > .tz > .tzc')].map(z => { const r = z.getBoundingClientRect(); return Math.max(-r.left, r.right - vw); }));
+  // The reserved rows already cover every replay step. Search again when the room, settings or reserve
+  // change, or when a newly exposed stack is wider than the previous one.
+  if (phoneBattleFits.get(b) !== fits() || (b.fitW > 56 && over() > 1)){
+    const H = () => line.getBoundingClientRect().height;
+    de.style.setProperty('--matgap', '0px');
+    let w = b.fitW, h = H(), pw = null, ph = null;
+    b.fitting = true;
+    try{
+      const resize = width => {
+        b.fitW = w = width;
+        de.style.setProperty('--matbcw', w + 'px');
+        reserveRows();
+      };
+      for (let i = 0; i < 5; i++){
+        if (h <= room && (w >= base || room - h < 10)) break;   // fits, and no room to grow
+        let next = pw == null || Math.abs(h - ph) < 1 ? w * room / h : w + (room - h) * (w - pw) / (h - ph);
+        next = Math.max(56, Math.min(base, Math.floor(next)));
+        if (next === w) break;
+        pw = w; ph = h;
+        resize(next); h = H();
+      }
+      if (h > room && w > 56) resize(Math.max(56, w - 2));
+      // The near row is wider in perspective. Shrink again if a spot hangs past either screen edge.
+      for (let i = 0; i < 6 && w > 56; i++){
+        const o = over(); if (o <= 1) break;
+        const rw = line.querySelector('.trow.s0').getBoundingClientRect().width || vw;
+        resize(Math.max(56, Math.min(w - 1, Math.floor(w * (rw - 2 * o - 4) / rw))));
+      }
+      // Leave up to 90 extra pixels between the rows when there is room.
+      b.fitGap = Math.max(0, Math.min(90, Math.floor(room - H())));
+      phoneBattleFits.set(b, fits());
+    } finally { b.fitting = false; }
+  }
+  const gap = b.fitGap + 'px';
+  if (de.style.getPropertyValue('--matgap') !== gap) de.style.setProperty('--matgap', gap);
+  // The line's place in the page can still change independently of its fitted size.
+  const cur = parseFloat(de.style.getPropertyValue('--matdy')) || 0;
+  const r = line.getBoundingClientRect(), t0 = r.top - cur, b0 = r.bottom - cur;
+  let dy = Math.max(Math.min(0, bot - 3 - b0), top + 3 - t0);
+  dy = Math.round(dy); if (dy !== cur) de.style.setProperty('--matdy', dy + 'px');
 }
 window.addEventListener('resize', () => { if (ui.battle) reserveRows(); });
 /* Show battle step k (glide: animate from the step on screen). Steps around the redraw come from the cubes
@@ -415,8 +418,6 @@ function showFrame(k, glide){
   if (next) for (const l of next.lines) if (l.drop && l.to)
     for (const pk of $('view-play').querySelectorAll(`.stage .card[data-uid="${l.to}"] > .pk[data-k="${l.drop.tok}"]:not(.mbn)`)){ const b = tokenBreakInfo(pk); if (b) broken.push(b); }
   ui.frame = k; if (!ui.keepBanner) ui.bannerOff = false; renderPlay();
-  // renderPlay reserves the desktop rows before the movement code measures them.
-  if (!document.body.classList.contains('os-deskbat')) reserveRows();
   if (prevF && ui.battle) animateTokens(prevF, ui.battle.frames[k]); else clearTimeout(ui.tokT);
   if (broken.length) breakTokens(broken);
   if (ui.battle && k === ui.battle.frames.length - 1 && !ui.battle.chimed){

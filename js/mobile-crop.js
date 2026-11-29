@@ -32,12 +32,12 @@ let peekWaiting = null;
 function peekWhenDecoded(card, self, args){
   if (!compact()) return openPeek0.apply(self, args);
   let srcs = [];
-  try{ srcs = [...cardPop0(card).querySelectorAll('img')].filter(i => !artReady(i.getAttribute('src'))).map(i => i.src).filter(Boolean); }catch(e){}
+  try{ srcs = [...cardPop0(card).querySelectorAll('img')].map(i => i.getAttribute('src')).filter(src => src && !artReady(src)); }catch(e){}
   if (!srcs.length) return openPeek0.apply(self, args);
   const me = peekWaiting = {};
   let done = false;
   const go = () => { if (done) return; done = true; if (peekWaiting === me) peekWaiting = null; else return; if (card.isConnected) openPeek0.apply(self, args); };
-  Promise.all(srcs.map(src => { const im = new Image(); im.src = src; return im.decode ? im.decode().catch(() => {}) : null; })).then(go);
+  Promise.all(srcs.map(src => matchArtDecode(src))).then(go);
   setTimeout(go, 150);
 }
 

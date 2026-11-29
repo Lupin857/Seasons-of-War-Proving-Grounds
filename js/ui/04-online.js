@@ -23,9 +23,8 @@ function netClone(fn){
   G = c; try{ return fn(); } finally { G = real; }
 }
 async function roomNS(){
-  if (ROOM_NS !== undefined) return ROOM_NS;
-  ROOM_NS = window.Peer ? {join: (name, o) => peerJoin(name, o || {})} : null;
-  return ROOM_NS;
+  if (!window.Peer) await loadPlayLibrary('peerjs-library');
+  return window.Peer ? (ROOM_NS ??= {join: (name, o) => peerJoin(name, o || {})}) : null;
 }
 /* Relay servers (TURN, from Metered's free Open Relay) for when two networks can't connect directly.
    Fetched once per page; if the fetch fails, PeerJS's built-in servers are used instead. */
@@ -175,20 +174,24 @@ function netPeers(ch){
 }
 async function netStart(){
   const room = NET;
-  if (!room || room.started || room.loadingArt) return;
-  room.loadingArt = true;
-  try{ await prepareMatchPresentation(); } finally { room.loadingArt = false; }
-  if (NET !== room || room.started || !room.peer || !room.here) return;
-  let names = NET.seat === 0 ? [NET.name, NET.peer.name] : [NET.peer.name, NET.name];
+  if (!room || room.started || room.loadingArt || !room.peer || !room.here) return;
+  let names = room.seat === 0 ? [room.name, room.peer.name] : [room.peer.name, room.name];
   if (names[0] === names[1]) names = [names[0] + ' 1', names[1] + ' 2'];
+  const game = newGame({genomes:[null, null], labels:names, target:room.target || 3, miracles:room.mir !== false, battleMir:room.bmir === true, refill:room.rf === true, rnd:mulberry32(room.seed), su:room.su || undefined});
+  const before = game.players.map(p => p.money);
+  startShop(game);
+  room.loadingArt = true;
+  try{ await matchBoardArt(game); } finally { room.loadingArt = false; }
+  if (NET !== room || room.started || !room.peer || !room.here) return;
   stopTimers();
-  G = newGame({genomes:[null, null], labels:names, target:NET.target || 3, miracles:NET.mir !== false, battleMir:NET.bmir === true, refill:NET.rf === true, rnd:mulberry32(NET.seed), su:NET.su || undefined});
+  G = game;
   G.pp = true; G.net = true; G.opp = null;
   { const L = netRulesLines(names); G.suLines = L.length ? L : null; }
   ui = freshUI({roll:null, mktTab:'u'});
   NET.started = true; NET.applied = [0, 0]; NET.needShop = false;
-  shopCoinStart(G);
+  shopCoinRecordIncome(G, before);
   NET.live = false; netPump(); NET.live = true;   // replay moves made before a reload, quietly
   if (G.phase === 'shop' && NET.acts.length + NET.peerActs.length === 0) showToast(`${nm(cur(G))} shops first.`);
   netAfter();
+  matchArtOffline();
 }

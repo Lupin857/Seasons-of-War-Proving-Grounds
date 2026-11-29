@@ -27,7 +27,7 @@
     const big = box.querySelector('.ibig'), h = box.querySelector('h4'), tx = box.querySelector('.itx'), meta = box.querySelector('.imeta');
     if (w.tok){ const u = tokArtURL(w.tok); big.innerHTML = u ? artImg(u, TOK_ART[w.tok]) : ''; solidArt(big); h.textContent = TOK_ART[w.tok] || ''; tx.textContent = (typeof TOKRULES !== 'undefined' && TOKRULES[w.tok]) ? TOKRULES[w.tok].replace(/<[^>]+>/g, '') : ''; meta.textContent = 'Token'; return; }
     const d = w.k === 'u' ? DEFS[w.n] : BDEFS[w.n]; if (!d) return;
-    const url = artURL(w.n, w.k);
+    const url = artURL(w.n, w.k, true);
     big.innerHTML = url ? artImg(url, dispName(w.n)) : `<div class="mcard ${w.k}">${cardFace(w.n, w.k, +w.own || 0)}</div>`;
     solidArt(big);
     h.textContent = dispName(w.n);

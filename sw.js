@@ -1,15 +1,10 @@
 /* Oasis offline support.
-   Code and pages: network first, so an online player always gets the newest
-   version; the cached copy is only used when the network is missing or slow.
-   Card art and fonts: cache first (they rarely change).
+   Pages check the network. Versioned scripts and styles use their exact URL
+   from the cache. Optional effects and networking libraries are cached when used.
    Bump VERSION whenever files are added, removed or renamed. */
-const VERSION = 'oasis-v15-raid';
+const VERSION = 'oasis-v16-loading';
 const CORE = [
- "./",
- "index.html",
  "manifest.webmanifest",
- "cubes.js",
- "js/vendor/peerjs.min.js",
  "art/banner.png",
  "art/tabmask.svg",
  "icons/icon-192.png",
@@ -73,9 +68,6 @@ const CORE = [
  "js/ui/21-bazaar.js",
  "js/ui/22-shop-coins.js",
  "js/ui/23-raid.js",
- "bazaar-lab.html",
- "css/bazaar-lab.css",
- "js/bazaar-lab.js",
  "art/medallion.png",
  "art/wood0.jpg",
  "art/wood0_b.jpg",
@@ -163,12 +155,23 @@ const ART = [
 const NET_TIMEOUT_MS = 4000;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
+  e.waitUntil(precacheCore().then(() => self.skipWaiting()));
 });
+
+async function precacheCore(){
+  const cache = await caches.open(VERSION);
+  const index = await fetch('index.html', {cache:'no-cache'});
+  if (!index.ok) throw new Error('Oasis page could not be cached');
+  const html = await index.clone().text();
+  const stamped = new Map([...html.matchAll(/\b(?:src|href)="((?:css|js)\/[^"?]+\.(?:css|js))\?v=([^"]+)"/g)]
+    .map(([, path, version]) => [path, path + '?v=' + version]));
+  await cache.addAll(CORE.map(path => stamped.get(path) || path));
+  await cache.put('index.html', index);
+}
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k !== VERSION) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('oasis-') && k !== VERSION) await caches.delete(k);
     await self.clients.claim();
   })());
 });
@@ -192,7 +195,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = new URL(req.url);
   if (u.origin === location.origin) {
-    if (/\.(webp|png|jpe?g|svg)$/i.test(u.pathname)) e.respondWith(cacheFirst(req));
+    if (u.searchParams.has('v') && /\.(js|css)$/i.test(u.pathname)) e.respondWith(cacheFirst(req));
+    else if (/\.(webp|png|jpe?g|svg)$/i.test(u.pathname)) e.respondWith(cacheFirst(req));
     else e.respondWith(networkFirst(req));
   } else if (isFont(u)) {
     e.respondWith(cacheFirst(req));
@@ -202,11 +206,21 @@ self.addEventListener('fetch', e => {
 
 async function cacheFirst(req) {
   const c = await caches.open(VERSION);
-  const hit = await c.match(req, { ignoreSearch: true });
+  const hit = await c.match(req);
   if (hit) return hit;
-  const r = await fetch(req);
-  if (r.ok || r.type === 'opaque') c.put(req, r.clone());
-  return r;
+  try{
+    const r = await fetch(req);
+    if (r.ok || r.type === 'opaque') await c.put(req, r.clone()).catch(() => {});
+    return r;
+  }catch(err){
+    const u = new URL(req.url);
+    if (u.origin === location.origin && u.pathname.includes('/art/table/')){
+      u.pathname = u.pathname.replace('/art/table/', '/art/');
+      const original = await c.match(u.href);
+      if (original) return original;
+    }
+    throw err;
+  }
 }
 
 async function networkFirst(req) {
@@ -219,7 +233,7 @@ async function networkFirst(req) {
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), NET_TIMEOUT_MS))
     ]);
   } catch (err) {
-    const hit = await c.match(req, { ignoreSearch: true }) ||
+    const hit = await c.match(req) ||
       (req.mode === 'navigate' ? await c.match('index.html') : null);
     if (hit) return hit;
     return net; // nothing cached yet: keep waiting on the slow network

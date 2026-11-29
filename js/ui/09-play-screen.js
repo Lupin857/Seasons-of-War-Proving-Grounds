@@ -134,6 +134,7 @@ function drawPlay(options){
     $('view-play').innerHTML = pbarHTML() + rollHTML() + peekWinHTML();
     if (turnKey === null) turnKey = '';
     saveGame();
+    matchOpeningArt(G).catch(() => {});
     if (typeof bazaarStageFirstShop === 'function') bazaarStageFirstShop();
     return;
   }
@@ -953,5 +954,7 @@ function renderPlay(){
   if (typeof matBatAfterDraw === 'function') matBatAfterDraw();      // one-screen dev: the battle board lands (zoom, deck slam)
   if (typeof aiMobStart === 'function') aiMobStart();                // against the AI: it sets its Mobilize deck while you set yours
   if (typeof shopCoinRequestWarm === 'function') shopCoinRequestWarm();
+  matchShopLookahead();
+  if (G && !ui.start && !ui.roll) queueBattleCubes();
   return r;
 }
