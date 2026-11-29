@@ -40,7 +40,7 @@ function recBattle(g){
   recSave(g);
 }
 // every shop action (yours and the AI's) is recorded with the board as it was just before (the engine's SHOP_WATCH)
-const REC_ACT = {buy:'buy', sell:'sell', pass:'pass', useBM:'black market', useFavor:'divine favor', useVision:'vision', useDisc:'patronage', useWrit:'salvage writ', useFreeze:'freeze', useRedeal:'upheaval'};
+const REC_ACT = {buy:'buy', sell:'sell', pass:'pass', useBM:'black market', useFavor:'divine favor', useVision:'vision', useDisc:'patronage', useWrit:'salvage writ', useFreeze:'freeze', useRedeal:'upheaval', raidTransfer:'transfer unit'};
 SHOP_WATCH = {
   before(g, i, name){
     if (!g || !g.rec) return null;

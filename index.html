@@ -43,6 +43,7 @@
         <li>Display of 5 units and 5 buildings. For the opening deal, move units costing more than $2 to the bottom of the unit deck and keep dealing until the row is full of $1 and $2 units. Later deals use the normal deck order. Unbought cards go sideways and come back once. After that, they go face-up to the discard pile.</li>
         <li>Turn order: random in round 1; afterward the loser of the last battle shops first (draw: whoever shopped second).</li>
         <li>By default, each player gets 4 buys per shop, shared by units, buildings and gear. You may buy at most 1 Field per shop. Carpenter's Guild and Divine Favor can grant extra buys. Carpenter's Guild also makes buildings $1 cheaper, to a minimum of $1.</li>
+        <li>Raid Shop: moving a unit stack between Offense and Defense ends your turn. You can transfer once per Shop for zero Water and zero buys. If the other player has passed, play returns to you.</li>
         <li>Selling: on your shop turn you may sell any number of cards for $1 each ($2 with The Bazaar), including cards you just bought this shop and gear in your hand. Selling doesn't use a buy or end your turn. A sold unit or building drops one level. A sold card goes face-up to the discard pile, so both players see which card it was (Fields return to the supply, and a level from Mason's Guild puts the Guild in the discard pile). Altar of Blood can't be sold.</li>
         <li>A returning card that goes unbought again, a card someone sells, and a unit Altar of Blood takes go face up in the discard pile. War College lets you buy duplicates of cards you own from the discard pile for free. Each duplicate uses a buy. Cards you leave at the Black Market go to the bottom of the deck.</li>
         <li>Fields ($1, +$1 income) and Recruits ($1, 1-power token) are always for sale and use a buy. The City holds 5 buildings. Duplicate buildings share a slot, and each Field takes its own slot.</li>
@@ -79,16 +80,16 @@
 <script src="js/engine/07-ai.js?v=v109-four-default-buys" data-engine-module="ai"></script>
 <script src="js/engine/08-search.js?v=v109-four-default-buys" data-engine-module="search"></script>
 <script src="js/engine/09-learning.js?v=v109-four-default-buys" data-engine-module="learning"></script>
-<script src="js/engine/10-raid.js?v=v109-four-default-buys" data-engine-module="raid"></script>
+<script src="js/engine/10-raid.js?v=raid-transfer-shop-action" data-engine-module="raid"></script>
 <script src="js/engine.js?v=v109-four-default-buys" id="engine" data-engine-module="public-api"></script>
 <script src="js/names.js?v=v109-four-default-buys" id="oasis-names"></script>
 <script src="js/art.js?v=v109-four-default-buys" id="oasis-art"></script>
 <script src="js/ui/00-core.js?v=v109-four-default-buys"></script>
 <script src="js/ui/01-battle-view.js?v=v109-four-default-buys"></script>
-<script src="js/ui/02-match-recorder-ai-worker.js?v=v109-four-default-buys"></script>
+<script src="js/ui/02-match-recorder-ai-worker.js?v=raid-transfer-shop-action"></script>
 <script src="js/ui/03-card-motion.js?v=v109-four-default-buys"></script>
 <script src="js/ui/04-online.js?v=v109-four-default-buys"></script>
-<script src="js/ui/05-shop-moves.js?v=v109-four-default-buys"></script>
+<script src="js/ui/05-shop-moves.js?v=raid-transfer-shop-action"></script>
 <script src="js/ui/06-market-popups-tokens.js?v=v109-four-default-buys"></script>
 <script src="js/ui/07-battle-steps.js?v=v109-four-default-buys"></script>
 <script src="js/ui/08-flips-reminders-banners.js?v=v109-four-default-buys"></script>
