@@ -426,10 +426,8 @@ body.osdragging,body.osdragging *{cursor:grabbing!important}
   visibility:hidden
 }
 .osdeckfan-panel{display:flex;flex-direction:column;max-width:calc(100vw - 40px);max-height:calc(100dvh - 48px)}
-.osdeckfan-panel>header{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:0 8px 12px}
+.osdeckfan-panel>header{padding:0 8px 12px}
 .osdeckfan-panel h2{margin:0;color:inherit;font:700 20px/1.2 var(--f-body)}
-.osdeckfan-panel .osdeckfan-close{flex:none;width:36px;min-height:36px;padding:0;border-radius:5px;
-  border:1px solid #8a6a45;background:#2a2018;color:#f3e4ca;font:700 21px/1 var(--f-body)}
 .osdeckfan-rows{display:flex;flex-direction:column;align-items:center;gap:18px;padding:10px 14px;min-height:0}
 .osdeckfan-rows.osdeckfan-scroll{overflow-y:auto}
 .osdeckfan-row{position:relative;flex:none}
