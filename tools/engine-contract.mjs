@@ -71,13 +71,14 @@ function openShop(setup){
   return game;
 }
 const regular = openShop();
-assert.equal(regular.buys[0].cap, 3, 'the default shop starts with three regular buys');
+assert.equal(regular.buys[0].cap, 4, 'the default shop starts with four regular buys');
 assert.equal(buyInShop(regular, 'recruit'), true, 'a Drifter uses a regular buy');
 assert.equal(api.shop.act('pass', regular, 1), true);
 assert.equal(buyInShop(regular, 'field'), true, 'a Moisture Harvester uses the same buy pool');
 assert.equal(buyInShop(regular, 'field'), false, 'the default Harvester limit is one per shop');
 assert.equal(buyInShop(regular, 'recruit'), true, 'the third regular buy succeeds');
-assert.equal(buyInShop(regular, 'recruit'), false, 'a fourth regular buy is unavailable even with spare water');
+assert.equal(buyInShop(regular, 'recruit'), true, 'the fourth regular buy succeeds');
+assert.equal(buyInShop(regular, 'recruit'), false, 'a fifth regular buy is unavailable even with spare water');
 
 regular.buys[0].extra = true;
 assert.equal(buyInShop(regular, 'recruit'), false, 'a legacy saved paid buy does not affect the regular limit');

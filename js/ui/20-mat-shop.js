@@ -137,7 +137,7 @@ function matDeskPilesHTML(i, hand, mode = 'shop'){
   const deckPile = `<button type="button" class="ospile osdeck deckbtn s${VS(i)}${ui.deckView === i ? ' on' : ''}" data-act="deck-open" data-p="${i}" aria-haspopup="dialog" aria-label="${esc(deckName(i))}: ${esc(dtag)}, units ${uniqueUnits(hand === p.hand ? p : {...p, hand})} of ${deckCap(p)}, click to view">
     <span class="ospile-stock">${matFaceUpLayers(order, face)}${dtop ? top(dtop, false, true) : '<span class="osslot" aria-hidden="true"></span>'}</span><span class="ostag">${esc(dtag)}</span></button>`;
   // bought this shop: the latest buy on top (it hides while a rival's buy is still on its way to it)
-  const bn = purchases.length, btop = purchases.at(-1), b = G.buys && G.buys[i], left = b ? Math.max(0, baseLeft(b)) : 0, of = b ? buysOf(b) : 3;
+  const bn = purchases.length, btop = purchases.at(-1), b = G.buys && G.buys[i], left = b ? Math.max(0, baseLeft(b)) : 0, of = buysOf(b);
   const bonus = b ? Math.max(0, bVal(p, "Carpenter's Guild") - b.carp) + (b.fav || 0) : 0;
   const buysLabel = `${left} of ${of} regular buys left${bonus ? `, ${bonus} bonus ${bonus === 1 ? 'buy' : 'buys'} left` : ''}`;
   const bhide = btop && (matWaitN(i, 'pile') || matWaitN(i, btop));
