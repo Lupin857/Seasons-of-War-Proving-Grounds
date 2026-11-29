@@ -120,6 +120,12 @@ TRAINING (evolution strategies, SPRT safety check, hall of fame, learned pairing
   compatibility accessors let existing UI code keep using its current names.
 - Stats: `recordStats(stats, g)` covers card win rates plus `__pairs` (same side), `__adj` (front → behind) and
   `__vs` (counters), all per battle. Buildings in a city count as part of that side (`g.battles[].c`).
+  Raid fights are pushed to `g.battles` too, with `raid` = the attacking seat; `recordStats` then adds `__raid`
+  (per unit: Attack wins / Defense holds) and `__raidBase` (all raids). Every game also adds `__habits`
+  (buys per round from `g.buyLog`, water left at Shop end from `g.shopLeft`, fight-order spots from `g.battles`).
+  `buyLog` and `shopLeft` are in `SEARCH_SKIP`, so search clones don't copy them.
+- Raid stat games: `raidAIGame(genome, seed)` (10-raid) plays one whole Raid between two AIs with the default
+  setup, through the same Shop / Mobilize / battle / scoring code as the Play tab.
 
 ## Main UI (`js/ui/`)
 
@@ -143,7 +149,11 @@ CARD PEEK (keywords) → TOOLTIPS.
 - Roles: `applyRole`, `isPlayer()`. The owner is the designer; shared viewers are players (no lab or training).
 - Balance: `FINAL = {ov, at, patches}`, server doc `balance/final`. `setBaseline`, `finalizeBalance(ov, back)` pushes
   a patch (rollback = a new patch with `back`), `finalBoxHTML` shows the patch history. `renderLab`.
-- Stats/pairs: `renderStats`, `pairsHTML`. Training: `renderTrain`. Shop bar: `slotsHTML`. Play: `renderPlay`.
+- Stats/pairs: `renderStats`, `pairsHTML` (only pairs significant at 95%), `habitsHTML` (AI habits), `verdictOf`
+  (Verdict column, from Pressure). `statView` ('std' | 'raid') picks Standard or Raid stats; Raid stats live in
+  `raidStats` (localStorage `sow-stats-raid-v1`, server `sync/*-traid` via `shareRaidStats` / `loadRaidStats`).
+  Raid stat games run in the workers (`cmd:'raid'`), merge into `raidStats` and never count as training games.
+  Training: `renderTrain`. Shop bar: `slotsHTML`. Play: `renderPlay`.
 - Player shop moves: `playerMove(a)` (`a` = `['b', src, idx, ...]`, `['p']`, `['s', kind, name]`...). It was called
   `doMove` until v56, which clashed with the engine's `doMove(g, j, m)` (the AI's trial moves). Don't reuse engine names.
 - Server sync (artifact only): `pushBrain` (AI in chunks `aibrain/c0..`, meta `ai/brain`), `loadPlayerStats`

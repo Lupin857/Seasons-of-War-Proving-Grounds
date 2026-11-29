@@ -312,4 +312,25 @@ function recordStats(stats, g){
       for (const m of mine) for (const t of theirs) bump(V, m + '~' + t, r);
     }
   }
+  // Raid: how each unit's deck did on Attack (won the raid) and on Defense (held), plus every deck as the baseline
+  if (g.raid){
+    const R = stats.__raid || (stats.__raid = {}), RB = stats.__raidBase || (stats.__raidBase = {a:{n:0, w:0}, d:{n:0, w:0}});
+    for (const b of (g.battles || [])){
+      if (b.raid !== 0 && b.raid !== 1) continue;
+      for (const i of [0,1]){
+        const z = i === b.raid ? 'a' : 'd', r = scoreFor(b.w, i);
+        RB[z].n++; RB[z].w += r;
+        for (const n of new Set(b.d[i])){ const q = R[n] || (R[n] = {a:{n:0, w:0}, d:{n:0, w:0}}); q[z].n++; q[z].w += r; }
+      }
+    }
+  }
+  // AI habits: what gets bought in each round, water left when the Shop ends, and where each unit sits in the fight order
+  const H = stats.__habits || (stats.__habits = {buys:{}, left:{}, pos:{}});
+  H.games = (H.games || 0) + 1;
+  for (const [, rd, n] of (g.buyLog || [])){ const t = H.buys[rd] || (H.buys[rd] = {}); t[n] = (t[n] || 0) + 1; }
+  for (const [, rd, m] of (g.shopLeft || [])){ const t = H.left[rd] || (H.left[rd] = {n:0, s:0, z:0, big:0}); t.n++; t.s += m; if (m === 0) t.z++; if (m >= 3) t.big++; }
+  for (const b of (g.battles || [])) for (const d of b.d){
+    d.forEach((n, k) => { const q = H.pos[n] || (H.pos[n] = {n:0, first:0, last:0, rel:0});
+      q.n++; if (k === 0) q.first++; if (k === d.length - 1 && d.length > 1) q.last++; q.rel += d.length > 1 ? k / (d.length - 1) : 0; });
+  }
 }

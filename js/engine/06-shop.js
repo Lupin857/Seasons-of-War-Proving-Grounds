@@ -139,6 +139,7 @@ function buyRule(g, i, src, idx, attach, writ, role){
   else p.city[sc.name] = (p.city[sc.name] || 0) + 1;
   p.bought.push(sc.name);
   if (g.shopBought) g.shopBought[i].push(sc.name);
+  (g.buyLog || (g.buyLog = [])).push([i, g.round, sc.name]);   // AI habits on the Stats page: what gets bought in which round
   // Covenant: the cards on top come along (a Mason's Guild among them goes on the building it would level best)
   const pairGot = [];
   for (const n of pair){
@@ -146,7 +147,7 @@ function buyRule(g, i, src, idx, attach, writ, role){
     else if (isGear(n)){ p.gear = p.gear || {}; p.gear[n] = (p.gear[n] || 0) + 1; }
     else if (n === "Mason's Guild"){ const t = aiMasonTarget(g, i); if (!t) continue; p.city[t] = (p.city[t] || 0) + 1; p.mason = p.mason || {}; p.mason[t] = (p.mason[t] || 0) + 1; }
     else p.city[n] = (p.city[n] || 0) + 1;
-    p.bought.push(n); if (g.shopBought) g.shopBought[i].push(n); pairGot.push(n);
+    p.bought.push(n); if (g.shopBought) g.shopBought[i].push(n); pairGot.push(n); g.buyLog.push([i, g.round, n]);
   }
   const extra = (info.slot === 'carp' ? " (Carpenter's Guild)" : '') + (src === 'bm' ? ` (Black Market, $${bmOff(p)} off)` : '') + (src === 'mu' ? ' from the discard pile (War College)' : '');
   const extraFull = extra + (info.slot === 'fav' ? ' (Divine Favor)' : '') + (src === 'vis' ? ' (Vision)' : '') + (info.disc ? ` (${info.disc}, $${MIRS[info.disc].disc} off)` : '') + (info.chap ? ` (Chapel, $${info.chap} off)` : '') + '';
@@ -413,6 +414,8 @@ function nextTurn(g){
   if (g.passed[g.order[g.turnIdx]]) g.turnIdx = 1 - g.turnIdx;
 }
 function endShop(g){
+  // AI habits: water each player leaves unspent when the Shop ends
+  for (const i of [0,1]) (g.shopLeft || (g.shopLeft = [])).push([i, g.round, g.players[i].money]);
   if (g.seen){
     const offers = g.offers || (g.offers = []), states = g.states || (g.states = []);
     for (const i of [0,1]){
