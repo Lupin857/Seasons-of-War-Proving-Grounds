@@ -95,11 +95,7 @@ body.os-deskbat #view-play .osstrip.me .raid-pile > .ostag {
 #view-play .osdeckfan[data-raid-pile] .cface.art { aspect-ratio: 750/1037; clip-path: none; }
 #view-play .osdeckfan[data-raid-pile] .cface.art > :is(img,canvas).cart { height: 100%; }
 #view-play [data-raid-drag] { cursor: grab; touch-action: none; }
-#view-play .raid-transfer-source { opacity: 0; }
 #view-play .osdeckfan.raid-transferring { background: rgba(12,8,5,.24); }
-.raid-drag-card { pointer-events: none; }
-.raid-drag-card > .cface.art { aspect-ratio: 750/1037; clip-path: none; }
-.raid-drag-card > .cface.art > :is(img,canvas) { height: 100%; }
 .raid-fan-note { margin: 0 8px; font-size: 13px; }
 .raid-fan-count { position: absolute; right: 4px; bottom: 4px; background: #29231b; color: #f5e5ca; padding: 1px 4px; border-radius: 4px; }
 #view-play:has(.osraid-seat.osbar-shop) .osmkt .mcard[data-ck] { touch-action: none; }

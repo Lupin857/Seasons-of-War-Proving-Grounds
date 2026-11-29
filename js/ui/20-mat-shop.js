@@ -680,8 +680,8 @@ function matLiftUnheld(){
   if (h.g.classList.contains('osdrag')) matSettleDragged(h.g, source, done);
   else matLand(h.g, source, {dur:520, arc:50, done});
 }
-function matSettleDragged(g, to, done){
-  matLand(g, to, {dur:520, arc:0, settleOnly:true, done});
+function matSettleDragged(g, to, done, find){
+  matLand(g, to, {dur:bazaarTiming.dragSettle, arc:0, settleOnly:true, done, find});
 }
 // A flat card above the page (g: fixed, transform origin top left) flies in an arc and settles onto `to` on the mat,
 // in the tilt and cropped like it, then `to` shows and g goes.
@@ -730,11 +730,12 @@ function matLand(g, to, o = {}){
     });
   }
   MATLANDS.add(L);
-  const dur = o.dur || (shop ? 560 : 850);
+  const dur = o.dur ?? (shop ? 560 : 850);
+  const easing = o.settleOnly ? MAT_FAN_SHIFT_EASE : MAT_EASE;
   const cast = g._osGripShadow;
   if (cast){
     const duration = Math.min(160, dur), fade = {duration, delay:dur - duration, fill:'forwards'};
-    const timing = {duration:dur, easing:MAT_EASE, fill:'both'};
+    const timing = {duration:dur, easing, fill:'both'};
     const light = kf.map((key, i) => matCastLight(new DOMMatrix(key.transform), b, 1 - i / (kf.length - 1)));
     cast.style.left = b.left + 'px';
     cast.style.top = b.top + 'px';
@@ -744,7 +745,7 @@ function matLand(g, to, o = {}){
     contact = matContactShadow(to, sp);
     contact?.animate([{opacity:0}, {opacity:1}], {...fade, fill:'both'});
   }
-  const flight = g.animate(kf, {duration:dur, easing:MAT_EASE, fill:'forwards'});
+  const flight = g.animate(kf, {duration:dur, easing, fill:'forwards'});
   if (o.settleOnly) closeRoom = matFanLandingRoom(to, dur);
   flight.oncancel = fin;
   flight.onfinish = () => {
@@ -911,6 +912,11 @@ function matShopInspectCards(shop){
 }
 function matDragWhat(card){
   const S = seat(), turn = G.passed[S] ? 'You passed' : cur(G) !== S ? 'Not your turn' : '';
+  if (G.raid && card.dataset.raidDrag){
+    const transfer = {name:card.dataset.raidDrag, role:card.dataset.role};
+    const target = raidTransferTarget(transfer);
+    return target ? {transfer, ok:true} : null;
+  }
   if (card.closest('.osmkt')){
     const buy = card.querySelector(':scope > button[data-act="buy"]'); if (!buy) return null;
     return {buy, ok:!buy.disabled, why:buy.disabled ? turn || buy.textContent.trim() : ''};
@@ -956,7 +962,10 @@ function matDragStart(p, e){
   g.querySelector(':scope > .cface')?.style.setProperty('box-shadow', 'none');
   p.g = g; MATLIFT.src = card; MATLIFT.ck = card.dataset.ck || null; MATLIFT.held = null; card.classList.add('oslifted');
   const fan = card.closest('.osdeckfan')?._cardLayout;
-  if (fan?.slots.length > 1){
+  if (p.w.transfer){
+    p.transferFan = fan?.overlay;
+    p.transferFan?.classList.add('raid-transferring');
+  } else if (fan?.slots.length > 1){
     const box = card.getBoundingClientRect();
     p.reorder = {fan, original:[...fan.slots], held:card.parentElement,
       dx:p.inspector ? 0 : box.left + box.width/2 - p.x0,
@@ -977,8 +986,8 @@ function matDragStart(p, e){
       if (contact) contact.animate([{opacity:1}, {opacity:0}], {...fade, fill:'forwards'}).onfinish = () => contact.remove();
     }
   }
-  if (p.w.ok && G.raid && p.w.buy){
-    p.raidTargets = raidShopDropTargets(card);
+  if (p.w.transfer || (p.w.ok && G.raid && p.w.buy)){
+    p.raidTargets = matDragRaidTargets(p);
     p.raidTargets.forEach(el => el.classList.add('osdrop'));
   } else p.target = p.w.ok ? document.querySelector(p.w.buy ? '#view-play .osdesk .osseat.me' : '#view-play .osdesk .osdisc') : null;
   if (p.fanPile && p.target){
@@ -1044,6 +1053,11 @@ function matGrabPoint(pose, x, y){
     .matrixTransform(new DOMMatrix().rotate(-(pose.rot || 0)));
   return {x:p.x + w, y:p.y + h};
 }
+function matDragRaidTargets(p){
+  if (!p.w.transfer) return raidShopDropTargets(p.card);
+  const target = raidTransferTarget(p.w.transfer);
+  return target ? [target] : [];
+}
 function matDragOver(p, e){
   const hit = el => {
     if (!el?.isConnected) return false;
@@ -1051,7 +1065,7 @@ function matDragOver(p, e){
     return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   };
   if (p.raidTargets){
-    const targets = raidShopDropTargets(p.card);
+    const targets = matDragRaidTargets(p);
     for (const previous of p.raidTargets) if (!targets.includes(previous)) previous.classList.remove('osdrop', 'osover');
     for (const target of targets) if (!p.raidTargets.includes(target)) target.classList.add('osdrop');
     p.raidTargets = targets;
@@ -1151,6 +1165,12 @@ function matDragShadowPaint(p, pose){
 }
 // the dragged card as it is on the page now: a redraw (a toast, a timer) may have replaced its element since the press
 function matDragFind(p){
+  if (p.w.transfer){
+    const {name, role} = p.w.transfer;
+    if (p.card.isConnected && p.card.dataset.raidDrag === name) return p.card;
+    return p.fanPile ? null : document.querySelector(
+      `#view-play .osseat.me [data-raid-drag="${CSS.escape(name)}"][data-role="${CSS.escape(role)}"]`);
+  }
   if (p.card.isConnected && (p.ck ? p.card.dataset.ck === p.ck : (p.card.querySelector('.cfm')?.dataset.n ?? null) === p.name)) return p.card;
   if (p.fanPile) return null;
   if (p.ck) return ckEl(p.ck);
@@ -1163,6 +1183,7 @@ function matDragDrop(p, ok, {reset = false, cancel = false} = {}){
   MATDRAG.p = null; document.body.classList.remove('osdragging');
   if (p.tag) p.tag.remove();
   p.discardCue?.remove();
+  p.transferFan?.classList.remove('raid-transferring');
   if (p.target) p.target.classList.remove('osdrop', 'osover');
   p.raidTargets?.forEach(el => el.classList.remove('osdrop', 'osover'));
   if (p.physical && $('view-play').hasPointerCapture(p.pid)) $('view-play').releasePointerCapture(p.pid);
@@ -1199,14 +1220,15 @@ function matDragDrop(p, ok, {reset = false, cancel = false} = {}){
   if (ok && w && w.ok && G && G.phase === 'shop'){
     const b = w.buy || w.sell, role = p.target?.dataset.role;
     MATDRAG.eat = false;
-    if (G.raid && w.buy && RAID_ROLES.includes(role)) playerMove(['b', b.dataset.src, +b.dataset.idx, null, null, role]);
+    if (w.transfer) raidTransferUI(w.transfer.name, role);
+    else if (G.raid && w.buy && RAID_ROLES.includes(role)) playerMove(['b', b.dataset.src, +b.dataset.idx, null, null, role]);
     else b.click();
     MATDRAG.eat = true;
   }
   matLiftUnheld();   // nothing took it (refused, or a pick to make first): back to its spot
 }
 function matDragArm(e, card, inspector, face){
-  if (e.button > 0 || MATDRAG.p) return;
+  if (e.button > 0 || MATDRAG.p || (card.dataset.raidDrag && !e.isPrimary)) return;
   const inspectorPose = face && matInspectGrip(face, e.clientX, e.clientY);
   if (inspector && !inspectorPose) return;
   const w = matDragWhat(card) || (inspector && {ok:false}); if (!w) return;
@@ -1216,6 +1238,12 @@ function matDragArm(e, card, inspector, face){
     sel:card.classList.contains('oscar') ? '.oscar' : fanPile === 'bought' || card.closest('.osbought') ? '.osbought .ostop' : '.osdeck .ostop'};
 }
 $('view-play').addEventListener('pointerdown', e => {
+  const raidCard = G?.raid && e.target.closest('[data-raid-drag]');
+  if (raidCard){
+    const button = e.target.closest('button');
+    if (!button || button === raidCard.closest('.raid-pile')) matDragArm(e, raidCard);
+    return;
+  }
   const mobileRaid = G?.raid && !matDesk() && matShopOn() ? e.target.closest('.osshop .osmkt .mcard[data-ck]') : null;
   const card = matDeskShopCard(e.target) || e.target.closest('.osdeckfan-card') || mobileRaid;
   if (card && !e.target.closest('.ostag, .osright button, .raid-pile, .osdeckfan[data-pile=discard], .osdeckfan[data-raid-pile]')) matDragArm(e, card);
@@ -1238,6 +1266,18 @@ window.addEventListener('pointerup', e => {
   matDragDrop(p, matDragOver(p, e)); setTimeout(() => { MATDRAG.eat = false; }, 0);
 });
 window.addEventListener('pointercancel', () => { const p = MATDRAG.p; if (p && p.drag) matDragDrop(p, false, {cancel:true}); else MATDRAG.p = null; MATDRAG.eat = false; });
+$('view-play').addEventListener('lostpointercapture', e => {
+  const p = MATDRAG.p;
+  if (e.target !== e.currentTarget || !p?.drag || p.pid !== e.pointerId) return;
+  matDragDrop(p, false, {cancel:true});
+  MATDRAG.eat = false;
+});
+$('view-play').addEventListener('lostpointercapture', e => {
+  const p = MATDRAG.p;
+  if (e.target !== $('view-play') || !p?.drag || e.pointerId !== p.pid) return;
+  matDragDrop(p, false, {cancel:true});
+  MATDRAG.eat = false;
+});
 document.addEventListener('keydown', e => { const p = MATDRAG.p; if (e.key === 'Escape' && p && p.drag){ e.stopImmediatePropagation(); matDragDrop(p, false, {cancel:true}); MATDRAG.eat = false; } }, true);
 window.addEventListener('click', e => { if (MATDRAG.eat){ MATDRAG.eat = false; e.stopPropagation(); e.preventDefault(); } }, true);   // the click that ends a drag
 $('view-play').addEventListener('dragstart', e => { if (matDeskShopCard(e.target)) e.preventDefault(); });
@@ -1538,9 +1578,9 @@ function matPileFanColumns(n, w, h, width, shape){
 }
 function matPileMotion(n, opening){
   const total = opening ? bazaarTiming.pileOpen : bazaarTiming.pileClose;
-  const spread = Math.min(opening ? Infinity : total * .42, bazaarTiming.pileGap * 5);
+  const spread = Math.min(total * .42, bazaarTiming.pileGap * 5);
   const gap = spreadGap(n, spread, bazaarTiming.pileGap);
-  return {gap, duration:opening ? total : total - Math.max(0, n - 1) * gap};
+  return {gap, duration:total - Math.max(0, n - 1) * gap};
 }
 // the transforms (origin top left) that turn a w x h box about its centre, and put a fan card in its pose
 const matRotTf = (rot, w, h) => `translate(${w / 2}px, ${h / 2}px) rotate(${rot}deg) translate(${-w / 2}px, ${-h / 2}px)`;
@@ -1558,7 +1598,7 @@ function matPoseOf(el, flat){
   const r = el.getBoundingClientRect(); return r.width ? {r, tilt:0, rot:0} : null;
 }
 function matTablePose(el, r){
-  const sideways = el.matches('#view-play .osdesk .osmkt .market .mcard.leaving, #view-play .osdesk .osdisc .mpcards');
+  const sideways = el.matches('#view-play .osdesk .osmkt .market .mcard.leaving, #view-play .osdisc :is(.mpcards,.mpc)');
   if (!sideways) return {r, tilt:1, rot:0};
   return {r:{left:r.left + (r.width - r.height) / 2, top:r.top + (r.height - r.width) / 2, width:r.height, height:r.width}, tilt:1, rot:90};
 }
@@ -1817,6 +1857,16 @@ function matLayoutShopFan(fan){
   rows.classList.toggle('osdeckfan-scroll', rows.scrollHeight > rows.clientHeight + 1);
 }
 
+// Measure the visible stock in order from the top card down, including the sideways discard stock.
+function matPileFanHomes(button){
+  const layers = button.id === 'muster-pile'
+    ? [...button.querySelectorAll('.mpcards > .mpc')].reverse()
+    : [button.querySelector('.ostop,.osslot'), ...button.querySelectorAll(':scope > .ospile-stock > .osedge')];
+  const plane = button.closest('.osplane');
+  const flat = plane && matFlatRects(plane, layers);
+  return layers.map(el => matPoseOf(el, flat)).filter(Boolean);
+}
+
 // Shop piles spread from their spots using the Mobilize bench's fan geometry.
 function matOpenShopPile(button){
   if (!button || button.disabled) return false;
@@ -1845,7 +1895,6 @@ function matOpenShopPile(button){
     const {order, purchases} = matDeskInventory(i, p.hand);
     cards = (bought ? purchases : order).map(name => ({name}));
   }
-  const origin = () => matPoseOf(button.querySelector(discard ? '.mpcards' : '.ostop,.osslot'));
   const ov = document.createElement('div');
   ov.className = 'osdeckfan';
   ov.dataset.pile = pile;
@@ -1869,7 +1918,8 @@ function matOpenShopPile(button){
     note.textContent = roster.raidTransfer ? 'Transfer used this Shop.' : 'Drag a unit onto the other pile, or inspect it to move it.';
     rows.before(note);
   }
-  const baseWidth = Math.floor(Math.min(168, Math.max(100, (origin()?.r.width || 120) * 1.13),
+  const layers = matPileFanHomes(button);
+  const baseWidth = Math.floor(Math.min(168, Math.max(100, (layers[0]?.r.width || 120) * 1.13),
     innerWidth / ((discard || raidRole) && compact() ? 3.7 : 5.1)));
   let inspectRequest = 0;
   const inspect = async card => {
@@ -1878,7 +1928,7 @@ function matOpenShopPile(button){
     if (!row) return;
     const shifts = [...row.children].flatMap(slot => slot.getAnimations()).filter(animation => animation.playState === 'running');
     if (shifts.length) await Promise.allSettled(shifts.map(animation => animation.finished));
-    if (request === inspectRequest && card.isConnected && !ov.inert && !peekEl && !MATDRAG.p && !raidDrag.p && !raidDrag.eat) openPeek(card, true);
+    if (request === inspectRequest && card.isConnected && !ov.inert && !peekEl && !MATDRAG.p) openPeek(card, true);
   };
   const slots = cards.map(({name, idx, owned, count}) => {
     const slot = document.createElement('div'), kind = cardKind(name);
@@ -1941,13 +1991,13 @@ function matOpenShopPile(button){
     const to = {r:{left:row.left + slot._pose.x, top:row.top + slot._pose.y, width:w, height:h}, tilt:0, rot:slot._pose.rot};
     return matArc(base, opening ? home : to, opening ? to : home, {arc:0, levelThroughout:true});
   };
-  const home = origin();
-  if (!reduceMotion() && home){
+  const stackPose = (homes, i) => homes[Math.min(slots.length - 1 - i, homes.length - 1)];
+  if (!reduceMotion() && layers.length){
     backdrop(true);
     const {duration, gap} = matPileMotion(slots.length, true);
     rows.inert = true;
     const opening = slots.flatMap((slot, i) => {
-      const frames = getFlight(slot, home, true);
+      const frames = getFlight(slot, stackPose(layers, i), true);
       return frames ? [slot.animate(frames, {duration, delay:i * gap, easing:MAT_EASE, fill:'backwards'}).finished] : [];
     });
     Promise.allSettled(opening).then(() => { if (!ov.inert) rows.inert = false; });
@@ -1963,14 +2013,12 @@ function matOpenShopPile(button){
         button.focus({preventScroll:true});
       }
     };
-    const home = origin();
-    if (reduceMotion() || !home){ done(); return; }
+    const homes = matPileFanHomes(button);
+    if (reduceMotion() || !homes.length){ done(); return; }
     const animations = [backdrop(false).finished];
-    const layers = [home, ...[...button.querySelectorAll(':scope > .ospile-stock > .osedge')].map(edge => matPoseOf(edge)).filter(Boolean)];
     const {duration, gap} = matPileMotion(slots.length, false);
     slots.forEach((slot, i) => {
-      const depth = slots.length - 1 - i;
-      const frames = getFlight(slot, layers[Math.min(depth, layers.length - 1)], false);
+      const frames = getFlight(slot, stackPose(homes, i), false);
       if (!frames) return;
       const playing = slot.getAnimations(), current = getComputedStyle(slot).transform;
       playing.forEach(a => a.cancel());
@@ -2240,8 +2288,7 @@ function matMobLift(){
   const ps = matSpotRect(top), pr = ps && ps.r;
   let end = 0;
   const run = (el, kf, o) => { if (!kf) return; el.style.transformOrigin = '0 0'; el.animate(kf, o); end = Math.max(end, (o.delay || 0) + o.duration); };
-  const dim = mob.querySelector('.osmobdim');
-  if (dim) dim.animate([{opacity:0}, {opacity:1}], {duration:900, easing:'ease-out', fill:'backwards'});
+  matMobDimIn(mob);
   // the deck: off the pile's top card, in the tilt, out to its place in the column, its crop opening to the full card
   const rows = [...mob.querySelectorAll('#mz-deck > .mzc')];
   rows.forEach((el, i) => {
