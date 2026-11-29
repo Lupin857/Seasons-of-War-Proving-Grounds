@@ -421,8 +421,7 @@ function endShop(g){
     for (const i of [0,1]){
       const lead = g.shopLead ? g.shopLead[i] : total(g.players[i]) - total(g.players[1-i]);
       states.push({i, lead});
-      const always = n => n === 'Recruit' || (BDEFS[n] && BDEFS[n].always);
-      const got = new Set(g.shopBought[i].filter(n => !always(n)));
+      const got = new Set(g.shopBought[i]);
       // context for learned pairings: the units this player owns, and the enemy units it can know about
       const mine = ctxUnits(g.players[i].hand), theirs = ctxUnits(pubHand(g.players[1-i]));
       for (const n of got) offers.push({i, name:n, bought:true, lead, mine, theirs, tags:(g.buyTags && g.buyTags[i][n]) || []});
