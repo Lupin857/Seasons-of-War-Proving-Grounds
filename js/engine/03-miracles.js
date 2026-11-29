@@ -79,11 +79,11 @@ const mirSur = list => (list || []).reduce((s, n) => s + MIRS[n].s, 0);
 const mirHeld = (p, key) => (p.mir || []).reduce((s, n) => s + (MIRS[n][key] || 0), 0);
 // Recruits, Armaments and Training a player can place at Mobilize: their own (bought Recruits, Barracks, Smithy, Study) plus any
 // miracles in hand. Placing more than their own uses up miracles (see mirSpend).
-function recBase(p){ return ((p.hand && p.hand.Recruit) || 0) + bVal(p, 'Barracks'); }
+function recBase(p){ return ((p.hand && p.hand.Recruit) || 0) + bVal(p, 'Barracks') - (p.raidSpent?.rec || 0); }
 function recAllow(p){ return recBase(p) + (p._noMir ? 0 : mirHeld(p, 'rec')); }
-function armAllow(p){ return bVal(p, 'Smithy') + (p._noMir ? 0 : mirHeld(p, 'arm')); }
-function trAllow(p){ return bVal(p, 'Study') + (p._noMir ? 0 : mirHeld(p, 'tr')); }
-function shAllow(p){ return bVal(p, 'Armory'); }
+function armAllow(p){ return bVal(p, 'Smithy') - (p.raidSpent?.arm || 0) + (p._noMir ? 0 : mirHeld(p, 'arm')); }
+function trAllow(p){ return bVal(p, 'Study') - (p.raidSpent?.tr || 0) + (p._noMir ? 0 : mirHeld(p, 'tr')); }
+function shAllow(p){ return bVal(p, 'Armory') - (p.raidSpent?.sh || 0); }
 // which miracles in hand (indexes) cover `over` extra tokens of one kind: the smallest total that covers it, then the fewest cards
 function mirSpend(p, key, over){
   if (over <= 0) return [];
@@ -107,15 +107,22 @@ function mirOf(g, o){ const c = slotOf(g, o); return (c && c.mir) || []; }
 // Covenant: the extra cards bought together with a display card (or none)
 function pairOf(g, o){ const c = slotOf(g, o); return (c && c.pair) || []; }
 const pairCost = (pair, kind) => (pair || []).reduce((s, n) => s + ((kind === 'u' ? DEFS : BDEFS)[n] || {c:0}).c, 0);
+// The opening unit deal also sets aside high-cost units so they can't be redrawn before the row is full.
+function skipOpeningUnit(n, bottomed){
+  const cost = DEFS[n]?.c;
+  if (!bottomed || cost === 1 || cost === 2) return false;
+  bottomed.push(n);
+  return true;
+}
 // draw the next display card: miracles drawn on the way stack under it
-function dealCard(g, k){
+function dealCard(g, k, bottomed = null){
   const deck = k === 'u' ? g.uDeck : g.bDeck, mir = [];
-  while (deck.length){ const n = deck.pop(); if (isMir(n)) mir.push(n); else {
+  while (deck.length){ const n = deck.pop(); if (isMir(n)) mir.push(n); else if (!skipOpeningUnit(n, bottomed)){
     if (mir.length && g.mirShown) for (const m of mir) g.mirShown[m] = (g.mirShown[m] || 0) + 1;
     const c = {name:n, side:false, mir, id:g.cid = (g.cid || 0) + 1};   // id: which physical card this is, so the screen can follow it
     // Covenant: one more card from the same deck is dealt on top; the two are bought together
     const nCov = mir.reduce((s, m) => s + (MIRS[m].cov || 0), 0);
-    if (nCov){ const extra = peekCards(deck, nCov); if (extra.length) c.pair = extra; }
+    if (nCov){ const extra = peekCards(deck, nCov, bottomed); if (extra.length) c.pair = extra; }
     return c; } }
   for (const m of mir) deck.unshift(m);   // nothing left to cover them: they wait at the bottom
   return null;
@@ -131,9 +138,9 @@ function refillRow(g, k, at){
   const j = row.findIndex(x => x.at != null && x.at > at); if (j < 0) row.push(c); else row.splice(j, 0, c);
 }
 // take n cards off the top of a deck to look at; a miracle goes to the bottom and one more card is looked at
-function peekCards(deck, n){
+function peekCards(deck, n, bottomed = null){
   const cards = [], skip = [];
-  while (cards.length < n && deck.length){ const c = deck.pop(); if (isMir(c)) skip.push(c); else cards.push(c); }
+  while (cards.length < n && deck.length){ const c = deck.pop(); if (isMir(c)) skip.push(c); else if (!skipOpeningUnit(c, bottomed)) cards.push(c); }
   for (const c of skip) deck.unshift(c);
   return cards;
 }

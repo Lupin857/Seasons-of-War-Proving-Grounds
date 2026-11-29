@@ -18,6 +18,8 @@
 - Desktop Shop captions sit below their cards. The local player's Deck shows its most recent card from a previous
   Shop. Clicking the stack fans the prior holdings out for inspection. Clicking the backdrop returns the cards.
   Current purchases stay in Bought This Shop, which opens and closes with the same fan.
+  The discard pile also opens in the fan on desktop and phone. Tap a card to inspect it or buy an eligible
+  copy through Scrapyard. Discarded miracles appear below the cards.
   A click outside an enlarged pile card returns to its fan. Both piles show the card faces beneath the top
   card. Drag a card out of either fan onto the highlighted discard to sell it.
   The table pile is hidden while its cards are spread. The selected card leaves its spot while it is in the
@@ -171,3 +173,11 @@
 - Empty outlines (deck "Deck empty", charge and graveyard "Empty", in the zone-label lettering) are part of the
   board: always drawn in their spot, covered by whatever sits there (`.labslot.under`), never added or removed.
   An in-flow outline keeps the card's 24 px health-bar strip under it, so the AI's bottom-anchored zones don't jump.
+
+## Raid
+
+Raid uses the same tabletop Shop, Mobilize, and Battle presentation as standard play. Each Raid Shop row shows Caravan, Offense, Defense, the shared Deck, and the water counter in that order. Both players’ piles open in the full-card fan with the public top card at its right edge. The always-available Drifter and Moisture Harvester supplies appear as stacks. Only your own piles accept transfers. Opening a pile keeps the market in place. Bought This Shop is a text label. Drag a market card to its destination, or tap to inspect and buy. Units land directly in the chosen deck, including duplicate purchases. The purchase prompt previews the level for each destination. Gear and Drifters land in the shared Deck, and supports land in the Caravan.
+
+In Pass and Play or Play the AI setup, select Raid to play to eight points with separate Attack and Defense rosters. The scoreboard updates after both fights. The fixed Caravan bar opens either public pile. During your Shop turn, drag a unit card onto the opposite pile or use its Move button. The Caravan panel provides the support inventory and Siege Workshop. During a fight, the idle roster remains on the Caravan row and can be inspected. Continue returns deployed cards to their piles, then opens the counterattack’s Mobilize or the next Shop. Each fight has its own private Mobilize handoffs. The second lineup can use leftover gear and tokens.
+
+[Legacy Shop retirement brief](retire-legacy-shop.md)

@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import { engineSource } from './page-files.mjs';
+
+const html = fileURLToPath(new URL('../index.html', import.meta.url));
+const context = vm.createContext({assert});
+vm.runInContext(engineSource(html), context, {filename:'engine'});
+vm.runInContext(`
+  const makeRaid = () => {
+    const game = newGame({raid:true, miracles:true, rnd:mulberry32(12)});
+    game.firstOverride = 0;
+    startShop(game);
+    return game;
+  };
+  const own = (g, i, name, role) => {
+    g.players[i].hand[name] = 1;
+    g.players[i].raidRoster[name] = role;
+  };
+  const fightRaid = (g, specs) => {
+    for (const [i, spec] of specs.entries()){
+      assert.equal(validateDeck(g, i, spec), null);
+      setDeck(g, i, spec);
+    }
+    finishMobilize(g);
+    return doBattle(g, true);
+  };
+
+  for (const raid of [false, true]){
+    const opening = newGame({raid, refill:true, rnd:mulberry32(4)});
+    opening.firstOverride = 0;
+    opening.uDeck = ['Brawler', 'Recruiter', 'Man-at-arms', 'Slinger', 'Lancer', 'Pikeman', 'Knight', 'Hired Blade', 'Cannon'];
+    startShop(opening);
+    assert.equal(opening.disp.u.map(card => card.name).join(), 'Hired Blade,Knight,Pikeman,Slinger,Recruiter');
+    assert.equal(opening.uDeck.join(), 'Man-at-arms,Lancer,Cannon,Brawler', 'skipped units go to the bottom in deal order');
+    assert.equal(opening.muster.length, 0);
+    for (const [i, player] of opening.players.entries()){
+      assert.equal(player.money, 3);
+      assert.equal(income(player), 3);
+      assert.equal(Object.keys(player.city).length, 0);
+      assert.equal(baseLeft(opening.buys[i]), 3);
+    }
+    assert.equal(buy(opening, 0, 'du', 0, null, null, raid ? 'attack' : undefined), true);
+    assert.equal(opening.disp.u[0].name, 'Brawler', 'refills draw high-cost units normally');
+  }
+  const miracles = newGame({miracles:true, rnd:mulberry32(4)});
+  miracles.uDeck = ['Cannon', 'Pikeman', 'Lancer', 'Knight', 'Covenant'];
+  startShop(miracles);
+  assert.equal(miracles.disp.u[0].pair.join(), 'Pikeman', 'Covenant also draws a cheap opening unit');
+  assert.equal(miracles.disp.u.length, 1, 'an exhausted cheap pool leaves empty slots');
+  assert.equal(miracles.uDeck.join(), 'Cannon,Lancer');
+
+  const shop = makeRaid();
+  assert.equal(shop.target, 8);
+  assert.equal(shop.players[0].score, 0);
+  assert.equal(shop.miracles, false);
+  assert.ok(!shop.bDeck.includes('Cathedral') && !shop.bDeck.includes('Reserve Encampment'));
+  const me = shop.players[0];
+  me.money = 30;
+  shop.disp.u = [{name:'Fencer', at:0}, {name:'Fencer', at:1}];
+  assert.equal(buy(shop, 0, 'du', 0), false, 'a new unit requires a deck');
+  assert.equal(me.money, 30);
+  assert.equal(buy(shop, 0, 'du', 0, null, null, 'defense'), true);
+  assert.equal(pass(shop, 1), true);
+  const copy = shop.disp.u.findIndex(c => c.name === 'Fencer');
+  assert.equal(buy(shop, 0, 'du', copy, null, null, 'attack'), true);
+  assert.equal(me.hand.Fencer, 2);
+  assert.equal(raidCopies(me, 'Fencer', 'attack'), 1);
+  assert.equal(raidCopies(me, 'Fencer', 'defense'), 1);
+  assert.equal(raidBattlePlayer(shop, 0, 'attack').hand.Fencer, 1, 'each deck has its own level');
+  assert.equal(raidBattlePlayer(shop, 0, 'defense').hand.Fencer, 1);
+  assert.equal(raidTransfer(shop, 0, 'Fencer', 'attack'), true);
+  assert.equal(raidCopies(me, 'Fencer', 'attack'), 2, 'a transfer joins the receiving stack');
+  assert.equal(raidCopies(me, 'Fencer', 'defense'), 0);
+  assert.equal(raidTransfer(shop, 0, 'Fencer', 'defense'), false);
+  assert.equal(raidBuySiege(shop, 0), true);
+  assert.equal(raidBuySiege(shop, 0), false, 'the upgrade requires another Shop');
+  startShop(shop);
+  assert.equal(raidAttacker(shop), 1);
+  assert.equal(me.raidTransfer, false);
+  assert.equal(pass(shop, 1), true);
+  assert.equal(raidBuySiege(shop, 0), true);
+  assert.equal(me.raidSiege, 2);
+
+  const limits = makeRaid();
+  const units = Object.keys(DEFS).filter(n => !exemptUnit(n) && DEFS[n].n > 0);
+  units.slice(0, 7).forEach((n, i) => own(limits, 0, n, i < 5 ? 'attack' : 'defense'));
+  const roster = limits.players[0];
+  roster.money = 30;
+  assert.equal(raidDeckSize(roster, 'attack'), 5);
+  assert.equal(raidChoices(roster, units[7]).join(), 'defense');
+  assert.match(raidTransferReason(limits, 0, units[5], 'attack'), /full/);
+  assert.equal(raidTransfer(limits, 0, units[0], 'defense'), true);
+  limits.disp.u = units.slice(7, 11).map((name, at) => ({name, at}));
+  assert.equal(buy(limits, 0, 'du', 0, null, null, 'attack'), true);
+  assert.equal(pass(limits, 1), true);
+  for (const name of units.slice(8, 10)){
+    const index = limits.disp.u.findIndex(card => card.name === name);
+    assert.equal(buy(limits, 0, 'du', index, null, null, 'defense'), true);
+  }
+  assert.equal(raidDeckSize(roster, 'attack'), 5);
+  assert.equal(raidDeckSize(roster, 'defense'), 5);
+  assert.equal(raidChoices(roster, units[10]).length, 0);
+  assert.equal(raidChoices(roster, units[0]).join(), 'defense', 'a full deck can still upgrade an existing unit');
+
+  const split = makeRaid();
+  split.refill = false;
+  const splitPlayer = split.players[0];
+  own(split, 0, 'Fencer', 'attack');
+  splitPlayer.hand.Fencer = uMax('Fencer');
+  splitPlayer.money = 9;
+  split.disp.u = [{name:'Marksman', at:0}, {name:'Fencer', at:1}, {name:'Fencer', at:2}];
+  assert.equal(raidChoices(splitPlayer, 'Fencer').join(), 'defense', 'an old max-level stack can buy for the other deck');
+  assert.equal(buy(split, 0, 'du', 0, null, null, 'attack'), true);
+  assert.equal(pass(split, 1), true);
+  assert.equal(buy(split, 0, 'du', 0, null, null, 'defense'), true);
+  assert.equal(splitPlayer.raidRecent.attack.at(-1), 'Marksman', 'buying for Defense keeps the Offense top card');
+  assert.equal(buy(split, 0, 'du', 0, null, null, 'defense'), true, 'a same-deck duplicate upgrades there');
+  assert.match(raidTransferReason(split, 0, 'Fencer', 'attack'), /highest level/);
+  endShop(split);
+  setDeck(split, 0, [{name:'Fencer'}, {name:'Marksman'}]);
+  setDeck(split, 1, []);
+  assert.equal(split.decks[0][0].copies, 3);
+  finishMobilize(split); doBattle(split, false);
+  assert.equal(raidNextFight(split), true);
+  setDeck(split, 0, [{name:'Fencer'}]);
+  assert.equal(split.decks[0][0].copies, 2, 'the battle loads the selected deck’s copy count');
+  setDeck(split, 1, []);
+  finishMobilize(split); doBattle(split, false);
+  startShop(split);
+  split.order = [0, 1];
+  assert.equal(sell(split, 0, 'u', 'Fencer', 'defense'), true);
+  assert.equal(raidCopies(splitPlayer, 'Fencer', 'defense'), 1);
+  assert.equal(raidCopies(splitPlayer, 'Fencer', 'attack'), 3, 'the sale only touches the selected deck');
+
+  const g = makeRaid();
+  own(g, 0, 'Fencer', 'attack');
+  own(g, 0, 'Marksman', 'defense');
+  own(g, 1, 'Brawler', 'attack');
+  g.players[0].gear['Battle Axe'] = 1;
+  g.players[0].city.Smithy = 1;
+  g.players[0].hand.Recruit = 1;
+  g.players[1].hand.Recruit = 1;
+  g.players[0].score = g.players[1].score = 7;
+  endShop(g);
+  assert.match(validateDeck(g, 0, [{name:'Marksman'}]), /assigned/);
+  assert.match(validateDeck(g, 0, []), /Include every/);
+  const opening = fightRaid(g, [[{name:'Fencer', gear:'Battle Axe', arm:1}, {name:'Recruit'}], [{name:'Recruit'}]]);
+  assert.equal(opening.raid.points, 2);
+  assert.match(opening.result.why, /2 raid points pending/);
+  assert.equal(g.players[0].score, 7, 'points wait for the counterattack');
+  assert.equal(g.over, false);
+  assert.equal(raidNextFight(g), true);
+  assert.equal(raidAttacker(g), 1);
+  assert.match(validateDeck(g, 0, [{name:'Marksman', gear:'Battle Axe'}]), /another/);
+  assert.match(validateDeck(g, 0, [{name:'Marksman', arm:1}]), /Too many Armaments/);
+  assert.match(validateDeck(g, 0, [{name:'Marksman'}, {name:'Recruit'}]), /Too many Recruits/);
+  // Clear the defense so the counterattack can also cross the threshold.
+  delete g.players[0].hand.Marksman;
+  const counter = fightRaid(g, [[], [{name:'Brawler'}]]);
+  assert.equal(counter.raid.points, 1);
+  assert.equal(g.players[0].score, 7 + opening.raid.points);
+  assert.equal(g.players[1].score, 8);
+  assert.equal(g.winner, 0, 'the higher score wins when both players cross eight');
+  assert.equal(raidPointWinner([8, 8]), null);
+
+  const overtime = makeRaid();
+  overtime.players[0].score = overtime.players[1].score = 8;
+  own(overtime, 0, 'Fencer', 'attack');
+  own(overtime, 1, 'Brawler', 'attack');
+  overtime.round = RULES.maxRounds + 1;
+  endShop(overtime);
+  const duel = (bothAttack = true) => {
+    const attack = () => raidAttacker(overtime) === 0 ? [[{name:'Fencer'}], []] : [[], [{name:'Brawler'}]];
+    fightRaid(overtime, attack());
+    assert.equal(overtime.over, false, 'both fights must resolve');
+    assert.equal(raidNextFight(overtime), true);
+    return fightRaid(overtime, bothAttack ? attack() : [[], []]);
+  };
+  duel();
+  assert.equal(overtime.players.map(p => p.score).join(), '9,9');
+  assert.equal(overtime.over, false, 'a tie above eight continues past the standard round limit');
+  startShop(overtime);
+  endShop(overtime);
+  const nextAttacker = raidAttacker(overtime);
+  delete overtime.players[1 - nextAttacker].hand[nextAttacker ? 'Fencer' : 'Brawler'];
+  duel(false);
+  assert.equal(overtime.winner, nextAttacker);
+  assert.equal(overtime.phase, 'over');
+
+  const defense = makeRaid();
+  own(defense, 0, 'Fencer', 'attack');
+  own(defense, 1, 'Fencer', 'defense');
+  defense.players[1].hand.Fencer = uMax('Fencer');
+  endShop(defense);
+  const held = fightRaid(defense, [[{name:'Fencer'}], [{name:'Fencer'}]]);
+  assert.equal(held.result.w, 1);
+  assert.equal(held.raid.points, 0, 'defenders do not score raid points');
+  assert.equal(raidNextFight(defense), true);
+  const tie = fightRaid(defense, [[], []]);
+  assert.equal(tie.result.w, -1);
+  assert.equal(tie.raid.points, 0);
+  assert.equal(defense.players[0].score, 0);
+  assert.equal(defense.players[1].score, 0);
+
+  for (const seed of [2, 7, 19, 41, 71, 99]){
+    const game = newGame({raid:true, rnd:mulberry32(seed), genomes:[baseGenome(), baseGenome()]});
+    game.players[0].raidDifficulty = seed % RAID_AI_SEARCH.length;
+    game.players[1].raidDifficulty = (seed + 1) % RAID_AI_SEARCH.length;
+    let bought = 0;
+    // A legal Raid can keep going if neither side pulls ahead at eight, so bound the simulation here.
+    while (!game.over && game.round < 30){
+      startShop(game);
+      for (let turns = 0; game.phase === 'shop'; turns++){
+        assert.ok(turns < 20, 'Raid shop must end');
+        const i = cur(game), player = game.players[i], before = player.bought.length;
+        assert.equal(raidAiShop(game, i), true);
+        bought += player.bought.length - before;
+        assert.ok(RAID_ROLES.every(role => raidDeckSize(player, role) <= RAID.deck));
+      }
+      for (let bout = 0; bout < 2; bout++){
+        const specs = [0, 1].map(i => raidAiMobilize(game, i));
+        fightRaid(game, specs);
+        if (bout === 0) assert.equal(raidNextFight(game), true);
+      }
+    }
+    assert.ok(bought > 0, 'Raid AI should buy cards');
+    const leader = raidPointWinner(game.players.map(p => p.score));
+    assert.equal(game.winner, leader);
+    assert.equal(game.over, leader !== null);
+  }
+`, context, {filename:'raid scenarios'});
+
+console.log('PASS: Standard and Raid opening Shops, Raid deck caps, supplies, scoring, overtime, and seeded AI matches');

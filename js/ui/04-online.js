@@ -4,8 +4,8 @@
    Each page applies both players' moves in turn order, so both arrive at the same game without ever sending it.
    Moves are kept on this device too, so a reload can rejoin the room and replay them. */
 let NET = null, ROOM_NS;
-const NET_V = 7;
-const NET_MIN_SAVE_V = 6; // Version 6 already uses the current Shop rules.
+const NET_V = 8;
+const NET_MIN_SAVE_V = 8; // Older move lists would replay against a different opening row.
 const netCards = () => [...new Set([...Object.keys(DEFS), ...Object.keys(BDEFS)])].sort();
 const netIx = n => { const k = netCards().indexOf(n); return k < 0 ? n : k; };
 const netName = x => typeof x === 'number' ? netCards()[x] : x;

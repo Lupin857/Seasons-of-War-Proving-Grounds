@@ -85,8 +85,8 @@ function mobReady(me){
 }
 const mobHeld = (me, k) => mobReady(me).reduce((s, j) => s + (MIRS[me.mir[j]][k] || 0), 0);
 const recUI = me => recBase(me) + mobHeld(me, 'rec');
-const armUI = me => bVal(me, 'Smithy') + mobHeld(me, 'arm');
-const trUI = me => bVal(me, 'Study') + mobHeld(me, 'tr');
+const armUI = me => armAllow({...me, _noMir:true}) + mobHeld(me, 'arm');
+const trUI = me => trAllow({...me, _noMir:true}) + mobHeld(me, 'tr');
 // the big miracle popup's play button
 function mirUse(){
   const mm = ui.mirModal; if (!mm) return;
@@ -156,13 +156,13 @@ function tileSlotsHTML(i){
 // the shop's buttons: Pass (and Cancel while Vision is armed); in the bottom bar, or by the discard on the desktop mat
 function shopActsHTML(){
   const S = seat(), myTurn = cur(G) === S;
-  const lbl = G.passed[S] ? 'Passed' : myTurn ? 'Pass' : G.net || PP() ? `${esc(nm(1 - S))}'s turn` : 'AI turn';
+  const lbl = G.passed[S] ? G.raid && !PP() ? 'AI finishing Shop…' : 'Passed' : myTurn ? 'Pass' : G.net || PP() ? `${esc(nm(1 - S))}'s turn` : 'AI turn';
   return `${ui.visArm ? '<button type="button" class="act" data-act="vis-cancel">Cancel</button>' : ''}<button type="button" class="primary act" data-act="pass" ${myTurn ? '' : 'disabled'}>${lbl}</button>`;
 }
 // Mobilize's Lock in button (in the bottom bar, or where Pass was on the desktop mat)
 function mobLockHTML(){
   const S = seat(), lbl = ui.planning ? 'Waiting for other player…' : PP() && !G.net && S === 0 ? `Lock in, pass to ${esc(nm(1))}` : G.net ? 'Lock in' : 'Lock in and battle';
-  return `<button type="button" class="primary act" data-act="lock" ${ui.planning ? 'disabled' : ''}>${lbl}</button>`;
+  return `<button type="button" class="primary act" data-act="lock" ${ui.planning || MATMOB.lift ? 'disabled' : ''}>${lbl}</button>`;
 }
 // one of your miracles can be played in this shop (its button glows)
 function shopMirLive(){ return (G.players[seat()].mir || []).some((_, j) => { const p = mirPlayable(j, 'shop'); return p.ok && !p.on; }); }
@@ -245,7 +245,7 @@ function pbarHTML(){
   const shopping = G.phase === 'shop' && !ui.battle && !G.over;
   const L = VS(0), Rt = VS(1);
   const desktop = matDesk() && (matShopOn() || matMobOn() || (ui.battle && labMatZones()));
-  const bar = `<div class="pbsc">${desktop ? '' : GMENU_BTN}<span class="rl">${ui.roll ? 'Opening roll' : `Round ${G.round}`}</span><span class="sc" aria-label="Score ${B.tot[L]} to ${B.tot[Rt]}"><b class="a">${B.tot[L]}</b><span class="dash">–</span><b class="b">${B.tot[Rt]}</b></span><span class="rr">First to ${G.target}</span></div>`;
+  const bar = `<div class="pbsc">${desktop ? '' : GMENU_BTN}<span class="rl">${ui.roll ? 'Opening roll' : `Round ${G.round}`}</span><span class="sc" aria-label="${G.raid ? 'Raid score' : 'Score'} ${B.tot[L]} to ${B.tot[Rt]}"><b class="a">${B.tot[L]}</b><span class="dash">–</span><b class="b">${B.tot[Rt]}</b></span><span class="rr">${G.raid ? `Raid · First to ${G.target}` : `First to ${G.target}`}</span></div>`;
   const hint = !D ? '' : shopping || matMobOn()   // the mat's Mobilize says what to do on the mat itself (and keeps the top bar the shop's height)
     ? (ui.visArm ? `<div class="pbhint mine"><span class="dtxt">${D.hint}</span></div>` : '')
     : `<div class="pbhint${D.mine ? ' mine' : ''}"><span class="dphase">${esc(D.phase)}</span><span class="dtxt">${D.hint}</span>${D.infob}</div>`;
@@ -259,11 +259,11 @@ function mergedPos(kind, j){
 }
 // Discard pile: face-up units that went unbought or were sold. You can buy a copy of a unit you own from it (a normal unit buy).
 // The pile glows when it holds a copy of one of your units that could still level up.
-function musterMatch(n){ const me = G.players[seat()]; return ownsCard(me, n) > 0 && !(cardKind(n) === 'u' && exemptUnit(n)) && !cantAcquire(me, n, cardKind(n)); }
+function musterMatch(n){ const me = G.players[seat()]; return ownsCard(me, n) > 0 && !(cardKind(n) === 'u' && exemptUnit(n)) && (G.raid && DEFS[n] ? raidChoices(me, n).length > 0 : !cantAcquire(me, n, cardKind(n))); }
 function musterPileHTML(bazaar = false){
-  const pile = G.muster || [], sm = (G.salvMir || []).length, open = ui.pkWin === 'salvage' && (pile.length > 0 || sm > 0), hits = pile.filter(musterMatch).length, n = Math.min(3, pile.length);
-  const tip = pile.length ? `Discard pile: ${pile.length} card${pile.length > 1 ? 's' : ''} face-up${hits ? `, ${hits} cop${hits > 1 ? 'ies' : 'y'} of your cards` : ''}. Tap to ${open ? 'close' : 'look through it'}.` : 'Discard pile: empty. Unbought and sold cards land here face-up.';
-  return `<button type="button" class="mpile${hits ? ' glow' : ''}${pile.length ? '' : ' empty'}" id="muster-pile" data-act="muster" aria-expanded="${open}" ${pile.length || sm ? '' : 'disabled'} title="${esc(tip)}" aria-label="${esc(tip)}">
+  const pile = G.muster || [], sm = (G.salvMir || []).length, hits = pile.filter(musterMatch).length, n = Math.min(3, pile.length);
+  const tip = pile.length ? `Discard pile: ${pile.length} card${pile.length > 1 ? 's' : ''} face-up${hits ? `, ${hits} cop${hits > 1 ? 'ies' : 'y'} of your cards` : ''}. Tap to look through it.` : 'Discard pile: empty. Unbought and sold cards land here face-up.';
+  return `<button type="button" class="mpile${hits ? ' glow' : ''}${pile.length ? '' : ' empty'}" id="muster-pile" data-act="muster" aria-expanded="false" ${pile.length || sm ? '' : 'disabled'} title="${esc(tip)}" aria-label="${esc(tip)}">
     <span class="mplbl" aria-hidden="true">Discard</span><span class="mpcards" aria-hidden="true">${Array.from({length:Math.max(1, n)}, (_, k) => `<span class="mpc${pile.length ? '' : ' mpe'}" style="--k:${Math.max(1, n) - 1 - k}"></span>`).join('')}<span class="mpface">${pile.length ? bazaar ? bazaarDiscardFace(pile[pile.length - 1]) : zhChip(pile[pile.length - 1]) : ''}${bazaar ? '' : `<b class="mpcount pcount">${pile.length}</b>`}</span></span>${hits && !bazaar ? `<span class="mphit" aria-hidden="true">${hits}</span>` : ''}</button>`;
 }
 // Keep each logical slot in one place for the whole Shop, including refills and placeholders.
@@ -299,7 +299,7 @@ function marketRow(kind, src, bazaar = false){
   }
   // the always-available card (Recruit or Field) leads its row
   const always = kind === 'u' ? marketCard('Recruit', 'u', 'recruit', 0, false, true) : marketCard('Field', 'b', 'field', 0, false, true);
-  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${always}</div></div>`;
+  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${G.raid ? '<i class="raid-supply-back oback" aria-hidden="true"></i><i class="raid-supply-back oback" aria-hidden="true"></i>' : ''}${always}</div></div>`;
   return alwaysWrap + '<div class="mdiv" aria-hidden="true"></div>' + cards.join('');
 }
 // Freeze: cards set aside, under the market. Yours can be bought like display cards; your opponent's are shown so you know.
@@ -371,14 +371,20 @@ function sdeckHTML(k){
 }
 // your Black Market and Vision peeks, Black Market first
 function myPeeks(){ const S = seat(); return PEEK_BY.map(by => peekOf(G, S, by)).filter(Boolean); }
-/* The peek window. Black Market and Vision peeks (ui.pkWin 'peek') and the discard pile (ui.pkWin 'salvage') open in one
-   pop-up over the shop: the same sheet as a card's on phones, a centered window on wider screens. It scrolls when it's
-   long. Each card buys from its own button, or tap it to read it in full (the card pop-up opens on top). Swipe it down
-   by its top strip, tap ✕, Close or outside it to close. Closing a peek keeps the cards set aside: the deck glows
-   "Peek 3" until you buy one or the shop ends. */
+function discardMiraclesHTML(cards){
+  if (!cards.length) return '';
+  const counts = {};
+  for (const name of cards) counts[name] = (counts[name] || 0) + 1;
+  return `<details class="osdeckfan-miracles"><summary>Discarded miracles · ${cards.length}</summary>
+    <div class="mirgrid">${Object.entries(counts).map(([n, c]) =>
+      `<span class="mircard plain" title="${esc(mirBrief(n))}"><span class="mtop"><b>${esc(n)}</b>${c > 1 ? `<span class="mirlive">×${c}</span>` : ''}</span><span class="mseal" aria-hidden="true"><span>✶</span></span><span class="mtx">${esc(MIRS[n].sh.replace(/^hand: /, ''))}</span></span>`).join('')}</div></details>`;
+}
+/* Black Market and Vision peeks share the Shop's scrolling pop-up. Tap a card for its full view, or use the
+   Buy button. Closing the pop-up leaves the cards set aside until you buy one or the Shop ends. */
 function peekWinHTML(){
   if (ui.resignWin) return resignWinHTML();
   if (ui.codeWin) return bcodeWinHTML();   // paste a battle code (js/ui/18-game-menu.js)
+  if (G?.raid && ui.raidBuy) return raidBuyHTML();
   if (ui.deckView === 0 || ui.deckView === 1){
     if (!G || ui.start || ui.roll || ui.remind){ ui.deckView = null; return ''; }
     const d = deckSheetHTML(); if (!d) return '';
@@ -400,21 +406,6 @@ function peekWinHTML(){
       <p class="pksub">It counts as one more copy of that building and levels it up. Tap a building to buy it.</p>
       <div class="fcards">${cards}</div></section>`;
     foot = 'Close to cancel. Nothing is bought until you tap a building.';
-  } else if (w === 'salvage'){
-    const pile = G.muster || [], sm = G.salvMir || []; if (!pile.length && !sm.length){ ui.pkWin = null; return ''; }
-    const hits = pile.filter(musterMatch).length, smc = {};
-    for (const n of sm) smc[n] = (smc[n] || 0) + 1;
-    const cards = pile.map((n, i) => [n, i]).sort((a, b) => musterMatch(b[0]) - musterMatch(a[0]))
-      .map(([n, i]) => `<div class="mwrap${musterMatch(n) ? ' hit' : ''}">${marketCard(n, cardKind(n), 'mu', i)}</div>`).join('');
-    label = 'Discard pile';
-    head = `<section class="pksec"><span class="pkchip sal">Discard pile</span><h2 class="pkttl">${pile.length} card${pile.length > 1 ? 's' : ''}, face up</h2>
-      <p class="pksub">Unbought and sold cards land here. ${bVal(me, 'War College') ? `War College lets you buy a duplicate of any card you own for free. It uses a buy.` : 'Only War College can take cards from here.'}${hits ? ' Yours are first.' : ''}</p>
-      <div class="market plain pkgrid">${cards}</div></section>`;
-    if (!pile.length) head = '';
-    if (sm.length) head += `<section class="pksec"><span class="pkchip sal">Miracles</span><h2 class="pkttl">${sm.length} used or discarded</h2>
-      <p class="pksub">Every miracle that's used up or discarded lands here face up, so both players can count them. They can't be bought.</p>
-      <div class="mirgrid">${Object.entries(smc).map(([n, c]) => `<span class="mircard plain" title="${esc(mirBrief(n))}"><span class="mtop"><b>${esc(n)}</b>${c > 1 ? `<span class="mirlive">×${c}</span>` : ''}</span><span class="mseal" aria-hidden="true"><span>✶</span></span><span class="mtx">${esc(MIRS[n].sh.replace(/^hand: /, ''))}</span></span>`).join('')}</div></section>`;
-    foot = 'Tap a card to read it in full.';
   } else if (w === 'peek'){
     const L = myPeeks();
     if (!L.length){ if (!ui.pkPending) ui.pkWin = null; return ''; }
@@ -433,7 +424,7 @@ function peekWinHTML(){
 }
 /* THE POP-UP. Every window over the game uses this one container, the same as a card's pop-up: a sheet from the bottom
    on phones (over the bottom bar), a centered window on bigger screens. Drag it down by its top strip, tap ✕, Close or
-   outside it, or press Escape to close it. Your deck / the enemy's, Discard, Black Market and Vision peeks and Mason's
+   outside it, or press Escape to close it. Your deck / the enemy's, Black Market and Vision peeks and Mason's
    Guild all open here, and every card in it is the market's card at the market's size (--uw × --uh). */
 function popWinHTML(label, cls, top, body, foot){
   return `<div class="pkwin" data-act="pk-close"><div class="sheet pksheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(label)}">
@@ -441,7 +432,7 @@ function popWinHTML(label, cls, top, body, foot){
     ${top}<div class="pkbody mktp">${body}</div>
     <div class="pkfoot"><p class="note">${foot}</p><button type="button" data-act="pk-close">Close</button></div></div></div>`;
 }
-const popShut = () => { ui.pkWin = null; ui.pkPending = false; ui.deckView = null; ui.mason = null; ui.codeWin = false; ui.resignWin = false; };
+const popShut = () => { ui.raidBuy = null; ui.pkWin = null; ui.pkPending = false; ui.deckView = null; ui.mason = null; ui.codeWin = false; ui.resignWin = false; };
 function closePkWin(){ const w = $('view-play').querySelector('.pkwin'); if (w) w.remove(); popShut(); renderPlay(); }
 // every card in a pop-up or the turn summary is exactly the size of a market card: measure one and share it
 function syncCardSize(){
@@ -464,11 +455,11 @@ function shopHTML(){
   const bmOk = myTurn && bVal(me, 'Black Market') && !G.bmUsed[S];
   const turnTxt = G.net ? (G.passed[S] ? `You passed. ${esc(nm(O))} is finishing their shopping.` : myTurn ? 'Your turn: buy one card or pass.' : `${esc(nm(O))} is shopping…`)
     : PP() ? `${esc(nm(S))}'s turn: buy one card or pass.${G.passed[O] ? ` ${esc(nm(O))} has passed.` : ''}`
-    : G.passed[0] ? 'You passed. The AI is finishing its shopping.' : myTurn ? 'Your turn: buy one card or pass.' : 'The AI is thinking: it test-battles its options against your army…';
+    : G.passed[0] ? 'You passed. The AI is finishing its shopping.' : myTurn ? 'Your turn: buy one card or pass.' : G.raid ? 'The AI is shopping…' : 'The AI is thinking: it test-battles its options against your army…';
   const turnMsg = myTurn && altarWaiting(G, S) ? 'Altar of Blood: pick a unit to discard first.' : turnTxt;
   const bmN = bVal(me, 'Black Market');
   const ph = compact();   // phones: the decks and the discard pile sit in the bottom bar (dockPilesHTML), not in the market
-  return `${budgetHTML()}
+  return `${G.raid ? `<p class="note">${raidRoundTitle()} first this round.</p>` : ''}${budgetHTML()}
   <div class="row turnrow"><span class="turn ${myTurn ? '' : 'ai'}${PP() ? ` pp s${VS(S)}` : ''}">${ui.visArm ? VIS_ARM_TXT : turnMsg}</span>
     <span class="grow"></span>${ui.visArm ? '<button type="button" data-act="vis-cancel">Cancel</button>' : ''}
     <button type="button" class="primary passbtn" data-act="pass" ${myTurn ? '' : 'disabled'}>Pass</button></div>
@@ -494,7 +485,7 @@ function battleHTML(){
   if (G.over){
     const msg = G.winner < 0 ? 'The game ends in a draw.' : PP() ? `${esc(nm(G.winner))} wins the game.` : G.winner === 0 ? 'You win the game.' : 'The AI wins the game.';
     tail = `<div class="row"><span class="verdict ${VS(G.winner)===0?'a':VS(G.winner)===1?'b':'d'}">${msg}</span><span class="note">${esc(res.result.why)}</span>${ratingNoteHTML()}<span class="grow"></span>${G.rec ? '<button type="button" data-act="rec-copy">Copy match for Claude</button>' : ''}<button type="button" class="primary" data-act="newgame">${PP() ? 'New game…' : 'Choose next opponent'}</button></div>`;
-  } else if (!desktopMat) tail = `<div class="row"><span class="note">${esc(res.result.why)}</span><span class="grow"></span><button type="button" class="primary" data-act="continue">${battleDoneLabel()}</button></div>`;
+  } else if (!desktopMat) tail = `<div class="row"><span class="note">${esc(res.result.why)}${res.raid?.bout === 0 && res.raid.points ? ' Points are added after the counterattack.' : ''}</span><span class="grow"></span><button type="button" class="primary" data-act="continue">${battleDoneLabel()}</button></div>`;
   const banner = atEnd && !ui.bannerOff ? `<button type="button" class="banner ${wc}" data-act="banner-off" aria-label="Hide result and show the final board"><span class="bx"><b>${PP() ? (w < 0 ? 'Draw' : esc(nm(w))) : w===0?'Victory':w===1?'Defeat':'Draw'}</b><span class="note">${PP() ? (w < 0 ? 'Neither side wins' : 'wins the battle') + ' · click to see the board' : w===0?'You win the battle':w===1?'The AI wins the battle':'Neither side wins'} · click to see the board</span></span></button>` : '';
   if (!atEnd) tail = tail.replace('<div class="row">', '<div class="row tailwait" aria-hidden="true" inert>');
   return `<div class="panel">

@@ -5,12 +5,14 @@ docs/terminology.md). Brian's Google Sheets are canon for card numbers; this doc
 code*. When a rule changes, update this doc, the in-game Rules tab (`<section id="view-rules">`) and the golden
 test (`record`) together. "Open" items at the bottom are known gaps between the code and Brian's decisions.
 
+For the opt-in Raid mode, see the [Raid prototype](raid.md).
+
 ## Game
 - Two players. First to 3, 4 or 5 points **while leading** (each length has its own AI, card stats and ratings).
   Ties keep playing; the game stops after 20 rounds. A battle win = 1 point; a draw scores nothing.
 - Round = Shop → Mobilize → Battle. Turn order: random in round 1, then the loser of the last battle shops first
   (draw: whoever shopped second).
-- Default start: $3 base income + 1 Moisture Harvester ($4 in round 1). Default modules: miracles off, refills on.
+- Standard and Raid start with $3 base income, $3 for round 1, and an empty Caravan. Default modules: miracles off, refills on.
   Any custom rule makes the game unrated and keeps it out of card stats. Online, the host sets rules and the guest
   reviews them and taps Ready. Catch-up bonus (if on) goes to the player trailing on points.
 
@@ -18,6 +20,8 @@ test (`record`) together. "Open" items at the bottom are known gaps between the 
 - Income each shop: base + income cards. Money carries over.
 - Display: 5 units and 5 supports. Unbought cards turn sideways and come back once; unbought again, they go face up to
   the discard pile. Refills (module): a bought card is replaced from its deck at once.
+- Deal the opening unit row from the top of the deck. Move units costing more than $2 to the bottom in the order you
+  encounter them and keep dealing until the row is full of $1 and $2 units. Shop refills and subsequent Shops draw normally.
 - By default, each player gets 3 buys per shop, shared by units, supports and gear. Mobile Workshop and Divine Favor
   can grant extra buys. Moisture Harvesters [Field] ($1, +$1 income) and Drifters [Recruit] ($1 token) are always for
   sale and each uses a buy. The default limit is 1 Moisture Harvester per shop.

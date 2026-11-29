@@ -1,0 +1,141 @@
+.raid-setup {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  width: fit-content;
+  color: var(--fg, #f5e5ca);
+  background: #282621;
+  border: 1px solid #6f624e;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.raid-setup input { width: 20px; height: 20px; accent-color: #d3a65a; }
+.raid-setup small { display: block; color: #d6c6aa; }
+.raid-buy-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#view-play #dock.raid-shop-controls {
+  background: transparent !important;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+#view-play #dock.raid-shop-controls button { pointer-events: auto; }
+.raid-shop-status {
+  align-self: center;
+  flex: none;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: #362416;
+  color: #f2db9e;
+  font: 700 10px/1.1 var(--f-body);
+  text-align: center;
+  white-space: nowrap;
+}
+.raid-mob-note { display: grid; gap: 2px; margin: 4px 0; font-size: 12px; color: #ead9bc; }
+#view-play .osbar.osraid-seat {
+  --raid-pile-width: clamp(29px, 9vw, 46px);
+  --osbw: min(46px, calc((100vw - 107px - 3 * var(--raid-pile-width) - 4px * (var(--raid-city-slots) - 1)) / var(--raid-city-slots)));
+  padding-inline: 7px;
+}
+#view-play .osbar .raid-pile { width: var(--raid-pile-width); margin-bottom: 11px; }
+.raid-bank { display: grid; justify-items: center; gap: 3px; margin-inline-start: auto; flex: none; }
+#view-play .osbar .raid-pile .ostag {
+  position: absolute;
+  inset: auto auto auto 50%;
+  transform: translateX(-50%);
+  font: 700 9px/1.1 var(--f-body);
+  color: #251e15;
+  white-space: nowrap;
+}
+#view-play .raid-pile:disabled { opacity: 1; cursor: default; }
+#view-play:not(.raid-restacked) .raid-pile.raid-deployed :is(.ostop,.osedge),
+#view-play.raid-restacked .raid-pile.raid-deployed:has(.ostop) .osslot { display: none; }
+#view-play .osbar.osbar-mob.osraid-seat .raid-pile { visibility: visible; }
+#view-play .osbattle-table .raid-pile { pointer-events: auto; }
+#view-play .osbattle-table .raid-pile {
+  height: var(--desk-crop-h);
+  align-self: flex-start;
+}
+#view-play .osbattle-table .me .raid-pile { align-self: flex-end; }
+#view-play .osbattle-table .raid-pile .ospile-stock > :is(.ostop,.osslot) {
+  height: var(--desk-crop-h) !important;
+}
+#view-play .osbattle-table .raid-pile .ostop > .cface.art {
+  height: 100%;
+  aspect-ratio: 750/728;
+  clip-path: url(#tabclip);
+}
+#view-play .osbattle-table .raid-pile .ostop > .cface.art > :is(img,canvas) {
+  height: auto;
+  aspect-ratio: 750/1037;
+}
+body.os-deskbat #view-play .osstrip .raid-pile > .ostag {
+  inset: calc(100% + 2px) auto auto calc(var(--mw) / 2);
+  background: #2a2018;
+  color: #f3e4ca;
+}
+body.os-deskbat #view-play .osstrip.me .raid-pile > .ostag {
+  inset: auto auto calc(100% + 2px) calc(var(--mw) / 2);
+}
+#view-play.raid-clearing .line .tzc { visibility: hidden; }
+.raid-return-card > .oback { position: absolute; inset: 0; }
+#view-play .raid-pile .osslot { border-color: var(--raid-pile-color); }
+.raid-attack { --raid-pile-color: #ab5437; }
+.raid-defense { --raid-pile-color: #507c99; }
+.raid-deck { --raid-pile-color: #877358; }
+#view-play .raid-pile:is([aria-expanded="true"], .raid-drop-ready) :is(.ostop, .osslot) {
+  outline: 2px solid #e5bd74;
+  outline-offset: 1px;
+}
+#view-play .raid-pile[aria-expanded="true"] :is(.ostop,.osedge) { visibility: hidden; }
+#view-play .osdeckfan[data-raid-pile] .osdeckfan-panel { min-width: min(340px, calc(100vw - 40px)); }
+#view-play .osdeckfan[data-raid-pile] .cface.art { aspect-ratio: 750/1037; clip-path: none; }
+#view-play .osdeckfan[data-raid-pile] .cface.art > :is(img,canvas).cart { height: 100%; }
+#view-play .osdeckfan-card[data-raid-drag] { cursor: grab; touch-action: none; }
+#view-play .osdeckfan.raid-transferring { background: rgba(12,8,5,.24); }
+.raid-drag-card { pointer-events: none; }
+.raid-drag-card > .cface.art { aspect-ratio: 750/1037; clip-path: none; }
+.raid-drag-card > .cface.art > :is(img,canvas) { height: 100%; }
+.raid-fan-note { margin: 0 8px; font-size: 13px; }
+.raid-fan-count { position: absolute; right: 4px; bottom: 4px; background: #29231b; color: #f5e5ca; padding: 1px 4px; border-radius: 4px; }
+#view-play:has(.osraid-seat.osbar-shop) .osmkt .mcard[data-ck] { touch-action: none; }
+#view-play .osraid-seat :is(.raid-pile, .oscarrow).osdrop { outline: 2px solid #e5bd74; outline-offset: 2px; }
+#view-play .osraid-seat :is(.raid-pile, .oscarrow).osover { box-shadow: 0 0 16px #e5bd74; }
+@media (max-width: 640px) {
+  .osbar .raid-bank { position: relative; }
+  #view-play .osbar .raid-bank .osheap { display: none; }
+  .osbar .raid-shop-status { position: absolute; inset: 100% 0 auto; padding-inline: 0; font-size: 8px; }
+}
+
+#view-play :is(.osbar,.osdesk) .raid-pile .osedge.oback {
+  background: var(--oasis-card-back);
+  border-color: #3a2a18;
+}
+#view-play .osraid-seat .raid-pile.raid-deployed .ostop { pointer-events: none; }
+.osdeckfan-panel > header { position: relative; z-index: 2; }
+.osdeckfan-rows { position: relative; z-index: 1; }
+.raid-buy-actions small { display: block; margin-top: 3px; }
+#view-play .astack:has(.raid-supply-back) { position: relative; isolation: isolate; }
+#view-play .astack .raid-supply-back {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  transform: translate(3px, 3px);
+  pointer-events: none;
+}
+#view-play .astack .raid-supply-back:first-child { transform: translate(6px, 6px); z-index: -2; }
+#view-play .raid-clearing-shop {
+  position: fixed;
+  z-index: 8;
+  top: max(54px, calc(var(--gtb, 0px) + 5px));
+  left: 50%;
+  translate: -50%;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #261b13;
+  color: #f3e4ca;
+  white-space: nowrap;
+}
