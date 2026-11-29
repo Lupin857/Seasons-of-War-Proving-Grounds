@@ -165,6 +165,22 @@ vm.runInContext(`
   const searchResult = evalState(searchBattle, 0, baseGenome(), DEPTH.fast.search, new Map(), {evals:0});
   assert.equal(searchResult.v, 1, 'a winning Raid is scored after both fights');
   assert.equal(searchBattle.players[0].score, 7, 'estimation does not play the live game');
+  const sampleCache = new Map(), sampleStats = {evals:0};
+  evalState(searchBattle, 0, baseGenome(), {...DEPTH.train.search, po:1}, sampleCache, sampleStats);
+  const extended = evalState(searchBattle, 0, baseGenome(), {...DEPTH.train.search, po:2}, sampleCache, sampleStats);
+  assert.equal(sampleStats.raidSamples, 2, 'extending a shortlist reuses its original market sample');
+  assert.deepEqual(extended, evalState(searchBattle, 0, baseGenome(), {...DEPTH.train.search, po:2}, new Map(), {evals:0}));
+  const openingGenome = baseGenome();
+  const openingSearch = newGame({raid:true, genomes:[openingGenome, openingGenome], rnd:mulberry32(1)});
+  openingSearch.firstOverride = 0;
+  startShop(openingSearch);
+  ENGINE_STATE.searchEvalCache.clear();
+  const adaptiveShop = planShop(openingSearch, 0, openingGenome, DEPTH.train.search);
+  ENGINE_STATE.searchEvalCache.clear();
+  const fixedShop = planShop(openingSearch, 0, openingGenome, {...DEPTH.train.search, raidAdaptive:false});
+  const topMove = plan => [plan.opts[0].act, plan.opts[0].name, plan.opts[0].role];
+  assert.deepEqual(topMove(adaptiveShop), topMove(fixedShop));
+  assert.ok(adaptiveShop.stats.raidSamples < fixedShop.stats.raidSamples, 'clear Shop alternatives use fewer market samples');
   const hidden = makeRaid();
   hidden.peek[1] = [{by:'bm', k:'u', cards:[hidden.uDeck.pop()]}];
   const hiddenView = raidSearchView(hidden, 0, 11);
@@ -181,14 +197,29 @@ vm.runInContext(`
   assert.equal(raidSearchDepth(hidden, 0), DEPTH.s1);
   hidden.players[0].raidDifficulty = 4;
   assert.equal(raidSearchDepth(hidden, 0), DEPTH.master);
-  const searchLineup = makeRaid();
-  searchLineup.players[0].score = 7;
-  own(searchLineup, 0, 'Fencer', 'attack');
-  own(searchLineup, 0, 'Marksman', 'defense');
-  own(searchLineup, 1, 'Fencer', 'attack');
+  const searchLineup = newGame({raid:true, rnd:mulberry32(21)});
+  searchLineup.firstOverride = 0;
+  startShop(searchLineup);
+  const lineups = [
+    [['Grave-Robber','Desperate Infantry','Arsonist','Armored Knight'], ['Strong Villager','Sleepy Guard','Pikeman']],
+    [['Hired Blade','Dowser Oracle','Marksman','Arsonist'], ['Strong Villager','Recruiter','Dark Knight']]
+  ];
+  for (const [i, player] of searchLineup.players.entries()){
+    for (const [r, names] of lineups[i].entries()) for (const name of names) own(searchLineup, i, name, RAID_ROLES[r]);
+    Object.assign(player.city, {Smithy:1, Barracks:1, Study:1});
+    player.gear['Battle Axe'] = 1;
+    player.score = 7;
+  }
   endShop(searchLineup);
-  const line = mobilizeSearch(searchLineup, 0, DEPTH.fast, 1).cands[0].d;
-  assert.equal(validateDeck(searchLineup, 0, line), null, 'shared search uses the active Raid front');
+  const line = mobilizeSearch(searchLineup, 0, DEPTH.train, 1);
+  const controlLine = mobilizeSearch(searchLineup, 0, {...DEPTH.train, raidAdaptive:false}, 1);
+  assert.equal(validateDeck(searchLineup, 0, line.cands[0].d), null, 'shared search uses the active Raid front');
+  assert.deepEqual(line.cands[0], controlLine.cands[0], 'the better lineup survives a misleading early sample');
+  assert.ok(line.ctx.matchups < controlLine.ctx.matchups, 'clear leading orders use fewer opponent samples');
+  fightRaid(searchLineup, [line.cands[0].d, raidQuickDeck(searchLineup, 1)]);
+  assert.equal(raidNextFight(searchLineup), true);
+  const counterLine = mobilizeSearch(searchLineup, 0, DEPTH.train, 1);
+  assert.equal(validateDeck(searchLineup, 0, counterLine.cands[0].d), null, 'adaptive counterattack honors remaining supplies');
 
   const aiTransfer = makeRaid();
   own(aiTransfer, 0, 'Brawler', 'attack');

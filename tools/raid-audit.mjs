@@ -126,7 +126,7 @@ const scenarios = ['legacy', 'Field', 'Windmill', 'Altar of Blood', 'Armored Kni
 const titles = {
   legacy:'Three rounds vs legacy', Field:'Moisture Harvester first', Windmill:'Wind Farm first',
   'Altar of Blood':'Altar of Sublimation first', 'Armored Knight':'Namaki Warrior first', sandbag:'Economy sandbag', full:'Full vs three rounds',
-  speed:'Three-round self-play'
+  adaptive:'Adaptive sampling vs fixed sampling', speed:'Three-round self-play'
 };
 const setup = String.raw`
 function auditOpportunity(g, i, name, role){
@@ -146,7 +146,7 @@ function auditBuy(g, i, moves){
   return doMove(g, i, best);
 }
 function auditGame(kind, seed, seat){
-  const D = horizons.short, full = horizons.full;
+  const D = horizons.short, full = horizons.full, fixed = horizons.fixed;
   if (kind === 'speed'){
     const g = raidAIGame(genome, seed, D);
     return {score:0.5, rounds:g.round, capped:raidPointWinner(g.players.map(p => p.score)) === null};
@@ -166,13 +166,14 @@ function auditGame(kind, seed, seat){
         if (auditBuy(g, i, auditOpportunity(g, i, null, 'defense'))) continue;
         pass(g, i); continue;
       }
-      if (i === seat && !forced && !['legacy','full','sandbag'].includes(kind) && auditBuy(g, i, auditOpportunity(g, i, kind))){
+      if (i === seat && !forced && !['legacy','full','adaptive','sandbag'].includes(kind) && auditBuy(g, i, auditOpportunity(g, i, kind))){
         forced = true; scripted++; continue;
       }
-      aiShopTurn(g, i, i === seat && kind === 'full' ? full : D);
+      aiShopTurn(g, i, kind === 'adaptive' && i !== seat ? fixed : i === seat && kind === 'full' ? full : D);
     }
     if (g.phase === 'shop'){ g.passed = [true, true]; endShop(g); }
-    raidPlayRound(g, (game, i) => kind === 'legacy' && i !== seat ? legacyRaidMobilize(game, i) : aiMobilize(game, i, 1, D));
+    raidPlayRound(g, (game, i) => kind === 'legacy' && i !== seat ? legacyRaidMobilize(game, i)
+      : aiMobilize(game, i, 1, kind === 'adaptive' && i !== seat ? fixed : D));
   }
   const a = g.players[seat].score, b = g.players[1-seat].score;
   const winner = g.over ? g.winner : a === b ? -1 : a > b ? seat : 1 - seat;
@@ -180,6 +181,7 @@ function auditGame(kind, seed, seat){
 }
 const horizons = {
   short:DEPTH.train,
+  fixed:{...DEPTH.train, raidAdaptive:false, search:{...DEPTH.train.search, raidAdaptive:false}},
   full:{...DEPTH.train, search:{...DEPTH.train.search, raidHorizon:40, po:1}}
 };
 `;
@@ -230,7 +232,7 @@ function summarize(kind, results){
   }
   const interval = kind === 'speed' ? '—' : pct(low) + '–' + pct(high);
   const realWins = kind === 'speed' ? '—' : games.filter(g => g.won).length;
-  const activations = ['legacy', 'full', 'speed'].includes(kind) ? '—' : games.filter(g => g.scripted > 0).length;
+  const activations = ['legacy', 'full', 'adaptive', 'speed'].includes(kind) ? '—' : games.filter(g => g.scripted > 0).length;
   console.log('| ' + [titles[kind], games.length, score, interval, realWins, activations, rounds.toFixed(2), games.filter(g => g.capped).length, time.toFixed(2)].join(' | ') + ' |');
 }
 
@@ -240,7 +242,7 @@ if (!isMainThread){
   const {values} = parseArgs({options:{scenario:{type:'string', default:'all'}, pairs:{type:'string'}, seed:{type:'string', default:'20261129'}, jobs:{type:'string', default:String(Math.min(6, availableParallelism()))}}});
   const kinds = values.scenario === 'all' ? [...scenarios, 'speed'] : [values.scenario];
   const seed = Number(values.seed), jobs = Number(values.jobs);
-  if (!kinds.every(kind => scenarios.includes(kind) || kind === 'speed') || !Number.isInteger(jobs) || jobs < 1 || !Number.isSafeInteger(seed)) throw new Error('Invalid scenario, seed or worker count');
+  if (!kinds.every(kind => scenarios.includes(kind) || kind === 'speed' || kind === 'adaptive') || !Number.isInteger(jobs) || jobs < 1 || !Number.isSafeInteger(seed)) throw new Error('Invalid scenario, seed or worker count');
   console.log('| Scenario | Games | Game score | Paired 95% CI | Wins under Raid rules | Games with scripted buys | Avg rounds | Round cap | Sec/game |');
   console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
   for (const kind of kinds){

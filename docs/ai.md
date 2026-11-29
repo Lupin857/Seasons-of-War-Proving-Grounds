@@ -90,11 +90,19 @@ samples plausible draws and plays promising options through the current round an
 the score and expected raid points estimate the rest of the race to eight. Saved Water and income matter through
 the purchases they make possible in the simulated Shops.
 
+On larger budgets, shortlisted Shop moves start with the same two sampled futures. Close choices, passing, and
+the strongest economy purchase get the remaining samples. Each simulated state keeps its completed samples for
+reuse. Imagined players also reuse a card's base valuation when comparing its Attack and Defense assignments.
+
 The first Mobilize decision tries different orders and ways to spend supplies, then checks the counterattack with
 what remains. The second decision uses the actual first fight's result and remaining supplies. The AI can see public
 rosters, earlier revealed orders, and its own Black Market peek. It samples unseen market cards and guesses the
 other player's current order. The live Shop and Mobilize searches run in the background when workers are available.
+In each fight, candidate lineups start against the same two opponent guesses, when available. Close orders and
+supply allocations get the remaining guesses. First-fight results with the same points and supplies reuse the
+same counterattack evaluation.
 
 Raid is unrated. Beginner through Master change its thinking budget. Raid stat games use the training budget.
 `node tools/raid-audit.mjs` compares this budget with the old AI, forced buys, a defense-first economy opening, and
 full-game playouts on paired seeds. Its output includes confidence intervals, game length, and the 40-round guard count.
+Use `--scenario adaptive` to compare adaptive Shop and Mobilize sampling with fixed sample counts on the same seeds.

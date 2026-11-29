@@ -218,8 +218,8 @@ function evalState(g, i, G, S, cache, stats){
 }
 // Put opponent-private peeks back into the unseen pool. Sort first so the same
 // public position produces the same imagined market regardless of its real order.
-function raidSearchView(g, i, seed){
-  const c = simClone(g), rnd = mulberry32(seed);
+function raidSearchView(g, i, seed, playout = false){
+  const c = playout ? poClone(g) : simClone(g), rnd = mulberry32(seed);
   const privatePeeks = c.peek?.[1 - i] || [];
   for (const peek of privatePeeks) c[peek.k + 'Deck'].push(...peek.cards);
   c.uDeck = shuffle(c.uDeck.sort(), rnd);
@@ -277,40 +277,43 @@ function raidRace(g, i, points){
 
 function raidEvalState(g, i, G, S, cache, stats){
   const n = Math.max(1, S.po || S.K || 1), horizon = S.po ? (S.raidHorizon ?? 3) : 1;
-  const battle = ['raid', i, n, horizon, g.round, g.first1, g.order, g.raid,
+  const battle = ['raid', i, horizon, g.round, g.first1, g.order, g.raid,
     g.players.map(p => [p.hand, p.city, p.gear, p.score, p.raidRoster, p.raidSpent, p.su])];
   // A one-round screen never reads the Shop, so equivalent boards can share a preview.
   const key = JSON.stringify(horizon === 1 ? battle : battle.concat([g._poSeed, genomeKey(G), g.phase, g.disp,
     g.muster, g.peek, g.uDeck, g.bDeck, g.su, g.refill,
     g.players.map(p => [p.money, p.mason, genomeKey(p.genome)])]));
-  if (cache.has(key)) return cache.get(key);
-  stats.evals++;
-  let sum = 0, projected = 0, wins = 0, holds = 0, points = 0;
-  for (let k = 0; k < n; k++){
+  let samples = cache.get(key);
+  if (!samples){ samples = []; cache.set(key, samples); }
+  if (samples.length < n) stats.evals++;
+  for (let k = samples.length; k < n; k++){
     const seed = (g._poSeed ?? 0x5eed) + 7919 * k;
     let c;
     if (horizon === 1){
       const preview = state => raidPreviewFight(state, [0, 1].map(j => raidQuickDeck(state, j, k)));
       c = g.raid.bout ? preview(g) : preview(preview(g));
     } else {
-      c = raidSearchView(g, i, seed);
-      c._po = true;
+      c = raidSearchView(g, i, seed, true);
       raidPlayRound(c, raidQuickDeck, k);
     }
-    wins += Number(c.raid.points[i] > 0);
-    holds += Number(c.raid.points[1 - i] === 0);
-    points += c.raid.points[i];
+    const points = c.raid.points.slice();
     const near = raidRace(c, i, c.raid.points);
-    if (horizon === 1){ sum += near; continue; }
-    projected += near;
     for (let r = 1; r < horizon && !c.over && c.round < 40; r++) poRound(c);
     const [a, b] = c.players.map(p => p.score);
-    sum += c.round < 40 || c.over ? raidRace(c, i, c.raid.points) : scoreFor(a === b ? -1 : a > b ? 0 : 1, i);
+    const value = horizon === 1 ? near : c.round < 40 || c.over ? raidRace(c, i, c.raid.points)
+      : scoreFor(a === b ? -1 : a > b ? 0 : 1, i);
+    samples.push({near, value, points});
+    stats.raidSamples = (stats.raidSamples || 0) + 1;
+  }
+  let sum = 0, projected = 0, wins = 0, holds = 0, points = 0;
+  for (let k = 0; k < n; k++){
+    const sample = samples[k];
+    sum += sample.value; projected += sample.near;
+    wins += Number(sample.points[i] > 0); holds += Number(sample.points[1 - i] === 0);
+    points += sample.points[i];
   }
   const prior = horizon > 1 ? PO_PRIOR : 0;
-  const result = {v:(sum + prior * projected / n) / (n + prior), w:wins / n, hold:holds / n, points:points / n};
-  cache.set(key, result);
-  return result;
+  return {v:(sum + prior * projected / n) / (n + prior), w:wins / n, hold:holds / n, points:points / n};
 }
 // Options for player j in the shop, best first by the quick formula, at most `width` of them, plus passing
 const ECON_CARDS = new Set(['Field', 'Windmill', "Carpenter's Guild", 'Chapel', 'War College']);
@@ -338,6 +341,12 @@ function raidModelRank(g, j, G, moves){
   }]));
   const futureShops = Math.min(4, Math.max(0, RAID.target - Math.max(p.score, opponent.score) - 1));
   const bazaar = bVal(p, 'The Bazaar');
+  const values = new Map();
+  const value = (name, kind) => {
+    const key = kind + '|' + name;
+    if (!values.has(key)) values.set(key, aiValue(g, j, name, kind, futureShops));
+    return values.get(key);
+  };
   const battleEdge = (role, delta) => {
     const {own, rival} = front[role];
     const payoff = role === 'attack' ? 5 : 4;
@@ -346,7 +355,7 @@ function raidModelRank(g, j, G, moves){
   for (const move of moves){
     const {role, name} = move;
     if (move.act === 'buy'){
-      const card = aiValue(g, j, move.attach || name, move.kind, futureShops);
+      const card = value(move.attach || name, move.kind);
       move.f = card - move.price * G.m;
       if (role){
         const copies = raidCopies(p, name, role);
@@ -359,7 +368,7 @@ function raidModelRank(g, j, G, moves){
       const copies = raidCopies(p, name, from), prior = raidCopies(p, name, role);
       const gain = strengthU(name, uLvl(name, copies + prior)) - strengthU(name, uLvl(name, prior));
       move.f = battleEdge(role, gain) + battleEdge(from, -strengthU(name, uLvl(name, copies))) - 0.5;
-    } else move.f = SELL_PRICE + bazaar - aiValue(g, j, name, move.kind, futureShops);
+    } else move.f = SELL_PRICE + bazaar - value(name, move.kind);
   }
   return moves.sort((a, b) => b.f - a.f);
 }
@@ -535,6 +544,13 @@ function misjudge(seed, name){
   for (let k = 0; k < name.length; k++){ h ^= name.charCodeAt(k); h = Math.imul(h, 16777619); }
   const r = mulberry32(h >>> 0); return gauss(r);
 }
+// Race candidates on equal sample prefixes. Keep at least the requested number
+// and let any candidate close to the leader contest the next batch.
+function raidFinalists(options, keep, margin, score){
+  const leader = score(options[0]);
+  return options.filter((o, k) => k < keep || score(o) >= leader - margin);
+}
+
 function planShop(g, i, G, S){
   if (ENGINE_STATE.searchEvalCache.size > 4000) ENGINE_STATE.searchEvalCache.clear();
   const t0 = nowMs(), cache = ENGINE_STATE.searchEvalCache, stats = {evals:0, iters:0};
@@ -542,6 +558,33 @@ function planShop(g, i, G, S){
   root.players[1 - i].genome = G;   // I model the opponent with my own judgment
   root._poSeed = shopSeed(g, i);   // every option (and every turn of this shop) is played out on the same imagined futures
   let opts = shopMoves(root, i, G, S.width, true), why = 'deepest search allowed', lastIter = 0, prevBest = null, stable = 0;
+  const order = ['buy', 'pass', 'transfer', 'blackMarket', 'sellbuy', 'sell'];
+  const compare = g.raid ? (a, b) => b.v - a.v || order.indexOf(a.act) - order.indexOf(b.act)
+    : (a, b) => b.v - a.v;
+  const judge = (o, Sd, d) => {
+    if (g.raid && o.act === 'blackMarket'){
+      // Judge the expected opportunity, using several equally plausible hidden previews.
+      const n = d === 1 ? Math.max(2, S.K) : 2;
+      let sum = 0;
+      for (let k = 0; k < n; k++){
+        const peek = raidSearchView(root, i, root._poSeed + 7919 * k);
+        doMove(peek, i, o);
+        const quick = {...Sd, po:0, K:1};
+        let best = evalState(peek, i, G, quick, cache, stats).v, chosen = peek;
+        for (const move of raidBuyMoves(peek, i).filter(m => m.src === 'bm')){
+          const b = simClone(peek); doMove(b, i, move);
+          const v = evalState(b, i, G, quick, cache, stats).v;
+          if (v > best){ best = v; chosen = b; }
+        }
+        sum += d === 1 ? best : searchVal(chosen, i, G, Sd, d - 1, cache, stats);
+      }
+      return sum / n;
+    }
+    const c = simClone(root);
+    if (g.raid) c.rnd = mulberry32(root._poSeed);
+    doMove(c, i, o);
+    return g.raid && d === 1 ? evalState(c, i, G, Sd, cache, stats).v : searchVal(c, i, G, Sd, d - 1, cache, stats);
+  };
   for (let d = 1; d <= S.maxDepth; d++){
     const ti = nowMs();
     // a deeper step that runs past the time budget stops part-way: options it didn't reach keep their last value
@@ -549,38 +592,32 @@ function planShop(g, i, G, S){
     // early, wide steps play out each option a few times to drop the clear losers; from minDepth on, the full budget
     const Sd = g.raid && d === 1 ? {...S, K:Math.min(2, S.K), po:0}
       : S.po && d < S.minDepth ? {...S, po:Math.max(1, Math.ceil(S.po / 2))} : S;
+    const race = g.raid && S.raidAdaptive !== false && Sd.po > 2 && opts.length > 1;
+    const first = race ? {...Sd, po:2} : Sd;
     const previous = g.raid ? opts.map(o => o.v) : null;
     for (const o of opts){
       if (d > 1 && S.ms && nowMs() - t0 > S.ms){ cut = true; break; }
-      const c = simClone(root);
-      if (g.raid) c.rnd = mulberry32(root._poSeed);
-      doMove(c, i, o);
-      if (g.raid && o.act === 'blackMarket'){
-        // Judge the expected opportunity, using several equally plausible hidden previews.
-        const n = d === 1 ? Math.max(2, S.K) : 2;
-        let sum = 0;
-        for (let k = 0; k < n; k++){
-          const peek = raidSearchView(root, i, root._poSeed + 7919 * k);
-          doMove(peek, i, o);
-          const quick = {...Sd, po:0, K:1};
-          let best = evalState(peek, i, G, quick, cache, stats).v, chosen = peek;
-          for (const move of raidBuyMoves(peek, i).filter(m => m.src === 'bm')){
-            const b = simClone(peek); doMove(b, i, move);
-            const v = evalState(b, i, G, quick, cache, stats).v;
-            if (v > best){ best = v; chosen = b; }
-          }
-          sum += d === 1 ? best : searchVal(chosen, i, G, Sd, d - 1, cache, stats);
-        }
-        o.v = sum / n;
-      } else o.v = g.raid && d === 1 ? evalState(c, i, G, Sd, cache, stats).v : searchVal(c, i, G, Sd, d - 1, cache, stats);
+      o.v = judge(o, first, d);
     }
     if (g.raid && cut) opts.forEach((o, k) => { o.v = previous[k]; });
-    if (g.raid){
-      const order = ['buy', 'pass', 'transfer', 'blackMarket', 'sellbuy', 'sell'];
-      opts.sort((a, b) => b.v - a.v || order.indexOf(a.act) - order.indexOf(b.act));
-    } else opts.sort((a, b) => b.v - a.v);
+    opts.sort(compare);
     stats.iters = d; lastIter = nowMs() - ti;
     if (cut){ why = 'time budget'; break; }
+    if (race){
+      const finalists = new Set(raidFinalists(opts, 2, Math.max(0.08, S.drop), o => o.v));
+      finalists.add(opts.find(o => o.act === 'pass'));
+      finalists.add(opts.find(o => o.act === 'buy' && RAID_ECON_CARDS.has(o.attach || o.name)));
+      const contenders = opts.filter(o => finalists.has(o));
+      const values = [];
+      for (const o of contenders){
+        if (S.ms && nowMs() - t0 > S.ms) break;
+        values.push(judge(o, Sd, d));
+      }
+      if (values.length !== contenders.length){ why = 'time budget'; break; }
+      contenders.forEach((o, k) => { o.v = values[k]; });
+      opts = contenders.sort(compare);
+      lastIter = nowMs() - ti;
+    }
     if (g.raid && d === 1){
       if (S.po && S.maxDepth >= 2){
         const diversity = new Set();
@@ -1126,10 +1163,31 @@ function raidMobilizeSearch(g, i, D, K){
     return valueCache.get(key);
   };
   const matchup = (position, mine, theirs) => raidPreviewFight(position, i === 0 ? [mine, theirs] : [theirs, mine]);
-  const cands = [], seen = new Set();
+  const counterCache = new Map();
+  const scoreMatchup = (deck, guess) => {
+    const first = matchup(g, deck, guess);
+    if (g.raid.bout) return value(first);
+    // Once the points and remaining supplies agree, the second fight sees the
+    // same position even if the first-fight orders were different.
+    const key = JSON.stringify([first.raid.points, first.players.map(p => p.raidSpent)]);
+    if (counterCache.has(key)) return counterCache.get(key);
+    const reply = raidQuickDeck(first, 1 - i);
+    let best = 0;
+    for (let sample = 0; sample < D.top; sample++){
+      const counter = raidQuickDeck(first, i, sample);
+      const order = sample < 3 ? counter : synOrder(counter);
+      best = Math.max(best, value(matchup(first, order, reply)));
+    }
+    counterCache.set(key, best);
+    return best;
+  };
+  const cands = [], seen = new Set(), training = new Map();
   for (const [recs, arm, sh, train, gear] of uniqueBudgets){
-    const training = buildArmy(raidBattlePlayer(g, i), train - supplies[3]).core;
-    const byName = new Map(training.map(u => [u.name, u]));
+    if (!training.has(train)){
+      const core = buildArmy(raidBattlePlayer(g, i), train - supplies[3]).core;
+      training.set(train, new Map(core.map(u => [u.name, u])));
+    }
+    const byName = training.get(train);
     const gearSets = gear > 0 && gear < army.gear.length && D.guesses > 2
       ? [army.gear.slice(0, gear), army.gear.slice(-gear)] : [army.gear.slice(0, gear)];
     for (const order of permutations) for (const front of recs ? [false, true] : [false]) for (const pieces of gearSets){
@@ -1137,25 +1195,27 @@ function raidMobilizeSearch(g, i, D, K){
       const key = JSON.stringify(d);
       if (seen.has(key)) continue;
       seen.add(key);
-      let s = 0;
-      for (const guess of guesses){
-        const first = matchup(g, d, guess);
-        if (g.raid.bout) s += value(first);
-        else {
-          const reply = raidQuickDeck(first, 1 - i);
-          const replies = Array.from({length:D.top}, (_, sample) => {
-            const counter = raidQuickDeck(first, i, sample);
-            const deck = sample < 3 ? counter : synOrder(counter);
-            return value(matchup(first, deck, reply));
-          });
-          s += Math.max(...replies);
-        }
-      }
-      cands.push({d, s:s / guesses.length});
+      cands.push({d, at:cands.length, sum:0, s:0});
     }
   }
-  cands.sort((a, b) => b.s - a.s);
-  return {cands:cands.slice(0, K), ctx:{guesses}};
+  let matchups = 0;
+  const evaluate = (options, from, to) => {
+    for (const o of options){
+      for (let k = from; k < to; k++){
+        o.sum += scoreMatchup(o.d, guesses[k]);
+        matchups++;
+      }
+      o.s = o.sum / to;
+    }
+    return options.sort((a, b) => b.s - a.s || a.at - b.at);
+  };
+  const first = D.raidAdaptive === false ? guesses.length : Math.min(2, guesses.length);
+  const initial = evaluate(cands, 0, first);
+  // Two opponent lineups give a coarse reading. Keep a wider margin here than
+  // in the Shop so that a lineup that counters a later guess can still advance.
+  const finalists = first === guesses.length ? initial : evaluate(
+    raidFinalists(initial, Math.max(K, D.top), 0.30, o => o.s), first, guesses.length);
+  return {cands:finalists.slice(0, K).map(({d, s}) => ({d, s})), ctx:{guesses, matchups}};
 }
 
 function mobilizeSearch(g, i, D, K){
