@@ -39,6 +39,7 @@
       <ul class="note" style="display:flex;flex-direction:column;gap:6px;padding-left:18px;margin:0">
         <li>Standard: two players, first to 3, 4 or 5 points while leading (chosen when you start a game; each length has its own AI, card stats and ratings). Ties keep playing. Game stops after 20 rounds.</li>
         <li>Raid: play two battles per round, one attack per player. A successful raid earns 1 point for each surviving attacker. Add both raids’ points after the counterattack. The winner must have at least 8 points and lead. A tie at or above 8 goes to another full round.</li>
+        <li>Raid Shop: moving a unit stack between Offense and Defense ends your turn. You can transfer once per Shop for zero Water and zero buys. If the other player has passed, play returns to you.</li>
         <li>Standard and Raid both start with $3 in round 1 and an empty Caravan by default. Each shop adds $3 base income plus income from owned cards. Money carries over.</li>
         <li>Display of 5 units and 5 buildings. For the opening deal, move units costing more than $2 to the bottom of the unit deck and keep dealing until the row is full of $1 and $2 units. Later deals use the normal deck order. Unbought cards go sideways and come back once. After that, they go face-up to the discard pile.</li>
         <li>Turn order: random in round 1; afterward the loser of the last battle shops first (draw: whoever shopped second).</li>
@@ -79,16 +80,16 @@
 <script src="js/engine/07-ai.js?v=v108-face-up-piles" data-engine-module="ai"></script>
 <script src="js/engine/08-search.js?v=v108-face-up-piles" data-engine-module="search"></script>
 <script src="js/engine/09-learning.js?v=v108-face-up-piles" data-engine-module="learning"></script>
-<script src="js/engine/10-raid.js?v=v108-face-up-piles" data-engine-module="raid"></script>
+<script src="js/engine/10-raid.js?v=raid-transfer-shop-action" data-engine-module="raid"></script>
 <script src="js/engine.js?v=v108-face-up-piles" id="engine" data-engine-module="public-api"></script>
 <script src="js/names.js?v=v108-face-up-piles" id="oasis-names"></script>
 <script src="js/art.js?v=v108-face-up-piles" id="oasis-art"></script>
 <script src="js/ui/00-core.js?v=v108-face-up-piles"></script>
 <script src="js/ui/01-battle-view.js?v=v108-face-up-piles"></script>
-<script src="js/ui/02-match-recorder-ai-worker.js?v=v108-face-up-piles"></script>
+<script src="js/ui/02-match-recorder-ai-worker.js?v=raid-transfer-shop-action"></script>
 <script src="js/ui/03-card-motion.js?v=v108-face-up-piles"></script>
 <script src="js/ui/04-online.js?v=v108-face-up-piles"></script>
-<script src="js/ui/05-shop-moves.js?v=v108-face-up-piles"></script>
+<script src="js/ui/05-shop-moves.js?v=raid-transfer-shop-action"></script>
 <script src="js/ui/06-market-popups-tokens.js?v=v108-face-up-piles"></script>
 <script src="js/ui/07-battle-steps.js?v=v108-face-up-piles"></script>
 <script src="js/ui/08-flips-reminders-banners.js?v=v108-face-up-piles"></script>

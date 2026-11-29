@@ -69,10 +69,14 @@ vm.runInContext(`
   assert.equal(raidCopies(me, 'Fencer', 'defense'), 1);
   assert.equal(raidBattlePlayer(shop, 0, 'attack').hand.Fencer, 1, 'each deck has its own level');
   assert.equal(raidBattlePlayer(shop, 0, 'defense').hand.Fencer, 1);
+  const beforeTransfer = [me.money, baseLeft(shop.buys[0])];
   assert.equal(raidTransfer(shop, 0, 'Fencer', 'attack'), true);
   assert.equal(raidCopies(me, 'Fencer', 'attack'), 2, 'a transfer joins the receiving stack');
   assert.equal(raidCopies(me, 'Fencer', 'defense'), 0);
+  assert.equal(cur(shop), 0, 'an opponent who passed does not take another turn');
+  assert.deepEqual([me.money, baseLeft(shop.buys[0])], beforeTransfer, 'a transfer spends neither Water nor a buy');
   assert.equal(raidTransfer(shop, 0, 'Fencer', 'defense'), false);
+  assert.equal(cur(shop), 0, 'the transfer cap leaves the current turn intact');
   startShop(shop);
   assert.equal(raidAttacker(shop), 1);
   assert.equal(me.raidTransfer, false);
@@ -87,10 +91,13 @@ vm.runInContext(`
   assert.equal(raidDeckSize(roster, 'attack'), 5);
   assert.equal(raidChoices(roster, units[7]).join(), 'defense');
   assert.match(raidTransferReason(limits, 0, units[5], 'attack'), /full/);
+  assert.equal(raidTransfer(limits, 0, units[5], 'attack'), false);
+  assert.equal(cur(limits), 0, 'a rejected transfer leaves the current turn intact');
   assert.equal(raidTransfer(limits, 0, units[0], 'defense'), true);
+  assert.equal(cur(limits), 1, 'a successful transfer hands the turn to the other player');
+  assert.equal(pass(limits, 1), true);
   limits.disp.u = units.slice(7, 11).map((name, at) => ({name, at}));
   assert.equal(buy(limits, 0, 'du', 0, null, null, 'attack'), true);
-  assert.equal(pass(limits, 1), true);
   for (const name of units.slice(8, 10)){
     const index = limits.disp.u.findIndex(card => card.name === name);
     assert.equal(buy(limits, 0, 'du', index, null, null, 'defense'), true);
@@ -129,6 +136,19 @@ vm.runInContext(`
   assert.equal(sell(split, 0, 'u', 'Fencer', 'defense'), true);
   assert.equal(raidCopies(splitPlayer, 'Fencer', 'defense'), 1);
   assert.equal(raidCopies(splitPlayer, 'Fencer', 'attack'), 3, 'the sale only touches the selected deck');
+
+  const aiTransfer = makeRaid();
+  own(aiTransfer, 0, 'Brawler', 'attack');
+  own(aiTransfer, 0, 'Fencer', 'attack');
+  own(aiTransfer, 0, 'Marksman', 'attack');
+  own(aiTransfer, 1, 'Executioner', 'attack');
+  aiTransfer.passed[1] = true;
+  aiTransfer.players[0].money = 30;
+  const ai = aiTransfer.players[0], aiMoney = ai.money, aiBuys = baseLeft(aiTransfer.buys[0]);
+  assert.equal(raidAiShop(aiTransfer, 0), true);
+  assert.equal(ai.raidTransfer, true, 'the AI can choose a transfer for its action');
+  assert.equal(aiTransfer.passed[0], false, 'the AI does not pass after transferring');
+  assert.deepEqual([ai.money, baseLeft(aiTransfer.buys[0])], [aiMoney, aiBuys], 'the AI does not also buy after transferring');
 
   const g = makeRaid();
   own(g, 0, 'Fencer', 'attack');
@@ -228,4 +248,4 @@ vm.runInContext(`
   }
 `, context, {filename:'raid scenarios'});
 
-console.log('PASS: Standard and Raid opening Shops, Raid deck caps, supplies, scoring, overtime, and seeded AI matches');
+console.log('PASS: Standard and Raid opening Shops, Raid transfers, deck caps, supplies, scoring, overtime, and seeded AI matches');
