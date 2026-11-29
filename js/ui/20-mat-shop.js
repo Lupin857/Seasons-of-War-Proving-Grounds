@@ -1229,11 +1229,13 @@ function matDragDrop(p, ok, {reset = false, cancel = false} = {}){
 }
 function matDragArm(e, card, inspector, face){
   if (e.button > 0 || MATDRAG.p || (card.dataset.raidDrag && !e.isPrimary)) return;
+  const fan = card.closest('.osdeckfan');
+  if (fan?._cardLayout?.opening) return;
   const inspectorPose = face && matInspectGrip(face, e.clientX, e.clientY);
   if (inspector && !inspectorPose) return;
   const w = matDragWhat(card) || (inspector && {ok:false}); if (!w) return;
   const f = card.querySelector('.cfm');
-  const fanPile = card.closest('.osdeckfan')?.dataset.pile;
+  const fanPile = fan?.dataset.pile;
   MATDRAG.p = {card, w, fanPile, inspector, inspectorPose, pid:e.pointerId, x0:e.clientX, y0:e.clientY, drag:false, ck:card.dataset.ck || null, name:f ? f.dataset.n : null,
     sel:card.classList.contains('oscar') ? '.oscar' : fanPile === 'bought' || card.closest('.osbought') ? '.osbought .ostop' : '.osdeck .ostop'};
 }
@@ -1899,10 +1901,9 @@ function matOpenShopPile(button){
   ov.className = 'osdeckfan';
   ov.dataset.pile = pile;
   if (raidRole) ov.dataset.raidPile = mine ? 'own' : 'rival';
-  ov.innerHTML = '<section class="osdeckfan-panel" role="dialog" aria-modal="true" aria-labelledby="osdeckfan-title"><header><h2 id="osdeckfan-title"></h2><button type="button" class="osdeckfan-close" aria-label="Close deck">×</button></header><div class="osdeckfan-rows"></div></section>';
+  ov.innerHTML = '<section class="osdeckfan-panel" role="dialog" aria-modal="true" aria-labelledby="osdeckfan-title" tabindex="-1"><header><h2 id="osdeckfan-title"></h2></header><div class="osdeckfan-rows"></div></section>';
   ov.querySelector('h2').textContent = title;
-  const rows = ov.querySelector('.osdeckfan-rows'), close = ov.querySelector('.osdeckfan-close');
-  if (bought || discard) close.setAttribute('aria-label', discard ? 'Close discard pile' : 'Close bought cards');
+  const panel = ov.querySelector('.osdeckfan-panel'), rows = ov.querySelector('.osdeckfan-rows');
   if (discard){
     const description = document.createElement('p');
     description.className = 'osdeckfan-discard-note';
@@ -1975,7 +1976,7 @@ function matOpenShopPile(button){
   view.append(ov);
   if (discard || raidRole) button.setAttribute('aria-expanded', 'true');
   matLayoutShopFan(layout);
-  close.focus({preventScroll:true});
+  panel.focus({preventScroll:true});
   sfx.soft();
 
   const backdrop = opening => {
@@ -1995,12 +1996,12 @@ function matOpenShopPile(button){
   if (!reduceMotion() && layers.length){
     backdrop(true);
     const {duration, gap} = matPileMotion(slots.length, true);
-    rows.inert = true;
+    layout.opening = true;
     const opening = slots.flatMap((slot, i) => {
       const frames = getFlight(slot, stackPose(layers, i), true);
       return frames ? [slot.animate(frames, {duration, delay:i * gap, easing:MAT_EASE, fill:'backwards'}).finished] : [];
     });
-    Promise.allSettled(opening).then(() => { if (!ov.inert) rows.inert = false; });
+    Promise.allSettled(opening).then(() => { layout.opening = false; });
   }
   function shut(){
     if (ov.inert || peekEl) return;
@@ -2027,15 +2028,18 @@ function matOpenShopPile(button){
     });
     Promise.allSettled(animations).then(done);
   }
-  close.addEventListener('click', shut);
-  ov.addEventListener('click', e => { if (e.target === ov) shut(); });
+  ov.addEventListener('click', e => {
+    if (!e.target.closest('.osdeckfan-card, .osdeckfan-miracles :is(summary, .mircard)')) shut();
+  });
   ov.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !peekEl){ e.stopPropagation(); shut(); }
     if (e.key !== 'Tab') return;
-    const focusable = [...ov.querySelectorAll('.osdeckfan-close, .osdeckfan-card, summary')];
-    const last = focusable.at(-1) || close;
-    if (e.shiftKey && e.target === close){ e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && e.target === last){ e.preventDefault(); close.focus(); }
+    const focusable = [...panel.querySelectorAll('.osdeckfan-card, summary')];
+    const first = focusable[0], last = focusable.at(-1);
+    if (e.target === panel || e.target === (e.shiftKey ? first : last)){
+      e.preventDefault();
+      (e.shiftKey ? last : first)?.focus();
+    }
   });
   return true;
 }

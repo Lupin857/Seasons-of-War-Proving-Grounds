@@ -16,7 +16,8 @@
   table. The designer can turn the desktop table off in the game menu; `localStorage.oasisMatDesk = '0'` stores that
   choice. The phone layout remains on at widths up to 640px. `localStorage.oasisRug = '0'` still disables the mat.
 - Desktop Shop captions sit below their cards. The local player's Deck shows its most recent card from a previous
-  Shop. Clicking the stack fans the prior holdings out for inspection. Clicking the backdrop returns the cards.
+  Shop. Clicking the stack fans the prior holdings out for inspection. Click any space outside the fan's cards,
+  including the title or gaps between cards, or press Escape to return them to the pile.
   Current purchases stay in Bought This Shop, which opens and closes with the same fan.
   The discard pile also opens in the fan on desktop and phone. Tap a card to inspect it or buy an eligible
   copy through Scrapyard. Discarded miracles appear below the cards.
