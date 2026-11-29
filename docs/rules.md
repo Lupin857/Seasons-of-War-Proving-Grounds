@@ -29,6 +29,8 @@ For the opt-in Raid mode, see the [Raid prototype](raid.md).
 - Selling: on your shop turn, any number of cards for $1 each ($2 with The Bazaar), including cards bought this shop
   and gear in hand. Doesn't use a buy or end the turn. A sold unit/support drops one level. Sold cards go face up to
   the discard pile (Moisture Harvesters return to the supply). Altar of Sublimation [Altar of Blood] can't be sold.
+- Raid transfers: once per Shop, move one unit stack between Offense and Defense. The transfer ends your turn
+  and costs zero Water and zero buys. If your rival has already passed, play returns to you.
 - The discard pile is face up and public. Scrapyard [War College] lets you buy duplicates of cards you own from the
   discard pile for free. Each duplicate uses a buy.
 - Supports with shop effects: Mobile Workshop [Carpenter's Guild] (+1/2/3 buys of any kind, supports $1 cheaper,

@@ -60,7 +60,10 @@ function playerMove(a){
   snapNow();
   const ok = shopMove(S, a, 1, true);
   if (ok) motionFrom(S, n0);   // its flights start with the redraw below
-  if (a[0] === 'b' || a[0] === 'p' || a[0] === 'i') afterAction({purchase:ok && a[0] === 'b'}); else renderPlay();
+  const action = a[0];
+  if (action === 'b' || action === 'p' || action === 'i' || (ok && action === 'raid-transfer'))
+    afterAction({purchase:ok && action === 'b'});
+  else renderPlay();
 }
 // apply every move both players have made that this page hasn't applied yet
 function netPump(){

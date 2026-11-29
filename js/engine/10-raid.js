@@ -76,13 +76,16 @@ function raidTransferReason(g, i, n, role){
   return '';
 }
 
-function raidTransfer(g, i, n, role){
+function raidTransfer(g, i, ...a){ return shopAct('raidTransfer', raidTransferRule, g, i, a); }
+function raidTransferRule(g, i, n, role){
   if (raidTransferReason(g, i, n, role)) return false;
+  noteSeen(g, i);
   const p = g.players[i];
   raidNoteTop(p, n, role);
   p.raidRoster[n] = raidMovedAssignment(p, n, role);
   p.raidTransfer = true;
   g.log.push({t:`${g.labels[i]} transfers ${n} to ${raidRoleName(role)}.`, side:i});
+  nextTurn(g);
   return true;
 }
 
@@ -188,7 +191,7 @@ function raidAiShop(g, i){
     const delta = raidAiPosition(g, i, {...me.raidRoster, [name]:raidMovedAssignment(me, name, to)}) - position;
     if (delta > gain){ transfer = {name, to}; gain = delta; }
   }
-  if (transfer) raidTransfer(g, i, transfer.name, transfer.to);
+  if (transfer && raidTransfer(g, i, transfer.name, transfer.to)) return true;
   if (bVal(me, 'Black Market') && !g.bmUsed[i]) useBM(g, i, aiBMKind(g, i));
 
   const weights = me.genome || baseGenome(), before = raidAiPosition(g, i);
