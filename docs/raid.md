@@ -13,6 +13,9 @@ The default opening is shared with Standard. Each player has 3 Water, 4 buys, an
 
 Gear and the Drifter, Might, Shield, and Training supply are shared. Each piece or token used in the first fight is unavailable in the second. Unused gear and tokens stay available. Purchased gear returns for the next round. Direct Caravan combat effects apply on one front: Ballistae Wagon on Attack, and Training Yard, Ration Line and Infirmary Tent on Defense.
 
+Selling uses the usual Shop rules. When selling a unit copy, choose which deck it leaves. Selling costs no buy and
+does not end the turn. The base sale price is one Water, with The Bazaar's usual bonus.
+
 ## What to test
 
 - Does a cheap defense blunt the first hit enough to justify buying a Harvester and counterattacking?
@@ -24,10 +27,16 @@ Cathedral, Pack Beasts, and miracles sit out this prototype.
 
 ## AI playtest opponent
 
-Raid uses the standard AI’s card valuation, token placement and gear heuristics. It values buys against the public Attack and Defense rosters and estimates the economy horizon from the distance to eight points. It tests lineups against guesses drawn from public information, evaluates expected points, and may save supplies for the counterattack. This opponent is unrated.
+The unrated Raid opponent searches purchases, transfers, sales, and saving Water for a later Shop. It weighs each
+move by the chance of winning the game. It tries promising moves through up to three rounds, using plausible market
+draws. At Mobilize it tests different orders and supply allocations across both fights. After the first fight it
+plans again with the actual result and remaining gear and tokens. Difficulty controls how much search it does.
 
 ## Card stats
 Balance & stats has a **Mode: Standard / Raid** switch. Raid stat games (Run 200 / 1,000) play whole Raids with the
-default setup and the strongest Raid AI on both seats, using exactly the Play tab's Raid rules (opening Shop,
+default setup and the training search budget on both seats, using the Play tab's Raid rules (opening Shop,
 transfers, scoring). Raid keeps its own card stats, apart from Standard, and they never train the AI. Extra Raid
 columns per unit: share of raids on Attack, Attack wins and Defense holds (compared with all raids).
+
+Clear existing Raid stats before collecting balance data from the new search. The stat simulator still stops at
+40 rounds. The audit reports those games separately because the leading side may still be below eight.

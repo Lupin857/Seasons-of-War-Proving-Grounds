@@ -87,7 +87,6 @@ function strengthU(n, L){ if (L <= 0) return 0; const d = DEFS[n]; const a = ABI
 // At 0-0 in a first-to-3 game that's at least 2 more shops (if one side sweeps), more if it's close;
 // it shrinks as either side nears the target, and shrinks faster when one army is clearly stronger.
 function expShops(g, i){
-  if (g.raid) return Math.max(0, roundsLeft(g) - 1);
   if (g._po){ const m = g._esPo || (g._esPo = {}); if (m[i] == null){ g._po = false; try{ m[i] = expShops(g, i); } finally { g._po = true; } } return m[i]; }
   const T = g.target, a0 = total(g.players[i]), b0 = total(g.players[1-i]), cap = Math.max(0, RULES.maxRounds - g.round);
   const q0 = Math.round(battleOdds(g, i) * 50) / 50, G = g.players[i].genome || {};
@@ -113,26 +112,27 @@ function expShops(g, i){
 // second and third copies of units I own score high because they level them up. Averaged over random peeks
 // from the cards still in the unit deck.
 // kind 'b' does the same for a peek at the building deck, against the building display and a Field.
-function bmPeekGain(g, i, k, kind){
+function bmPeekGain(g, i, k, kind, futureShops){
   if (!k) return 0;
   const U = kind !== 'b';
   const p = g.players[i], G = p.genome || baseGenome(), deck = (U ? g.uDeck : g.bDeck).filter(n => !isMir(n));
   if (!deck.length) return 0;
-  const key = g._po ? `${U ? 'u' : 'b'}|${i}|${g.round}|${k}`
-    : `${U ? 'u' : 'b'}|${i}|${g.round}|${g.turnIdx}|${k}|${deck.length}|${p.money}|${JSON.stringify(U ? p.hand : p.city)}`;
+  const key = (g._po ? `${U ? 'u' : 'b'}|${i}|${g.round}|${k}`
+    : `${U ? 'u' : 'b'}|${i}|${g.round}|${g.turnIdx}|${k}|${deck.length}|${p.money}|${JSON.stringify(U ? p.hand : p.city)}`)
+    + (futureShops == null ? '' : '|' + futureShops);
   g._bmg = g._bmg || {}; if (g._bmg[key] != null) return g._bmg[key];
   // valuing a building peek values Black Market itself, which would peek again: count nested peeks as nothing
   if (g._bmIn) return 0;
   g._bmIn = true;
-  try{ return (g._bmg[key] = bmPeekCalc(g, i, k, U, p, G, deck)); } finally { g._bmIn = false; }
+  try{ return (g._bmg[key] = bmPeekCalc(g, i, k, U, p, G, deck, futureShops)); } finally { g._bmIn = false; }
 }
-function bmPeekCalc(g, i, k, U, p, G, deck){
+function bmPeekCalc(g, i, k, U, p, G, deck, futureShops){
   // a typical shop's spending money and buys of this kind
   const budget = Math.max(p.money, Math.max(0, income(p))), buys = buyCap(p);
   const Dk = U ? DEFS : BDEFS, free = U ? 'Recruit' : 'Field';
   const blocked = n => !!cantAcquire(p, n, U ? 'u' : 'b');
   const opt = (n, price) => blocked(n) || price > budget ? null
-    : {n, price, v:aiValue(g, i, n, U ? 'u' : 'b') - price * G.m};
+    : {n, price, v:aiValue(g, i, n, U ? 'u' : 'b', futureShops) - price * G.m};
   const disp = [opt(free, Dk[free].c), ...(U ? g.disp.u : g.disp.b).map(c => opt(c.name, Dk[c.name].c))].filter(o => o && o.v > 0);
   const off = Math.max(1, BDEFS['Black Market'].lv.indexOf(k) + 1);
   const peekOpt = new Map(); for (const n of new Set(deck)) peekOpt.set(n, opt(n, Math.max(0, Dk[n].c - off)));
@@ -177,14 +177,14 @@ function mercSwing(g, i, G, held, gain){
   return dq * Math.max(0, V.w - V.l);
 }
 function roundsLeft(g){
-  if (g.raid) return Math.max(1, Math.min(6, (RAID.target - Math.max(...g.players.map(p => p.score))) / 2));
   const lead = Math.max(total(g.players[0]), total(g.players[1])); return Math.max(1, Math.min(6, (g.target - lead) * 1.6 + 0.5)); }
 
-function aiValue(g, i, name, kind){
-  const p = g.players[i], G = p.genome || baseGenome(), rL = roundsLeft(g), rf = Math.min(rL, 4)/2 + 0.5, bias = (G.bias[name] || 0) ;
+function aiValue(g, i, name, kind, futureShops){
+  const p = g.players[i], G = p.genome || baseGenome(), rL = futureShops == null ? roundsLeft(g) : futureShops + 1,
+    rf = Math.min(rL, 4)/2 + 0.5, bias = (G.bias[name] || 0);
   // rE: how many future shops an income or discount card is likely to pay out in
   // (older saved AIs kept a separate income-horizon weight hk; it only ever multiplied e and hb, so it now lives inside them)
-  const rE = expShops(g, i) * (G.hk ?? 1);
+  const rE = (futureShops ?? expShops(g, i)) * (G.hk ?? 1);
   if (kind === 'u'){
     if (name === 'Recruit') return G.s * 0.6 * (1 + 0.8 * bVal(p, 'Muster Hall')) + bias;   // a trained Recruit hits harder
     const c = p.hand[name] || 0, L = Math.min(c + 1, uMax(name));
@@ -216,7 +216,7 @@ function aiValue(g, i, name, kind){
     }
     return v + bias;
   }
-  if (name === "Mason's Guild"){ const t = aiMasonTarget(g, i); return t ? aiValue(g, i, t, 'b') + bias : -99; }
+  if (name === "Mason's Guild"){ const t = aiMasonTarget(g, i, futureShops); return t ? aiValue(g, i, t, 'b', futureShops) + bias : -99; }
   // gear: worth about this much power on one unit, and little once every unit already has a piece
   if (isGear(name)){
     const units = Object.keys(p.hand).filter(n => p.hand[n] > 0 && !exemptUnit(n)).length, held = gearList(p).length;
@@ -244,8 +244,8 @@ function aiValue(g, i, name, kind){
       // what the bigger peek finds (at whichever deck is better to look at), over this shop (if I still have a buy) and the shops likely left
       if (!(G.bmk ?? 1)){ v = 0; break; }   // training set this weight to 0: skip the simulated peeks it would multiply
       const lv = BDEFS['Black Market'].lv, b = g.buys && g.buys[i];
-      const shops = (b && baseLeft(b) > 0 ? 1 : 0) + expShops(g, i);
-      const peek = n => n ? Math.max(bmPeekGain(g, i, n, 'u'), bmPeekGain(g, i, n, 'b')) : 0;
+      const shops = (b && baseLeft(b) > 0 ? 1 : 0) + (futureShops ?? expShops(g, i));
+      const peek = n => n ? Math.max(bmPeekGain(g, i, n, 'u', futureShops), bmPeekGain(g, i, n, 'b', futureShops)) : 0;
       v = (G.bmk ?? 1) * shops * (peek(lv[nl-1]) - (c ? peek(lv[Math.min(c, lv.length)-1]) : 0));
       break;
     }
@@ -329,9 +329,9 @@ function mirValue(g, i, list, G, mE, pair, kind){
   return v * (G.mir ?? 1) + op;
 }
 const GEAR_VAL = {'Poison Oil':3, 'Lance':2.5, 'Heirloom Blade':2.4, 'Zweihander':1.8, 'War Banner':1.8, 'Battle Axe':1.4, 'Healing Balm':1.2, 'War Horn':1.5, 'War Drums':1.4};
-function aiMasonTarget(g, i){
+function aiMasonTarget(g, i, futureShops){
   const ts = masonTargets(g.players[i]); let best = null, bv = -Infinity;
-  for (const t of ts){ const v = aiValue(g, i, t, 'b'); if (v > bv){ bv = v; best = t; } }
+  for (const t of ts){ const v = aiValue(g, i, t, 'b', futureShops); if (v > bv){ bv = v; best = t; } }
   return best;
 }
 function aiShopOptions(g, i){

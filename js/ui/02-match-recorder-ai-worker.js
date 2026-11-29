@@ -214,32 +214,32 @@ function aiThink(cmd, extra){
 // Lock in uses the answer (lockDeck), waiting for it with "Waiting for other player…" if it isn't in yet.
 let AIMOB = null;   // {g, round, p (the promise), r (the answer once in)}
 function aiMobStart(){
-  if (G?.raid) return;
   if (!G || PP() || G.net || G.over || G.phase !== 'mobilize' || ui.battle || ui.start || ui.roll || ui.planning) return;
-  if (AIMOB && AIMOB.g === G && AIMOB.round === G.round) return;
-  const a = AIMOB = {g:G, round:G.round, r:undefined};
-  a.p = aiThink('mob', {K:60, depth:AI_DEPTH()}).then(r => (a.r = r));
+  if (aiMobMatches()) return;
+  const a = AIMOB = {g:G, round:G.round, bout:G.raid?.bout, r:undefined};
+  a.p = aiThink('mob', {K:60, depth:playAIDepth()}).then(r => (a.r = r));
 }
+function aiMobMatches(){ return AIMOB && G && AIMOB.g === G && AIMOB.round === G.round && AIMOB.bout === G.raid?.bout; }
 function aiMobResult(){
-  if (!(AIMOB && AIMOB.g === G && AIMOB.round === G.round)){ AIMOB = null; aiMobStart(); }
-  return AIMOB ? AIMOB.p : aiThink('mob', {K:60, depth:AI_DEPTH()});
+  if (!aiMobMatches()){ AIMOB = null; aiMobStart(); }
+  return AIMOB ? AIMOB.p : aiThink('mob', {K:60, depth:playAIDepth()});
 }
 // the depth the AI plays at when no rated level is set (today's full-strength AI)
 const AI_DEPTH = () => DEPTH.master;
+function playAIDepth(){ return G.raid ? raidSearchDepth(G, 1) : AI_DEPTH(); }
 function scheduleAI(){
   if (aiTimer || aiBusy || !G || PP() || G.phase !== 'shop' || cur(G) !== 1) return;
   aiTimer = setTimeout(async () => { aiTimer = null; if (!G || G.phase !== 'shop' || cur(G) !== 1) return;
     if (oppBusy()){ oppOnIdle(scheduleAI); return; }   // let its last moves finish playing out first
     const g0 = G, before = {u:G.disp.u.map(c => c.name), b:G.disp.b.map(c => c.name), at:{u:G.disp.u.map(c => c.at), b:G.disp.b.map(c => c.at)}}, m0 = G.players[1].money, n0 = G.log.length;
     aiBusy = true; let r = null;
-    try{ if (!G.raid) r = await aiThink('shop', {depth:AI_DEPTH()}); } finally { aiBusy = false; }
+    try{ r = await aiThink('shop', {depth:playAIDepth()}); } finally { aiBusy = false; }
     if (G !== g0 || G.phase !== 'shop' || cur(G) !== 1) return;   // the game moved on while it thought
     snapNow();   // where every card sits before the AI moves, so its buys fly from the right spot
     if (r && !r.error && r.acts){
       for (const a of r.acts){ if (a.why) G._why = a.why; const f = window[a.fn]; if (typeof f === 'function') f(G, ...a.args); }
     }
-    if (G.raid) raidAiShop(G, 1);
-    else if (G.log.length === n0 && G.phase === 'shop' && cur(G) === 1) aiShopTurn(G, 1, AI_DEPTH());   // no worker, or nothing usable came back
+    if (G.log.length === n0 && G.phase === 'shop' && cur(G) === 1) aiShopTurn(G, 1, playAIDepth());   // no worker, or nothing usable came back
     const queued = motionFrom(1, n0);
     noteAIMoves(before, m0, n0, queued); afterAction();
   }, Math.max(650, (ui.dealUntil || 0) - performance.now() + 350));

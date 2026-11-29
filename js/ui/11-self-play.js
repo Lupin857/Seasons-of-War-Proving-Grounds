@@ -36,7 +36,7 @@ function workerMain(){
     if (m.cmd === 'raid'){
       // Raid stat games: each finished game's stats go back right away
       for (let k = 0; k < m.n; k++){
-        const g = safe(() => raidAIGame(m.genome, m.seed + k), null);
+        const g = safe(() => raidAIGame(m.genome, m.seed + k, m.depth), null);
         const one = {}; if (g) recordStats(one, g);
         postMessage({id:m.id, part:true, stats:one, games:1});
       }
@@ -281,7 +281,7 @@ async function startRaidSim(n){
   job = {kind:'sim', raid:true, total:n, done:0, stop:false};
   refreshViews();
   const seed0 = (Math.random() * 2147483647) | 0, tasks = [];
-  for (let k = 0; k < n; k += 5) tasks.push(task({cmd:'raid', n:Math.min(5, n - k), seed:seed0 + k, genome:brain.champ}));
+  for (let k = 0; k < n; k += 5) tasks.push(task({cmd:'raid', n:Math.min(5, n - k), seed:seed0 + k, genome:brain.champ, depth:DEPTH.train}));
   await Promise.all(tasks);
   saveRaidStats(); job = null; refreshViews(); shareRaidStats();
 }
