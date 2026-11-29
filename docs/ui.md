@@ -68,12 +68,14 @@
   roll-up** starts when cards begin packing, so the roll can overlap card flights or the deck and discard exits.
   In the desktop Shop, a held card grows slightly and swings around the exact point grabbed, with a soft shadow that
   follows its silhouette. **Try card drag** previews changes to pickup time, growth, lean, and settling.
-  Released cards that return to their original slot settle without a bounce.
+  Released cards that return to their original slot settle without a bounce. Shop, Raid transfers, and desktop
+  Mobilize use the same drag settle setting.
   **Card shadows** controls the strength, softness, and distance of resting and lifted shadows. The stationary shadow
   and the projected shadow crossfade on pickup and landing. A stack keeps its shadow when its top card lifts.
   **Try card enlarge** previews the larger reading view with adjustable glide, return, dimming, and details timing.
   The same preview has a populated Deck and Bought This Shop. **Inspecting a pile** controls the fan-out, fold-in,
-  and time between cards.
+  and time between cards. Opening and closing each use a fixed duration for the full pile. The space between cards
+  compresses for larger piles, and each card travels to or from its visible stack layer.
   **Try Mobilize** opens a crowded draft with a full five-slot Caravan against a preset rival. **Lock in** plays the
   Battle entrance directly, with the same card gathering and deck landing as a desktop match.
 - Match setup fetches and decodes game art before starting. The layout-specific Shop textures load with the
@@ -88,7 +90,8 @@
   fight order numbers, labels and controls settle together. Cards and controls take input once those animations
   finish. The vertical deck cards are up to 25% wider than the market cards. A crowded stack tightens the
   exposed card bands first and shrinks its cards if the available space still requires it.
-  Reduced motion skips the entrance. On desktop, Lock in starts gathering immediately. Gear and tokens tuck
+  The Mobilize dim uses the inspector dim timing on desktop and phone. Reduced motion skips the entrance.
+  On desktop, Lock in starts gathering immediately. Gear and tokens tuck
   behind their units, and unused bench cards gather beside your Caravan. Your Caravan crops downward from its
   original bottom edge. The rival's crops upward from its original top edge. Battle draws after the crops settle,
   then hands off to the live Battle rows at their shared Shop and Mobilize slot positions.

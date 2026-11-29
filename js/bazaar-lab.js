@@ -43,7 +43,7 @@ const timingGroups = [
     dragPickup: ['Time for the card to lift', 360],
     dragGrow: ['Dragged card size increase', 25, 0, 'percent'],
     dragLean: ['How far the card can lean', 16, 0, 'degrees'],
-    dragSettle: ['Time for the swing to settle', 500, 40],
+    dragSettle: ['Time for the swing and drop to settle', 500, 40],
   }],
   ['Card shadows', false, {
     shadowRestOpacity: ['Resting shadow strength', 100, 0, 'percent'],
@@ -62,7 +62,7 @@ const timingGroups = [
     inspectPanelFade: ['Time for card details to fade in', 1400],
   }],
   ['Inspecting a pile', false, {
-    pileOpen: ['Time for each card to fan out', 1400],
+    pileOpen: ['Time for the pile to fan out', 1400],
     pileClose: ['Time for the pile to fold back in', 1400],
     pileGap: ['Delay between cards as the pile opens or closes', 250],
     pileCardSize: ['Card size in pile view', 135, 65, 'percent'],
