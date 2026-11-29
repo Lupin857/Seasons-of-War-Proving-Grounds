@@ -3,22 +3,28 @@
    and play), then a setup screen with the opponent and the game's rules. The rules start at Default (rated games use
    Default); any change makes the game Custom, which is never rated. The last setup is kept in this browser. */
 let startMode = null;   // null = the mode tiles; 'ai' | 'net' | 'pp' = that mode's setup screen
-const SU_KEY = 'oasis-setup-v2';
+const SU_KEY = 'oasis-setup-v3';
 const SU_LIM = {water:[0, 20], fields:[0, 10], drift:[0, 6], inc:[0, 10], buys:[1, 6], fps:[0, 6], deckCap:[1, 10], city:[1, 10], uDisp:[3, 7], bDisp:[3, 7], catchup:[0, 5], tgt:[2, 10]};
 const SU_PL = ['water', 'fields', 'drift', 'inc', 'buys', 'fps'];
 const SU_SH = ['deckCap', 'city', 'uDisp', 'bDisp', 'catchup'];
 // the setup screen's state: suDefault()'s fields, plus tgt (a custom points-to-win, or null for 3/4/5) and split
 function suFresh(){ return {...suDefault(), tgt:null, split:false, raid:false}; }
 let SU = (() => {
-  const d = suFresh(), current = LS.get(SU_KEY), s = current ?? LS.get('oasis-setup-v1');
+  const d = suFresh(), current = LS.get(SU_KEY), previous = LS.get('oasis-setup-v2');
+  const s = current ?? previous ?? LS.get('oasis-setup-v1');
   if (!s || typeof s !== 'object') return d;
   const out = {...d, tgt:Number.isFinite(s.tgt) ? s.tgt : null, split:!!s.split, raid:!!s.raid};
   for (const k of SU_SH) if (Number.isFinite(s[k])) out[k] = s[k];
   out.pl = d.pl.map((q, i) => { const sq = (s.pl && s.pl[i]) || {}, o = {...q}; for (const k of SU_PL) if (Number.isFinite(sq[k])) o[k] = sq[k]; return o; });
-  // Browsers that saved the old Default should start from the new Default.
+  // Upgrade saved copies of the old Default while keeping custom setups.
+  const v1Fields = !previous && out.pl.every(q => q.fields === 1);
   if (!current && out.tgt == null && SU_SH.every(k => out[k] === d[k])
-      && out.pl.every((q, i) => q.fields === 1 && SU_PL.every(k => k === 'fields' || q[k] === d.pl[i][k]))){
-    out.pl.forEach((q, i) => { q.fields = d.pl[i].fields; });
+      && out.pl.every((q, i) => q.buys === 3
+        && SU_PL.every(k => k === 'buys' || (v1Fields && k === 'fields') || q[k] === d.pl[i][k]))){
+    out.pl.forEach((q, i) => {
+      q.buys = d.pl[i].buys;
+      if (v1Fields) q.fields = d.pl[i].fields;
+    });
   }
   return out;
 })();
