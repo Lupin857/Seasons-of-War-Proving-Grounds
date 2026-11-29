@@ -75,7 +75,9 @@ function raidPileSlotsHTML(i, mode){
       `<i class="osedge oback" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
     const waiting = matWaitN(i, `raid-${role}`) ? ' style="visibility:hidden"' : '';
     const kind = top ? cardKind(top) : 'u';
-    const stock = top ? `<span class="mcard ${kind} ostop" aria-hidden="true"${waiting}>${cardFace(top, kind, top === 'Recruit' ? 1 : hand[top], true)}</span>` : '';
+    const canDrag = top && mine && !shared && mode === 'shop' && !raidTransferReason(G, i, top, raidOtherRole(role));
+    const drag = canDrag ? ` data-raid-drag="${esc(top)}" data-role="${role}"` : '';
+    const stock = top ? `<span class="mcard ${kind} ostop" aria-hidden="true"${waiting}${drag}>${cardFace(top, kind, top === 'Recruit' ? 1 : hand[top], true)}</span>` : '';
     const slot = '<span class="osslot" aria-hidden="true"></span>';
     const contents = (deployed || !stock ? slot : '') + (stock ? edges + stock : '');
     return `<button type="button" class="ospile raid-pile raid-${role} s${VS(i)}${deployed ? ' raid-deployed' : ''}" data-act="raid-pile" data-role="${role}"
@@ -187,7 +189,8 @@ function raidContinue(){
 
 function raidShopDropTargets(card){
   const buy = card.querySelector(':scope > [data-act="buy"]'), S = seat();
-  const offer = buy && sourceCard(G, S, buy.dataset.src, +buy.dataset.idx);
+  if (!buy || buy.disabled || G.phase !== 'shop' || cur(G) !== S || G.passed[S]) return [];
+  const offer = sourceCard(G, S, buy.dataset.src, +buy.dataset.idx);
   const row = document.querySelector('#view-play .osseat.me.osbar-shop');
   if (!offer || !row) return [];
   if (offer.name === 'Recruit' || isGear(offer.name)) return [...row.querySelectorAll('.raid-pile[data-role="deck"]')];
@@ -212,15 +215,21 @@ window.addEventListener('click', e => {
   e.preventDefault();
   e.stopImmediatePropagation();
 }, true);
-function raidDropAt(e, d){
-  const to = d.role === 'attack' ? 'defense' : 'attack';
-  const target = document.querySelector(`#view-play .osseat.me [data-raid-drop="${to}"]`);
+function raidTransferTarget(d){
+  if (!G?.raid) return null;
+  const to = raidOtherRole(d.role);
+  if (raidTransferReason(G, seat(), d.name, to)) return null;
+  return document.querySelector(`#view-play .osseat.me [data-raid-drop="${to}"]`);
+}
+function raidHitsTarget(e, target){
   const b = target?.getBoundingClientRect();
-  return b && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom ? target : null;
+  return !!b && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
 }
 $('view-play').addEventListener('pointerdown', e => {
   const card = e.target.closest('[data-raid-drag]');
-  if (!card || e.target.closest('button') || !G?.raid || !e.isPrimary || e.button !== 0) return;
+  if (!card || !G?.raid || raidDrag.p || !e.isPrimary || e.button !== 0) return;
+  const button = e.target.closest('button');
+  if (button && button !== card.closest('.raid-pile')) return;
   raidDrag.p = {card, id:e.pointerId, x:e.clientX, y:e.clientY, name:card.dataset.raidDrag, role:card.dataset.role};
   card.setPointerCapture(e.pointerId);
 });
@@ -235,23 +244,34 @@ window.addEventListener('pointermove', e => {
     d.ghost = g;
     flyEl(g, box, box.width, box.height, LAYER.cardPop);
     g.classList.add('raid-drag-card');
+    d.card.classList.add('raid-transfer-source');
   }
   d.ghost.style.translate = `${e.clientX - d.x}px ${e.clientY - d.y}px`;
-  d.target?.classList.remove('raid-drop-ready');
-  d.target = raidDropAt(e, d);
-  d.target?.classList.add('raid-drop-ready');
+  const target = raidTransferTarget(d);
+  if (d.target !== target){
+    d.target?.classList.remove('osdrop', 'osover');
+    d.target = target;
+    target?.classList.add('osdrop');
+  }
+  target?.classList.toggle('osover', raidHitsTarget(e, target));
 });
 function raidEndDrag(e){
   const d = raidDrag.p;
   if (!d || d.id !== e.pointerId) return;
   raidDrag.p = null;
   d.ghost?.remove();
+  d.card.classList.remove('raid-transfer-source');
   d.card.closest('.osdeckfan')?.classList.remove('raid-transferring');
-  d.target?.classList.remove('raid-drop-ready');
+  d.target?.classList.remove('osdrop', 'osover');
   if (e.type === 'pointerup' && d.ghost && d.card.isConnected && G?.raid){
-    const target = raidDropAt(e, d);
-    if (target) raidTransferUI(d.name, target.dataset.raidDrop);
+    const target = raidTransferTarget(d);
+    if (raidHitsTarget(e, target)) raidTransferUI(d.name, target.dataset.raidDrop);
   }
   setTimeout(() => { raidDrag.eat = false; }, 0);
 }
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) window.addEventListener(type, raidEndDrag);
+window.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !raidDrag.p?.ghost) return;
+  e.stopPropagation();
+  raidEndDrag({type:'pointercancel', pointerId:raidDrag.p.id});
+}, true);
