@@ -29,9 +29,9 @@ function buyInfo(g, i, name, kind, src, idx){ const o = {src, idx, who:i}; retur
 function buyQuote(p, b, name, kind, src, sur, pair, nm){
   const Dd = kind === 'u' ? DEFS[name] : BDEFS[name];
   let price = (name === 'Recruit' && kind === 'u' && p.city && p.city['Muster Hall'] ? 0 : Dd.c) + (sur || 0);   // Muster Hall: Recruits cost $0. miracle surcharge: discounts below apply to the total
-  const no = cantAcquire(p, name, kind); if (no) return {ok:false, why:no};
-  if (p.raidRoster && kind === 'u' && name !== 'Recruit' && !raidChoices(p, name).length)
-    return {ok:false, why:'Both Raid decks are full'};
+  const assigned = p.raidRoster && kind === 'u' && name !== 'Recruit';
+  const no = assigned ? (!raidChoices(p, name).length && 'No Raid deck can take this copy') : cantAcquire(p, name, kind);
+  if (no) return {ok:false, why:no};
   // War College buys duplicates of owned cards from the discard pile for free, using a buy.
   if (src === 'mu' && !(p.city && p.city['War College'])) return {ok:false, why:'Needs War College'};
   if (src === 'mu' && !(ownsCard(p, name) > 0)) return {ok:false, why:'Only duplicates of your cards'};
@@ -111,7 +111,6 @@ function buyRule(g, i, src, idx, attach, writ, role){
   const p = g.players[i];
   if (g.raid && sc.kind === 'u' && sc.name !== 'Recruit'){
     const choices = raidChoices(p, sc.name);
-    role = p.raidRoster[sc.name] || role;
     if (!choices.includes(role)) return false;
   }
   const b = g.buys[i], mir = mirOf(g, {src, idx, who:i}).slice(), pair = pairOf(g, {src, idx, who:i}).slice();
@@ -132,8 +131,8 @@ function buyRule(g, i, src, idx, attach, writ, role){
     endPeek(g, i, src);
   }
   if (sc.kind === 'u'){
-    p.hand[sc.name] = (p.hand[sc.name] || 0) + 1;
-    if (g.raid && sc.name !== 'Recruit') p.raidRoster[sc.name] = role;
+    if (g.raid && sc.name !== 'Recruit') raidAddCopy(p, sc.name, role);
+    else p.hand[sc.name] = (p.hand[sc.name] || 0) + 1;
   }
   else if (isGear(sc.name)){ p.gear = p.gear || {}; p.gear[sc.name] = (p.gear[sc.name] || 0) + 1; }
   else if (sc.name === "Mason's Guild"){ p.city[attach] = (p.city[attach] || 0) + 1; p.mason = p.mason || {}; p.mason[attach] = (p.mason[attach] || 0) + 1; }
@@ -344,11 +343,16 @@ function aiCanSell(g, i, kind, name){
   if (kind === 'b' && p.mason && p.mason[name] > 0 && got.includes("Mason's Guild")) return false;
   return true;
 }
-function sellRule(g, i, kind, name){
+function sellRule(g, i, kind, name, role){
   if (!canSell(g, i, kind, name)) return false;
   const p = g.players[i];
   let back = name;
-  if (kind === 'u'){ if (!--p.hand[name]){ delete p.hand[name]; if (p.raidRoster) delete p.raidRoster[name]; } }
+  if (kind === 'u'){
+    if (g.raid){
+      if (role && !raidCopies(p, name, role)) return false;
+      raidRemoveCopy(p, name, role);
+    } else if (!--p.hand[name]) delete p.hand[name];
+  }
   else if (isGear(name)){ if (!--p.gear[name]) delete p.gear[name]; }
   else {
     if (p.mason && p.mason[name] > 0){ p.mason[name]--; back = "Mason's Guild"; }
@@ -474,6 +478,7 @@ function validateDeck(g, i, spec){
 }
 function setDeck(g, i, spec){
   const p = g.players[i], spells = [];
+  const hand = g.raid ? raidHand(p, raidRole(g, i)) : p.hand;
   // battle miracles keep their spot as the number of units ahead of them
   let k = 0; for (const u of spec){ if (isBat(u.name)) spells.push({name:u.name, at:k}); else k++; }
   (g.spells || (g.spells = [[], []]))[i] = spells;
@@ -481,7 +486,7 @@ function setDeck(g, i, spec){
   const gw = gearOk(p, spec);   // gear in hand only (anything beyond it is dropped)
   const deck = spec.map((u, k) => {
     const o = u.name === 'Recruit' ? {name:'Recruit', copies:1, arm:u.arm||0, sh:u.sh||0, tr:u.tr||0}
-                                   : {name:u.name, copies:p.hand[u.name], arm:u.arm||0, sh:u.sh||0, tr:u.tr||0};
+                                   : {name:u.name, copies:hand[u.name], arm:u.arm||0, sh:u.sh||0, tr:u.tr||0};
     if (gw[k]){ o.gear = gw[k]; if (gw[k] === 'Zweihander'){ o.arm = 0; o.sh = 0; } }
     return o;
   });

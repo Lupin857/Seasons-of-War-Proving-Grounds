@@ -132,7 +132,8 @@ function aiAltarPick(p, opts){
 }
 function altarDiscard(g, i, name){
   const p = g.players[i]; if (!p.hand[name]) return false;
-  if (!--p.hand[name]){ delete p.hand[name]; if (p.raidRoster) delete p.raidRoster[name]; }
+  if (g.raid) raidRemoveCopy(p, name);
+  else if (!--p.hand[name]) delete p.hand[name];
   (g.muster || (g.muster = [])).push(name);
   if (g.altarPend) g.altarPend[i] = null;
   g.log.push({t:`Altar of Blood: ${g.labels[i]} ${g.labels[i]==='You'?'discard':'discards'} ${name}.`, side:i, ev:{a:'altar', n:name}});

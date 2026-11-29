@@ -108,3 +108,34 @@ body.os-deskbat #view-play .osstrip.me .raid-pile > .ostag {
   #view-play .osbar .raid-bank .osheap { display: none; }
   .osbar .raid-shop-status { position: absolute; inset: 100% 0 auto; padding-inline: 0; font-size: 8px; }
 }
+
+#view-play :is(.osbar,.osdesk) .raid-pile .osedge.oback {
+  background: var(--oasis-card-back);
+  border-color: #3a2a18;
+}
+#view-play .osraid-seat .raid-pile.raid-deployed .ostop { pointer-events: none; }
+.osdeckfan-panel > header { position: relative; z-index: 2; }
+.osdeckfan-rows { position: relative; z-index: 1; }
+.raid-buy-actions small { display: block; margin-top: 3px; }
+#view-play .astack:has(.raid-supply-back) { position: relative; isolation: isolate; }
+#view-play .astack .raid-supply-back {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  transform: translate(3px, 3px);
+  pointer-events: none;
+}
+#view-play .astack .raid-supply-back:first-child { transform: translate(6px, 6px); z-index: -2; }
+#view-play .raid-clearing-shop {
+  position: fixed;
+  z-index: 8;
+  top: max(54px, calc(var(--gtb, 0px) + 5px));
+  left: 50%;
+  translate: -50%;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #261b13;
+  color: #f3e4ca;
+  white-space: nowrap;
+}

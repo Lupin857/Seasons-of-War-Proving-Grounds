@@ -21,8 +21,8 @@ function raidDraft(){
 
 function raidBuyPrompt(a){
   if (!G.raid || a[0] !== 'b' || a[5] || G.phase !== 'shop' || ui.battle) return false;
-  const S = seat(), card = sourceCard(G, S, a[1], a[2]), p = G.players[S];
-  if (!card || card.kind !== 'u' || card.name === 'Recruit' || p.raidRoster[card.name]) return false;
+  const S = seat(), card = sourceCard(G, S, a[1], a[2]);
+  if (!card || card.kind !== 'u' || card.name === 'Recruit') return false;
   const quote = buyInfo(G, S, card.name, card.kind, a[1], a[2]);
   if (!quote.ok || cur(G) !== S || altarWaiting(G, S)) return false;
   ui.raidBuy = {a, name:card.name, seat:S, price:quote.price};
@@ -35,8 +35,13 @@ function raidBuyPrompt(a){
 function raidBuyHTML(){
   const pick = ui.raidBuy, p = G.players[pick.seat];
   const choices = raidChoices(p, pick.name);
-  const actions = RAID_ROLES.map(role => `<button type="button" class="primary" data-act="raid-buy" data-role="${role}" ${choices.includes(role) ? '' : 'disabled'}>
-    Buy for ${raidRoleName(role)} · ${raidDeckSize(p, role)}/${RAID.deck}</button>`).join('');
+  const actions = RAID_ROLES.map(role => {
+    const copies = raidCopies(p, pick.name, role), size = raidDeckSize(p, role);
+    const result = copies ? `Upgrade to Lv ${copies + 1}` : 'Add at Lv 1';
+    const label = choices.includes(role) ? result : copies ? 'Max level' : 'Deck full';
+    return `<button type="button" class="primary" data-act="raid-buy" data-role="${role}" ${choices.includes(role) ? '' : 'disabled'}>
+      Buy for ${raidPileLabel(role)} · ${size}/${RAID.deck}<small>${label}</small></button>`;
+  }).join('');
   const body = `<p>${esc(dispName(pick.name))} · ${pick.price} Water</p><div class="raid-buy-actions">${actions}</div>`;
   return popWinHTML('Choose a deck', 'raid-buy', '', body, 'This assignment carries over between rounds.');
 }
@@ -60,13 +65,14 @@ function raidPileSlotsHTML(i, mode){
     const shared = role === 'deck', label = raidPileLabel(role);
     const deployed = role === activeRole && (mode === 'battle' || (mode === 'mob' && !MATMOB.lift));
     // The public card on top follows purchase history, independently of the secret battle order.
-    const hand = shared ? raidSharedHand(p) : Object.fromEntries(raidNames(p, role).map(n => [n, p.hand[n]]));
-    const top = matPileTop(p, hand);
+    const hand = shared ? raidSharedHand(p) : raidHand(p, role);
+    const top = matPileTop(p, hand, p.raidRecent?.[role]);
     const count = shared ? Object.values(hand).reduce((n, copies) => n + copies, 0) : raidDeckSize(p, role);
     const tally = shared ? String(count) : `${count}/${RAID.deck}`;
     const description = shared ? `${count} gear and Drifter cards` : `${count} of ${RAID.deck} units`;
-    const edges = Array.from({length:Math.min(2, Math.max(0, count - 1))}, (_, k) =>
-      `<i class="osedge" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
+    const copies = Object.values(hand).reduce((sum, amount) => sum + amount, 0);
+    const edges = Array.from({length:Math.min(2, Math.max(0, copies - 1))}, (_, k) =>
+      `<i class="osedge oback" style="--k:${k + 1}" aria-hidden="true"></i>`).join('');
     const waiting = matWaitN(i, `raid-${role}`) ? ' style="visibility:hidden"' : '';
     const kind = top ? cardKind(top) : 'u';
     const stock = top ? `<span class="mcard ${kind} ostop" aria-hidden="true"${waiting}>${cardFace(top, kind, top === 'Recruit' ? 1 : hand[top], true)}</span>` : '';

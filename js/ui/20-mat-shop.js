@@ -27,10 +27,10 @@ function matPurseHTML(i){
   return `<span class="ospurse s${VS(i)}"><span class="osheap" aria-hidden="true">${heap}</span><span class="ospill" aria-label="${esc(who)}: ${n} water, +${inc} next shop"><img src="art/medallion.png" alt=""><b>${n}</b><i>+${inc}</i></span></span>`;
 }
 // the unit on top of a deck pile: the one bought most recently
-function matPileTop(p, hand){
-  const order = p.bought || [];
-  return Object.keys(hand).filter(n => hand[n] > 0).sort((a, b) => order.lastIndexOf(a) - order.lastIndexOf(b)).pop() || null;
+function matPileOrder(p, hand, order = p.bought || []){
+  return Object.keys(hand).filter(n => hand[n] > 0).sort((a, b) => order.lastIndexOf(a) - order.lastIndexOf(b));
 }
+const matPileTop = (p, hand, order) => matPileOrder(p, hand, order).at(-1) || null;
 // mode: 'shop', 'mob' (Mobilize: the deck pile shows only while it lifts) or 'battle' (the Caravan alone)
 function matSeatHTML(i, mode = 'shop'){
   const S = seat(), mine = i === S, p = G.players[i], hand = mine ? p.hand : pubHand(p), deckOn = mode !== 'battle';
@@ -806,10 +806,10 @@ function matFlightGeometry(r, d, M){
 }
 // where a card just bought sits on side i's part of the mat (yours by default): units on the deck pile's top card,
 // gear in the hand spot, supports in the Caravan (the card it levels, or its new spot)
-function matSpotOf(n, k, i = seat()){
+function matSpotOf(n, k, i = seat(), raidRole){
   const me = document.querySelector(`#view-play .osseat.${i === seat() ? 'me' : 'opp'}`); if (!me) return null;
   if (G.raid && (k === 'u' || isGear(n))){
-    const role = n === 'Recruit' || isGear(n) ? 'deck' : G.players[i].raidRoster[n];
+    const role = n === 'Recruit' || isGear(n) ? 'deck' : raidRole;
     return role ? me.querySelector(`.raid-pile[data-role="${role}"] .ostop`) : null;
   }
   const bought = me.querySelector('.osbought .ostop');   // desktop: units and gear land on the "Bought this shop" pile
@@ -824,7 +824,7 @@ function matBuyFlight(i, ev, src, j){
   if (!document.querySelector('#view-play .osshop') || (i !== seat() && !(pay && PP() && !G.net))) return false;
   const list = [{n:ev.on || ev.n, look:ev.n, el:src && src.el}, ...(ev.pair || []).map(n => ({n, look:n, el:null}))];
   list.forEach((x, m) => {
-    const find = () => matSpotOf(x.n, ev.k, i), to = find();
+    const find = () => matSpotOf(x.n, ev.k, i, ev.raidRole), to = find();
     let g = null, done = null;
     if (m === 0 && MATLIFT.held){
       g = MATLIFT.held.g; MATLIFT.held = null;
@@ -865,8 +865,9 @@ function matSellFlight(i, name){
   const done = () => {
     matLiftDone(owner);
     if (h.fanPile && !document.querySelector('#view-play .osdeckfan')){
-      const pile = document.querySelector(h.fanPile === 'bought' ? '#view-play .osseat.me .osbought' : '#view-play .osseat.me .osdeck');
-      matOpenShopPile(pile);
+      const role = h.fanPile.startsWith('raid-') ? h.fanPile.slice(5) : null;
+      const selector = role ? `.raid-pile[data-role="${role}"]` : h.fanPile === 'bought' ? '.osbought' : '.osdeck';
+      matOpenShopPile(document.querySelector(`#view-play .osseat.me ${selector}`));
     }
   };
   matLand(h.g, matDiscardSpot(name), {done, find:() => matDiscardSpot(name)});
@@ -1295,7 +1296,7 @@ function matOppStand(ev){
 function matOppWaitKey(i, ev){
   if (ev.on) return null;
   if (G.raid && (ev.n === 'Recruit' || isGear(ev.n))) return 'raid-deck';
-  if (ev.k === 'u') return G.raid ? 'raid-' + G.players[i].raidRoster[ev.n] : 'pile';
+  if (ev.k === 'u') return G.raid ? 'raid-' + ev.raidRole : 'pile';
   return ev.n === 'Field' || !SPOTS.has(`os:${i}:${ev.n}`) ? ev.n : null;
 }
 // the queue has played out: the purses and spots show the game as it is
@@ -1374,10 +1375,10 @@ function matOppRise(c, fr, flat, rot = 0){
   return a.finished.then(() => cr?.done(), () => cr?.done());
 }
 // after a card lands where it waited hidden: that spot shows (a redraw during the flight made a new, hidden one)
-function matOppShow(i, w, n, k){
+function matOppShow(i, w, n, k, raidRole){
   if (!w) return;
   matWaitAdd(i, w, -1);
-  const to = matSpotOf(n, k, i); if (to && !matWaitN(i, w)) to.style.visibility = '';
+  const to = matSpotOf(n, k, i, raidRole); if (to && !matWaitN(i, w)) to.style.visibility = '';
 }
 // oppBuyStep's step on the mat. Returns the step's promise, or null to play today's motion.
 function matOppBuy(i, ev, src){
@@ -1405,9 +1406,9 @@ function matOppBuy(i, ev, src){
         const f = flyer(pn, ev.k); flyEl(f.g, src.r, src.r.width, src.r.height, LAYER.flight, f.ctx); f.g.style.overflow = ''; f.g.style.opacity = '0';
         setTimeout(() => { f.g.style.opacity = ''; matLand(f.g, matSpotOf(pn, ev.k, i)); }, (m + 1) * 220);
       });
-      const to = matSpotOf(n, ev.k, i);
+      const to = matSpotOf(n, ev.k, i, ev.raidRole);
       if (to) to.style.visibility = 'hidden';
-      matLand(c.g, to, {s:c.s, find:() => matSpotOf(n, ev.k, i), done:() => { matOppShow(i, w, n, ev.k); if (!pay) try{ sfx.coin(0.35); }catch(e){} res(); }});
+      matLand(c.g, to, {s:c.s, find:() => matSpotOf(n, ev.k, i, ev.raidRole), done:() => { matOppShow(i, w, n, ev.k, ev.raidRole); if (!pay) try{ sfx.coin(0.35); }catch(e){} res(); }});
     }));
 }
 // oppSellStep's step on the mat: the sold card lifts off their side, holds, and lands on the discard pile (a Moisture
@@ -1822,12 +1823,11 @@ function matOpenShopPile(button){
     : discard ? 'Discard pile' : bought ? 'Bought this shop' : deckName(i);
   let cards;
   if (discard){
-    cards = (G.muster || []).map((name, idx) => ({name, idx, owned:musterMatch(name)}))
-      .sort((a, b) => Number(b.owned) - Number(a.owned) || b.idx - a.idx);
+    cards = (G.muster || []).map((name, idx) => ({name, idx, owned:musterMatch(name)}));
   } else if (raidRole){
     const stock = raidRole === 'deck' ? raidSharedHand(roster)
-      : Object.fromEntries(raidNames(roster, raidRole).map(name => [name, roster.hand[name]]));
-    cards = Object.keys(stock).sort((a, b) => dispName(a).localeCompare(dispName(b))).map(name => ({name, count:stock[name]}));
+      : raidHand(roster, raidRole);
+    cards = matPileOrder(roster, stock, roster.raidRecent?.[raidRole]).map(name => ({name, count:stock[name]}));
   } else {
     const {order, purchases} = matDeskInventory(i, p.hand);
     cards = (bought ? purchases : order).map(name => ({name}));
@@ -1879,7 +1879,7 @@ function matOpenShopPile(button){
       card = document.createElement('div');
       card.className = 'mcard ' + kind;
       card.innerHTML = cardFace(name, kind, name === 'Recruit' ? 1 : copies, true)
-        + (shopping && mine && canSell(G, i, kind, name) ? shopSellBtnHTML(name, kind) : '');
+        + (shopping && mine && canSell(G, i, kind, name) ? shopSellBtnHTML(name, kind, raidRole) : '');
       if (raidRole && copies > 1) card.insertAdjacentHTML('beforeend', `<small class="raid-fan-count">×${copies}</small>`);
       if (shopping && mine && (raidRole === 'attack' || raidRole === 'defense')){
         const to = raidRole === 'attack' ? 'defense' : 'attack';
@@ -1932,10 +1932,12 @@ function matOpenShopPile(button){
   if (!reduceMotion() && home){
     backdrop(true);
     const {duration, gap} = matPileMotion(slots.length, true);
-    slots.forEach((slot, i) => {
+    rows.inert = true;
+    const opening = slots.flatMap((slot, i) => {
       const frames = getFlight(slot, home, true);
-      if (frames) slot.animate(frames, {duration, delay:i * gap, easing:MAT_EASE, fill:'backwards'});
+      return frames ? [slot.animate(frames, {duration, delay:i * gap, easing:MAT_EASE, fill:'backwards'}).finished] : [];
     });
+    Promise.allSettled(opening).then(() => { if (!ov.inert) rows.inert = false; });
   }
   function shut(){
     if (ov.inert || peekEl) return;
@@ -2069,6 +2071,13 @@ function matMobGate(){
   const shop = document.querySelector('#view-play .osshop:not(.osmobmat)');
   if (!shop || reduceMotion()) return false;   // nothing on screen to sweep: draw Mobilize as it is
   if (!matMobOn() && !shop.querySelector('.osbazaar')) return false;   // desktop also packs up before a handoff panel
+  if (G.raid && !$('view-play').querySelector('.raid-clearing-shop')){
+    const status = document.createElement('div');
+    status.className = 'raid-clearing-shop';
+    status.setAttribute('role', 'status');
+    status.textContent = 'Clearing the Shop…';
+    $('view-play').append(status);
+  }
   if (oppBusy()){
     if (!MATMOB.queued){ MATMOB.queued = true; oppOnIdle(() => { MATMOB.queued = false; renderPlay(); }); }
     return true;
@@ -2179,7 +2188,7 @@ function matMobAfterDraw(){
   if (!MATMOB.lift) return;
   MATMOB.lift = false;
   if (!matMobOn() || !document.querySelector('#view-play .osmobmat')) return;
-  const lock = document.querySelector('#view-play #dock [data-act="lock"]:not(:disabled)');
+  const lock = document.querySelector('#view-play :is(#dock,.osmobacts) [data-act="lock"]');
   if (lock) lock.disabled = true;
   MATMOB.busy = true; MATMOB.redraw = false;
   MATMOB.entrance = matMobLift().catch(err => console.error('Mobilize entrance', err)).finally(() => {

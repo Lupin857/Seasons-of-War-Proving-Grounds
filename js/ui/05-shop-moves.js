@@ -6,7 +6,7 @@ const netDecode = a => a[0] === 'b' ? ['b', a[1], a[2], a[3] == null ? null : ne
 function applyMove(i, a){
   switch (a[0]){
     case 'b': return buy(G, i, a[1], a[2], a[3] == null ? undefined : a[3], Array.isArray(a[4]) ? a[4] : undefined, a[5]);
-    case 's': return sell(G, i, a[1], a[2]);
+    case 's': return sell(G, i, a[1], a[2], a[3]);
     case 'p': return pass(G, i);
     case 'm': return useBM(G, i, a[1]);
     case 'v': return useVision(G, i, a[1]);
@@ -594,13 +594,14 @@ function marketCard0(name, kind, src, idx, side, always, mir){
     return mirWrapHTML(name, kind, mir, tcard, pairOf(G, {src, idx:idx ?? 0}));
   }
   const short = !info.ok && info.price != null && me.money < info.price;
-  const jump = info.ok || short ? jumpText(name, kind, own) : '';
+  const raidUnit = G.raid && kind === 'u' && name !== 'Recruit';
+  const jump = (info.ok || short) && !raidUnit ? jumpText(name, kind, own) : '';
   const label = info.ok ? `Buy $${info.price}${info.slot === 'carp' ? ' (Carpenter)' : info.slot === 'fav' ? ' (Divine Favor)' : ''}${src === 'bm' ? ` ($${bmOff(me)} off)` : ''}${info.disc ? ` (${esc(info.disc)})` : ''}` : esc(whyNot(info, me));
   const pair = pairOf(G, {src, idx:idx ?? 0, who:S});
   const sur = mirSur(mir), hasMir = !!(mir && mir.length), mkey = `${src}:${idx}:${name}`;
   const card = `<div class="mcard ${kind}${wrole === 'src' ? ' writsrc' : wrole === 'off' ? ' writoff' : ''}${short ? ' cant' : ''}${info.ok && myTurn && !wrole ? ' canbuy' : ''}${jump ? ' lvup' : ''}${always ? ' always' : ''}${hasMir ? ' hasmir' : ''}${side ? ' leaving' : ''}${short || own ? ' hasst' : ''}"${hasMir ? ` data-act="mir-peek" data-k="${esc(mkey)}" title="${mir.length > 1 ? `${mir.length} miracles` : 'A miracle'} behind this card. Click to see." aria-label="${esc(name)}: ${mir.length > 1 ? `${mir.length} miracles` : 'a miracle'} behind it. Click to see." role="button" tabindex="0"` : ''}>
-    ${cardFace(name, kind, own)}
-    ${stampsHTML([short ? ['st-need', `Need $${info.price - me.money} more`] : null, always ? null : ownStamp(name, kind, own)])}
+    ${cardFace(name, kind, raidUnit ? 0 : own)}
+    ${stampsHTML([short ? ['st-need', `Need $${info.price - me.money} more`] : null, always ? null : raidUnit && own ? ['st-own', `Owned ×${own}`] : ownStamp(name, kind, own)])}
     ${extra}${wrole === 'src' ? `<span class="ctag">✶ Buying</span>` : info.ok && myTurn && !wrole ? `<span class="ctag">Buy $${info.price}</span>` : ''}
     <button type="button" class="${info.ok && myTurn && wrole !== 'off' ? 'primary' : ''}" data-act="buy" data-src="${src}" data-idx="${idx ?? ''}" ${info.ok && myTurn && wrole !== 'off' ? '' : 'disabled'}>${label}</button>
     ${hourglass}
@@ -640,10 +641,10 @@ function bldgLine(n, c, canSell, isNew){
 }
 // the Sell button on one of your cards (the deck sheet's cards and the Caravan and hand cards on the mat); none for
 // cards that can't be sold
-function shopSellBtnHTML(n, kind){
+function shopSellBtnHTML(n, kind, role){
   if ((kind === 'u' && n === 'Recruit') || n === 'Altar of Blood') return '';
   const sp = SELL_PRICE + (G ? bVal(G.players[seat()], 'The Bazaar') : 0);
-  return `<button type="button" data-act="sell-${kind}" data-name="${esc(n)}" title="${kind === 'u' ? 'Sell one copy' : isGear(n) ? 'Sell this gear' : 'Sell one level'} for $${sp}">Sell $${sp}</button>`;
+  return `<button type="button" data-act="sell-${kind}" data-name="${esc(n)}"${role && kind === 'u' ? ` data-role="${role}"` : ''} title="${kind === 'u' ? 'Sell one copy' : isGear(n) ? 'Sell this gear' : 'Sell one level'} for $${sp}">Sell $${sp}</button>`;
 }
 // Owned cards are drawn like market cards (name, power curve with the current level lit, full text) so you can read them.
 function forceCard(n, c, kind, canSell, isNew, ai){

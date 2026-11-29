@@ -626,7 +626,7 @@ function runBattle(cfgs, record, options){
   if (result.w >= 0) result.why += ` ${P[result.w].nm} ${P[result.w].nm === 'You' ? 'have' : 'has'} ${left(result.w)} unit${left(result.w)===1?'':'s'} left.`;
   if (options?.raidAttacker != null){
     const attacker = options.raidAttacker, points = result.w === attacker ? left(attacker) : 0;
-    const impact = points ? `${P[attacker].nm} scores ${points} raid ${points === 1 ? 'point' : 'points'}.` : 'No raid points.';
+    const impact = raidPointsText(P[attacker].nm, points, options.raidPending);
     result.why += ' ' + impact;
     log(impact, attacker);
   }

@@ -866,7 +866,7 @@ $('view-play').addEventListener('click', e => {
     case 'sell-u': case 'sell-b': {
       const kind = act === 'sell-u' ? 'u' : 'b', name = t.dataset.name, src = t.closest('.fcard, .mcard'), S = seat();
       const inPop = !!(src && src.closest('.pkwin')) && !reduceMotion();
-      if (!inPop){ const n0 = G.log.length; playerMove(['s', kind, name]); if (G.net || G.log.length > n0) flySell(S, name, kind, src); return; }
+      if (!inPop){ const n0 = G.log.length; playerMove(['s', kind, name, t.dataset.role]); if (G.net || G.log.length > n0) flySell(S, name, kind, src); return; }
       // sold from the pop-up: the card lifts out of its spot, the pop-up closes under it, then it flies into the discard pile
       const r = src.getBoundingClientRect(), g = src.cloneNode(true);
       g.querySelectorAll('button, .stamps, .dealback, .ctag, .hgtok').forEach(x => x.remove());
@@ -878,7 +878,7 @@ $('view-play').addEventListener('click', e => {
       sfx.pick();
       setTimeout(() => {
         ui.deckView = null; renderPlay();                        // the pop-up sinks away; the lifted card stays up
-        setTimeout(() => { const n0 = G.log.length; playerMove(['s', kind, name]);
+        setTimeout(() => { const n0 = G.log.length; playerMove(['s', kind, name, t.dataset.role]);
           if (G.net || G.log.length > n0) flySell(S, name, kind, null, {g, r:up}); else g.remove(); }, UNPOP_MS + 20);
       }, 240);
       return;

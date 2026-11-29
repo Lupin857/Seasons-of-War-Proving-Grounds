@@ -218,7 +218,7 @@ function replayStart(d){
   G.decks = d.c.map(x => clone(x.units)); G.spells = d.c.map(x => clone(x.spells || []));
   ui = freshUI();
   ui.pre = boardSnap();
-  const res = runBattle(clone(d.c), true, G.raid ? {raidAttacker:d.raid.attacker} : undefined), w = res.result.w;
+  const res = runBattle(clone(d.c), true, G.raid ? {raidAttacker:d.raid.attacker, raidPending:d.raid.bout === 0} : undefined), w = res.result.w;
   G.lastBattle = {w, res};
   if (G.raid){
     const {attacker, bout, roundPoints} = d.raid;

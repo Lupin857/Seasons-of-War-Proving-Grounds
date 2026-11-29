@@ -24,26 +24,64 @@ function raidResetRound(g){
 
 const raidAttacker = g => (g.first1 ?? g.order[0]) ^ ((g.round - 1 + g.raid.bout) % 2);
 const raidRole = (g, i) => i === raidAttacker(g) ? 'attack' : 'defense';
-const raidNames = (p, role) => Object.keys(p.hand).filter(n => p.hand[n] > 0 && p.raidRoster[n] === role);
+const raidOtherRole = role => role === 'attack' ? 'defense' : 'attack';
+
+// Older saves assigned every owned copy to a single role. New purchases store counts per role.
+function raidAssignment(p, n){
+  const assignment = p.raidRoster[n];
+  return typeof assignment === 'string' ? {[assignment]:p.hand[n] || 0} : assignment || {};
+}
+const raidCopies = (p, n, role) => raidAssignment(p, n)[role] || 0;
+const raidNames = (p, role) => Object.keys(p.raidRoster).filter(n => raidCopies(p, n, role) > 0);
+const raidHand = (p, role) => Object.fromEntries(raidNames(p, role).map(n => [n, raidCopies(p, n, role)]));
 const raidDeckSize = (p, role) => raidNames(p, role).filter(n => !exemptUnit(n)).length;
 function raidChoices(p, name){
-  if (p.raidRoster[name] && p.hand[name]) return [p.raidRoster[name]];
-  return RAID_ROLES.filter(role => raidDeckSize(p, role) < RAID.deck);
+  return RAID_ROLES.filter(role => {
+    const copies = raidCopies(p, name, role);
+    return copies ? copies < uMax(name) : raidDeckSize(p, role) < RAID.deck;
+  });
+}
+
+function raidNoteTop(p, name, role){
+  const recent = (p.raidRecent ||= {});
+  const prior = recent[role] || p.bought.filter(n => raidCopies(p, n, role));
+  recent[role] = prior.filter(n => n !== name).concat(name);
+}
+
+function raidAddCopy(p, name, role){
+  raidNoteTop(p, name, role);
+  p.raidRoster[name] = {...raidAssignment(p, name), [role]:raidCopies(p, name, role) + 1};
+  p.hand[name] = (p.hand[name] || 0) + 1;
+}
+
+function raidRemoveCopy(p, name, role){
+  const assignment = {...raidAssignment(p, name)};
+  role ||= RAID_ROLES.find(role => assignment[role] > 0);
+  if (role && !--assignment[role]) delete assignment[role];
+  if (!--p.hand[name]){ delete p.hand[name]; delete p.raidRoster[name]; }
+  else p.raidRoster[name] = assignment;
+}
+
+function raidMovedAssignment(p, name, to){
+  return {[to]:raidCopies(p, name, to) + raidCopies(p, name, raidOtherRole(to))};
 }
 
 function raidTransferReason(g, i, n, role){
   const p = g.players[i];
   if (!g.raid || g.phase !== 'shop' || cur(g) !== i || g.passed[i]) return 'Transfer during your Shop turn.';
-  if (!p.hand[n] || !p.raidRoster[n] || !RAID_ROLES.includes(role) || p.raidRoster[n] === role) return 'Choose a unit in the other deck.';
+  if (!RAID_ROLES.includes(role) || !raidCopies(p, n, raidOtherRole(role))) return 'Choose a unit in the other deck.';
   if (p.raidTransfer) return 'You already transferred a unit this Shop.';
-  if (!exemptUnit(n) && raidDeckSize(p, role) >= RAID.deck) return `The ${raidRoleName(role)} deck is full.`;
+  const copies = raidCopies(p, n, role);
+  if (copies && copies + raidCopies(p, n, raidOtherRole(role)) > uMax(n)) return 'The merged unit would exceed its highest level.';
+  if (!copies && !exemptUnit(n) && raidDeckSize(p, role) >= RAID.deck) return `The ${raidRoleName(role)} deck is full.`;
   return '';
 }
 
 function raidTransfer(g, i, n, role){
   if (raidTransferReason(g, i, n, role)) return false;
   const p = g.players[i];
-  p.raidRoster[n] = role;
+  raidNoteTop(p, n, role);
+  p.raidRoster[n] = raidMovedAssignment(p, n, role);
   p.raidTransfer = true;
   g.log.push({t:`${g.labels[i]} transfers ${n} to ${raidRoleName(role)}.`, side:i});
   return true;
@@ -74,7 +112,7 @@ function raidBuySiege(g, i){
 
 function raidBattlePlayer(g, i, role = raidRole(g, i)){
   const p = g.players[i];
-  const hand = Object.fromEntries(raidNames(p, role).map(n => [n, p.hand[n]]));
+  const hand = raidHand(p, role);
   if (p.hand.Recruit) hand.Recruit = p.hand.Recruit;
   const gear = {...p.gear};
   for (const [n, count] of Object.entries(p.raidSpent.gear)) gear[n] = Math.max(0, (gear[n] || 0) - count);
@@ -112,16 +150,23 @@ function raidPointWinner(scores){
   return Math.max(a, b) < RAID.target || a === b ? null : a > b ? 0 : 1;
 }
 
+function raidPointsText(name, points, pending){
+  if (!points) return 'No raid points.';
+  const quantity = `${points} raid ${plural(points, 'point')}`;
+  if (pending) return `${quantity} pending for ${name === 'You' ? 'you' : name}.`;
+  return `${name} ${name === 'You' ? 'score' : 'scores'} ${quantity}.`;
+}
+
 function raidDoBattle(g, record){
   const attacker = raidAttacker(g);
   const cfgs = [0, 1].map(i => raidBattleCfg(g, i));
-  const res = runBattle(cfgs, record, {raidAttacker:attacker});
+  const res = runBattle(cfgs, record, {raidAttacker:attacker, raidPending:g.raid.bout === 0});
   const points = res.result.w === attacker ? res.left[attacker] : 0;
   res.raid = {attacker, points, bout:g.raid.bout};
   g.lastBattle = {w:res.result.w};
   g.raid.points[attacker] = points;
   for (const [i, p] of g.players.entries()) raidSpend(p, g.decks[i]);
-  g.log.push({t:points ? `${g.labels[attacker]} scores ${points} raid ${plural(points, 'point')}.` : `${g.labels[attacker]}'s raid scores no points.`, side:attacker});
+  g.log.push({t:raidPointsText(g.labels[attacker], points, g.raid.bout === 0), side:attacker});
 
   if (g.raid.bout === 0) return res;
   res.raid.roundPoints = g.raid.points.slice();
@@ -144,13 +189,14 @@ function raidNextFight(g){
   return true;
 }
 
-/* Reuse standard card valuation and army assembly. Raid judges the fronts by Caravan damage. */
+/* Reuse standard card valuation and army assembly. Raid judges the two fronts by raid points. */
 function raidAiPosition(g, i, roster = g.players[i].raidRoster){
   const [me, foe] = [g.players[i], g.players[1 - i]];
-  const strength = (p, assignments, role) => Object.keys(assignments).reduce((sum, n) =>
-    sum + (assignments[n] === role && p.hand[n] ? strengthU(n, uLvl(n, p.hand[n])) : 0), 0);
-  const attack = strength(me, roster, 'attack'), defense = strength(me, roster, 'defense');
-  const theirAttack = strength(foe, foe.raidRoster, 'attack'), theirDefense = strength(foe, foe.raidRoster, 'defense');
+  const strength = (p, role) => Object.entries(raidHand(p, role))
+    .reduce((sum, [name, copies]) => sum + strengthU(name, uLvl(name, copies)), 0);
+  const own = {...me, raidRoster:roster};
+  const attack = strength(own, 'attack'), defense = strength(own, 'defense');
+  const theirAttack = strength(foe, 'attack'), theirDefense = strength(foe, 'defense');
   const contest = (a, b) => Math.tanh((a - b) / (4 + b * .3));
   return (2 + 3 / Math.max(1, RAID.target - me.score)) * contest(attack, theirDefense)
     + (2 + 4 / Math.max(1, RAID.target - foe.score)) * contest(defense, theirAttack)
@@ -162,10 +208,9 @@ function raidAiShop(g, i){
   if (altarWaiting(g, i)) altarPick(g, i, aiAltarPick(me, g.altarPend[i]));
   const position = raidAiPosition(g, i);
   let transfer = null, gain = .35;
-  for (const [name, role] of Object.entries(me.raidRoster)){
-    const to = role === 'attack' ? 'defense' : 'attack';
+  for (const name of Object.keys(me.raidRoster)) for (const to of RAID_ROLES){
     if (raidTransferReason(g, i, name, to)) continue;
-    const delta = raidAiPosition(g, i, {...me.raidRoster, [name]:to}) - position;
+    const delta = raidAiPosition(g, i, {...me.raidRoster, [name]:raidMovedAssignment(me, name, to)}) - position;
     if (delta > gain){ transfer = {name, to}; gain = delta; }
   }
   if (transfer) raidTransfer(g, i, transfer.name, transfer.to);
@@ -179,16 +224,14 @@ function raidAiShop(g, i){
     const assigned = o.kind === 'u' && o.name !== 'Recruit';
     for (const role of assigned ? raidChoices(me, o.name) : [null]){
       const originalHand = me.hand;
-      const originalRoster = me.raidRoster;
       let value;
       if (assigned){
         // Card synergies are local to the deck. Keep the full hand for the separate position estimate.
         me.hand = raidBattlePlayer(g, i, role).hand;
         try { value = aiValue(g, i, o.name, o.kind); }
         finally { me.hand = originalHand; }
-        me.hand = {...originalHand, [o.name]:(originalHand[o.name] || 0) + 1};
-        try { value += 2.5 * (raidAiPosition(g, i, {...originalRoster, [o.name]:role}) - before); }
-        finally { me.hand = originalHand; }
+        const assignment = {...raidAssignment(me, o.name), [role]:raidCopies(me, o.name, role) + 1};
+        value += 2.5 * (raidAiPosition(g, i, {...me.raidRoster, [o.name]:assignment}) - before);
       } else value = aiValue(g, i, o.name, o.kind);
       const score = value - quote.price * weights.m * .65;
       if (score > bestScore){ bestScore = score; best = {...o, role}; }

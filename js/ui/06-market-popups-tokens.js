@@ -156,13 +156,13 @@ function tileSlotsHTML(i){
 // the shop's buttons: Pass (and Cancel while Vision is armed); in the bottom bar, or by the discard on the desktop mat
 function shopActsHTML(){
   const S = seat(), myTurn = cur(G) === S;
-  const lbl = G.passed[S] ? 'Passed' : myTurn ? 'Pass' : G.net || PP() ? `${esc(nm(1 - S))}'s turn` : 'AI turn';
+  const lbl = G.passed[S] ? G.raid && !PP() ? 'AI finishing Shop…' : 'Passed' : myTurn ? 'Pass' : G.net || PP() ? `${esc(nm(1 - S))}'s turn` : 'AI turn';
   return `${ui.visArm ? '<button type="button" class="act" data-act="vis-cancel">Cancel</button>' : ''}<button type="button" class="primary act" data-act="pass" ${myTurn ? '' : 'disabled'}>${lbl}</button>`;
 }
 // Mobilize's Lock in button (in the bottom bar, or where Pass was on the desktop mat)
 function mobLockHTML(){
   const S = seat(), lbl = ui.planning ? 'Waiting for other player…' : PP() && !G.net && S === 0 ? `Lock in, pass to ${esc(nm(1))}` : G.net ? 'Lock in' : 'Lock in and battle';
-  return `<button type="button" class="primary act" data-act="lock" ${ui.planning ? 'disabled' : ''}>${lbl}</button>`;
+  return `<button type="button" class="primary act" data-act="lock" ${ui.planning || MATMOB.lift ? 'disabled' : ''}>${lbl}</button>`;
 }
 // one of your miracles can be played in this shop (its button glows)
 function shopMirLive(){ return (G.players[seat()].mir || []).some((_, j) => { const p = mirPlayable(j, 'shop'); return p.ok && !p.on; }); }
@@ -259,7 +259,7 @@ function mergedPos(kind, j){
 }
 // Discard pile: face-up units that went unbought or were sold. You can buy a copy of a unit you own from it (a normal unit buy).
 // The pile glows when it holds a copy of one of your units that could still level up.
-function musterMatch(n){ const me = G.players[seat()]; return ownsCard(me, n) > 0 && !(cardKind(n) === 'u' && exemptUnit(n)) && !cantAcquire(me, n, cardKind(n)); }
+function musterMatch(n){ const me = G.players[seat()]; return ownsCard(me, n) > 0 && !(cardKind(n) === 'u' && exemptUnit(n)) && (G.raid && DEFS[n] ? raidChoices(me, n).length > 0 : !cantAcquire(me, n, cardKind(n))); }
 function musterPileHTML(bazaar = false){
   const pile = G.muster || [], sm = (G.salvMir || []).length, hits = pile.filter(musterMatch).length, n = Math.min(3, pile.length);
   const tip = pile.length ? `Discard pile: ${pile.length} card${pile.length > 1 ? 's' : ''} face-up${hits ? `, ${hits} cop${hits > 1 ? 'ies' : 'y'} of your cards` : ''}. Tap to look through it.` : 'Discard pile: empty. Unbought and sold cards land here face-up.';
@@ -299,7 +299,7 @@ function marketRow(kind, src, bazaar = false){
   }
   // the always-available card (Recruit or Field) leads its row
   const always = kind === 'u' ? marketCard('Recruit', 'u', 'recruit', 0, false, true) : marketCard('Field', 'b', 'field', 0, false, true);
-  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${always}</div></div>`;
+  const alwaysWrap = `<div class="alwaysw"><span class="alab">Always available</span><div class="astack">${G.raid ? '<i class="raid-supply-back oback" aria-hidden="true"></i><i class="raid-supply-back oback" aria-hidden="true"></i>' : ''}${always}</div></div>`;
   return alwaysWrap + '<div class="mdiv" aria-hidden="true"></div>' + cards.join('');
 }
 // Freeze: cards set aside, under the market. Yours can be bought like display cards; your opponent's are shown so you know.
