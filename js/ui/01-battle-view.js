@@ -146,7 +146,7 @@ const nm = i => G.labels[i];
 const poss = i => PP() ? `${esc(nm(i))}'s` : i === 0 ? 'Your' : 'AI';
 // Starting a game: stop the last game's timers and give the screen a clean state. Pass-and-play and online
 // use the per-seat fields (each seat's draft, whose hand-off it is); they're simply unused against the AI.
-function stopTimers(){ if (aiTimer){ clearTimeout(aiTimer); aiTimer = null; } if (ui.animT) clearTimeout(ui.animT); }
+function stopTimers(){ if (aiTimer){ clearTimeout(aiTimer); aiTimer = null; } stopAnim(); }
 const freshUI = extra => ({battle:null, frame:0, draft:null, lastDraft:null, lastDrafts:[null, null], drafts:[null, null], mobSeat:0, handoff:null, err:'', start:false, ...extra});
 const newRoll = () => ({you:null, ai:null, rolling:false, tie:false, first:null});
 function newPassPlay(names){

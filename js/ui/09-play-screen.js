@@ -399,6 +399,8 @@ const DESK_DEAL_FX = {...DEAL_FX, land:.43, flipAt:.455, flipMid:.66, flipEnd:.9
   tilt:6, flipRise:17, flipGrow:1.12, sndEarly:0};
 const DESK_DEAL_WAVE = {spread:420, gap:96, dur:790, backDur:440, backLead:140};
 const DESK_DEAL_REFILL = {spread:155, gap:80, dur:630, backDur:400, backLead:120};
+// Underlying cards reach the table at .70 eased progress, .30682 of elapsed time with this curve.
+const UNDERCARD_EASE = 'cubic-bezier(.3,.7,.3,1)', UNDERCARD_CONTACT = .30682;
 // a landing sound's time, in seconds from now: the landing time (ms) less the early nudge
 const dealLandAt = (ms, fx = DEAL_FX) => Math.max(0, ms - fx.sndEarly) / 1000;
 // Height is measured along the mat's normal. Leave a little clearance between sampled poses.
@@ -472,7 +474,7 @@ function dealFly(el, deck, delay, dur, o = {}){
     ];
     // on the mat: the tilt in front of every step, each step written as the same list so each part moves on its own
     if (pre) kf = kf.map(f => ({...f, transform:pre + (f.transform === 'none' ? 'translate(0,0)' : f.transform).replace(/^(translate\([^)]*\)) scale/, '$1 rotate(0deg) scale') + (f.transform === 'none' ? ' rotate(0deg) scale(1)' : '')}));
-    an = g.animate(kf, {duration:dur, delay, easing:'cubic-bezier(.3,.7,.3,1)', fill:'both'});
+    an = g.animate(kf, {duration:dur, delay, easing:UNDERCARD_EASE, fill:'both'});
   } else {
     /* A real 3D flip. The card flies out face down and LANDS in its spot face down; a beat later it turns over about its
        vertical axis in perspective (the near edge grows, the far edge shrinks, and the face's text foreshortens with it),
@@ -532,6 +534,11 @@ function dealFly(el, deck, delay, dur, o = {}){
   if (o.stage){
     for (const animation of g.getAnimations({subtree:true})) o.stage.hold(animation);
     if (floor) o.stage.hold(floor);
+  }
+  if (o.contactSound){
+    const sound = () => motionSound(an, delay + dur * UNDERCARD_CONTACT, o.contactSound);
+    if (o.stage) o.stage.cues.push(sound);
+    else sound();
   }
   return delay + dur;
 }
@@ -607,9 +614,13 @@ function dealIn(els, base, o){
     for (const b of backs){
       b.style.opacity = '';
       const bd = base + n++ * gap;
-      if (dealFly(b, deck, bd, backDur, {plain:true, fx:F, geometry:o?.geometry?.get(b), stage})){
+      if (dealFly(b, deck, bd, backDur, {plain:true, fx:F, geometry:o?.geometry?.get(b), stage,
+        contactSound:desk ? at => sfx.drop(at, .4) : null})){
         starts[k].push(bd + 60);
-        cue(() => { try{ sfx.flick(bd / 1000 + 0.05); sfx.drop(dealLandAt(bd + backDur * F.plainLand, F), .4); }catch(e){} });
+        cue(() => { try{
+          sfx.flick(bd / 1000 + 0.05);
+          if (!desk) sfx.drop(dealLandAt(bd + backDur * F.plainLand, F), .4);
+        }catch(e){} });
       }
       end = Math.max(end, bd + backDur * .65);
     }

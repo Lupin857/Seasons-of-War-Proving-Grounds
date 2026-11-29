@@ -201,14 +201,14 @@ function raidTransferUI(name, role){
   const view = $('view-play');
   view.querySelector('.osdeckfan[data-raid-pile]')?.remove();
   view.querySelector('.raid-pile[aria-expanded="true"]')?.setAttribute('aria-expanded', 'false');
-  playerMove(['raid-transfer', name, role]);
+  const moved = playerMove(['raid-transfer', name, role], !!held);
   if (held){
     const find = () => {
       if (G !== game || G.round !== round || G.phase !== 'shop') return null;
       const top = matSpotOf(name, 'u', seatAtTransfer, role);
       return top?.querySelector('.cfm')?.dataset.n === name ? top : null;
     };
-    matSettleDragged(held.g, find(), () => matLiftDone(owner), find);
+    matSettleDragged(held.g, find(), () => matLiftDone(owner), find, moved ? sfx.drop : null);
   }
 }
 

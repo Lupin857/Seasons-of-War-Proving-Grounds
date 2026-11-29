@@ -2,7 +2,7 @@
 /* ===== Board settings: the battle board's look (table view, card size, splay, impact, depth, zoom), saved per browser ===== */
 // Which version of the game this is: the artifact's publish number, bumped on every publish (shown in Board settings,
 // so a bug report can say which version it came from; the repo's commit message ends with the same number)
-const OASIS_BUILD = 'v109-shared-pile-motion';
+const OASIS_BUILD = 'v111-animation-sound-sync';
 const LAB_DEF = {view:'table', tilt:15, size:'auto', splay:'now', stock:true, light:true, freeze:true, dust:true, squash:true, jolt:false, stopMs:85, power:1, thump:true, thumpPx:4, thumpMin:4, recoil:true, recoilPx:8, abWind:true, abStamp:true, abStop:true, tokPop:true, kwOverrun:true, kwLethal:true, shBlock:true, shStyle:'glint', shRim:true, inkMin:10, inkMax:25, zoom:115, morph:true, open:false};
 let LAB = {...LAB_DEF};
 try{ Object.assign(LAB, JSON.parse(localStorage.getItem('oasisBoard') || '{}')); }catch(e){}
@@ -324,6 +324,7 @@ function labClash(root){
   const gap = Math.max(0, rb.top - ra.bottom), meet = gap / 2 + 2;
   const pw = LAB.power ?? 1, wind = 130, rush = 110, hold = LAB.freeze ? (LAB.stopMs ?? 85) : 0, back = 300, T = wind + rush + hold + back, hitT = wind + rush;
   const o = x => +(x / T).toFixed(4);
+  let motion;
   for (const [el, r, dir] of [[a, ra, 1], [b, rb, -1]]){
     const k = el.offsetHeight / Math.max(1, r.height);   // screen px to the card's own (tilted) px
     const d = meet * k * dir, pull = -7 * pw * k * dir, jolt = LAB.jolt ? -10 * pw * k * dir : 0;
@@ -339,11 +340,12 @@ function labClash(root){
       ...(jolt ? [{transform:`translateY(${jolt}px) scale(1)`, offset:o(hitT + hold + back * .45), easing:'cubic-bezier(.3,.6,.4,1)'}] : []),
       {transform:'none', offset:1}
     ], {duration:T});
+    motion ||= an;
     an.onfinish = an.oncancel = () => { el.style.transformOrigin = ''; el.style.zIndex = prevZ; if (tz){ tz.style.zIndex = ''; tz.style.position = ''; } };
   }
   try{ window.OasisCubes && OasisCubes.afterRender(); }catch(e){}   // the cube layer keeps drawing while the cards move
   if (LAB.dust) setTimeout(() => labDust((ra.left + ra.right + rb.left + rb.right) / 4, (ra.bottom + rb.top) / 2, (ra.width + rb.width) / 2), hitT);
-  return {hitAt:hitT, hold, recoil:back};
+  return {hitAt:hitT, hold, recoil:back, motion};
 }
 // a puff of sand where the cards meet: grains thrown out mostly sideways along the table, and a soft cloud
 function labDust(x, y, w){
@@ -376,13 +378,14 @@ function juiceFollow(ms){
 // an ability firing outside a fight: the card lifts (wind-up), presses down like a stamp with a gold ripple and a
 // puff of sand, holds for a beat (hit-stop), and only then do its hits land. Returns when the hits land (ms).
 function juiceAbilityWind(root, f, hits){
-  if (!(LAB.abWind || LAB.abStamp) || reduceMotion()) return 0;
+  if (!(LAB.abWind || LAB.abStamp) || reduceMotion()) return {hitAt:0};
   const ids = [...new Set(f.lines.filter(l => l.ab && l.ab.u && !l.ab.g).map(l => `${l.ab.u}`))];
-  const els = ids.map(juiceCard).filter(Boolean); if (!els.length) return 0;
+  const els = ids.map(juiceCard).filter(Boolean); if (!els.length) return {hitAt:0};
   const pw = LAB.power ?? 1, wind = LAB.abWind ? 190 : 0, press = LAB.abStamp ? 85 : 0;
   const stop = LAB.abStop ? Math.round((LAB.stopMs ?? 85) * .8) : 0, settle = 260, T = wind + press + stop + settle;
   const o = x => +(x / T).toFixed(4);
   const lift = LAB.abWind ? {translate:`0 ${-7 * pw}px`, scale:`${1 + .07 * pw}`} : {translate:'0 0', scale:'1'};
+  let motion;
   for (const el of els){
     el.style.zIndex = 6;
     const kf = [{translate:'0 0', scale:'1', offset:0}];
@@ -391,10 +394,11 @@ function juiceAbilityWind(root, f, hits){
     else if (stop) kf.push({...lift, offset:o(wind + stop), easing:'cubic-bezier(.2,.8,.3,1)'});
     kf.push({translate:'0 0', scale:'1', offset:1});
     const a = el.animate(kf, {duration:T, easing:'ease-out'}); a.onfinish = a.oncancel = () => { el.style.zIndex = ''; };
+    motion ||= a;
     if (press) setTimeout(() => { const r = el.getBoundingClientRect(); juiceRipple(r); if (LAB.dust) labDust((r.left + r.right) / 2, r.bottom - 4, r.width * .9); }, wind + press - 10);
   }
   juiceFollow(T + 50);
-  return hits.length ? wind + press + stop : wind + press;
+  return {hitAt:hits.length ? wind + press + stop : wind + press, motion};
 }
 // a gold ring spreading out over the table from a card that just stamped down
 function juiceRipple(r){

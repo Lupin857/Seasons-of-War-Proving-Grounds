@@ -127,7 +127,7 @@ function autoTick(){
   autoT = null;
   if (!autoOn() || !ui.battle || !G) return;
   if ($('view-play').hidden){ autoT = setTimeout(autoTick, 500); return; }   // paused while another tab is open
-  if (ui.animT || peekEl || (typeof matBatBusy === 'function' && matBatBusy())){ autoT = setTimeout(autoTick, 200); return; }   // let the current step (or the mat's flow into the battle) finish first
+  if (battleAnimating() || peekEl || (typeof matBatBusy === 'function' && matBatBusy())){ autoT = setTimeout(autoTick, 200); return; }   // let the current step (or the mat's flow into the battle) finish first
   // everything the step set going must have finished too (tokens sliding in one by one, cards flying to the graveyard,
   // the impact juice), and then the board rests a moment so it can be read (Brian, Nov 25: at 1× the next step came too
   // soon). The rest starts over whenever something is still moving.
@@ -152,7 +152,13 @@ function autoMoving(now){
     const t = a.effect.target, end = a.effect.getComputedTiming().endTime;
     return end !== Infinity && end < 5000 && t && t.nodeType === 1 && (vp.contains(t) || t.closest('.deathfly, .shbreak')); });
 }
-function stopAnim(){ if (ui.animT){ clearTimeout(ui.animT); ui.animT = null; } }
+function battleAnimating(){ return !!(ui.animT || ui.cancelImpact); }
+function stopAnim(){
+  clearTimeout(ui.animT);
+  ui.animT = null;
+  ui.cancelImpact?.();
+  ui.cancelImpact = null;
+}
 // Reserve each side's row at the tallest it gets during this battle by measuring hidden copies of the table.
 // Redone when the battle or the table's width changes.
 function applyRsv(root, rsv){

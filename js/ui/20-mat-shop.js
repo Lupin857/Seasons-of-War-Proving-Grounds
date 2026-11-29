@@ -680,8 +680,8 @@ function matLiftUnheld(){
   if (h.g.classList.contains('osdrag')) matSettleDragged(h.g, source, done);
   else matLand(h.g, source, {dur:520, arc:50, done});
 }
-function matSettleDragged(g, to, done, find){
-  matLand(g, to, {dur:bazaarTiming.dragSettle, arc:0, settleOnly:true, done, find});
+function matSettleDragged(g, to, done, find, contactSound){
+  matLand(g, to, {dur:bazaarTiming.dragSettle, arc:0, settleOnly:true, done, find, contactSound});
 }
 // A flat card above the page (g: fixed, transform origin top left) flies in an arc and settles onto `to` on the mat,
 // in the tilt and cropped like it, then `to` shows and g goes.
@@ -699,7 +699,7 @@ function matLand(g, to, o = {}){
   let contact, closeRoom;
   const fin = () => { MATLANDS.delete(L); contact?.remove(); g._osGripShadow?.remove(); g.remove(); const t = spot(); if (t) t.style.visibility = ''; if (L.to && L.to !== t) L.to.style.visibility = ''; closeRoom?.(); if (o.done) o.done(); return t; };
   const sp = matPoseOf(to), r = sp && sp.r;
-  if (!r || !r.width || reduceMotion()){ fin(); return; }
+  if (!r || !r.width || reduceMotion()){ o.contactSound?.(); fin(); return; }
   to.style.visibility = 'hidden';
   g.getAnimations({subtree:true}).forEach(a => a.cancel());
   const drag = g._osDragPose, s = o.s || 1;
@@ -708,7 +708,7 @@ function matLand(g, to, o = {}){
   const shop = !!to.closest('#view-play .osdesk:not(.osmobmat)');
   const kf = matArc(b, {r:{left:b.left, top:b.top, width:b.width * s}, tilt:0}, sp,
     {arc:o.arc ?? (shop ? 36 : 60), levelThroughout:o.settleOnly});
-  if (!kf){ fin(); return; }
+  if (!kf){ o.contactSound?.(); fin(); return; }
   if (drag){
     const identity = new DOMMatrix();
     kf.forEach((key, i) => {
@@ -746,6 +746,7 @@ function matLand(g, to, o = {}){
     contact?.animate([{opacity:0}, {opacity:1}], {...fade, fill:'both'});
   }
   const flight = g.animate(kf, {duration:dur, easing, fill:'forwards'});
+  motionSound(flight, dur, o.contactSound);
   if (o.settleOnly) closeRoom = matFanLandingRoom(to, dur);
   flight.oncancel = fin;
   flight.onfinish = () => {
@@ -2049,7 +2050,7 @@ function matFanFlip(el, r0, land){
   if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && rot === p.rot && Math.abs(r0.width - w) < 1) return;
   const from = matFanTf({x:p.x + dx, y:p.y + dy, rot}, w, h) +
     ` translate(${w/2}px,${h/2}px) scale(${r0.width/w},${r0.height/h}) translate(${-w/2}px,${-h/2}px)`;
-  slot.animate([{transform:from}, {transform:matFanTf(p, w, h)}],
+  return slot.animate([{transform:from}, {transform:matFanTf(p, w, h)}],
     {duration:land ? bazaarTiming.dragSettle : bazaarTiming.pileShift, easing:MAT_FAN_SHIFT_EASE});
 }
 function matMobDeskHTML(S, me, d, rows, items, who){
@@ -2222,11 +2223,13 @@ function matSweep(shop){
       const kf = matArc(x.fr, start, to, {arc:bazaar && to.discard ? 36 : 22, bump:bazaar ? 0 : .06, projection});
       if (!kf){ g.remove(); return; }
       const delay = j * gap;
-      motion.push(g.animate(kf, {duration, delay, easing:MAT_EASE, fill:'both'}));
+      const flight = g.animate(kf, {duration, delay, easing:MAT_EASE, fill:'both'});
+      motion.push(flight);
       (x.hide || x.el).style.visibility = 'hidden';
       MATMOB.flyers.push(g);
       if (bazaar) piles.push({g, from:x.fr, to});
       try{ sfx.flick(delay / 1000 + .02); }catch(e){}
+      if (bazaar) motionSound(flight, delay + duration, at => sfx.drop(at, .4));
       end = Math.max(end, delay + duration);
     });
     // On desktop the bought piles merge into the players' decks as the last shop cards reach their own decks.
@@ -2421,7 +2424,10 @@ function matReturnFly(el, deck, delay, dur, entryDistance, geometry){
     geometry?.stage?.hold(wait);
     a.onfinish = a.oncancel = () => { g.remove(); wait.cancel(); };
   }
-  const sound = () => { try{ sfx.flick(delay / 1000 + .02); }catch(e){} };
+  const sound = () => {
+    try{ sfx.flick(delay / 1000 + .02); }catch(e){}
+    if (stacked) motionSound(a, delay + dur, at => sfx.drop(at, .4));
+  };
   if (geometry?.stage){
     geometry.stage.hold(a);
     for (const animation of cover?.getAnimations() || []) geometry.stage.hold(animation);
