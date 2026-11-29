@@ -1,6 +1,7 @@
 /* Desktop Shop coins. A single transient layer draws all active transactions. */
 const SHOP_COIN_ART = 'art/medallion.png';
 const SHOP_COIN_FACE_SHARE = .18; // The printed medallion spans 134 px of the 750 px card art.
+const SHOP_COIN_GAP = 27;
 let shopCoinLayer = null, shopCoinArt = null, shopCoinRound = null;
 let shopCoinWarmPending = false, shopCoinWarmDone = false;
 
@@ -316,7 +317,7 @@ function shopCoinUseFallback(layer){
 
 function shopCoinPose(batch, i, elapsed){
   const fall = batch.mode !== 'pay', r = batch.radius, endOffset = (i - (batch.count-1)/2)*r*(fall ? .44 : 1.3);
-  const time = elapsed - i * 27;
+  const time = elapsed - i * SHOP_COIN_GAP;
   if (time < 0) return null;
   const t = Math.min(1,time/batch.travel), fade = Math.max(0,Math.min(1,(batch.end-elapsed)/55));
   const drop = batch.mode === 'income' ? 3.8*r*2 : Math.max(44,r*3.6,(batch.from.y-batch.to.y)/Math.PI+2*r);
@@ -330,10 +331,10 @@ function shopCoinPose(batch, i, elapsed){
   return {x,y:y-bounce,r,spin,tilt,opacity:fade};
 }
 
-function shopCoinSound(mode){
+function shopCoinSound(mode, at = 0, valid){
   try{
-    if (mode === 'sale') sfx.sell();
-    else sfx.coin(mode === 'income' ? .48 : .75);
+    if (mode === 'sale') return sfx.sell(at, valid);
+    return sfx.coin(mode === 'income' ? .48 : .75, at, valid);
   }catch(e){}
 }
 
@@ -342,10 +343,10 @@ function playShopCoins(mode, amount, from, to, delay=0){
   const layer = shopCoinLayer || (shopCoinLayer = shopCoinCanvas());
   if (!layer){ shopCoinSound(mode); return Promise.resolve(); }
   const count = Math.min(6, amount), travel = mode === 'pay' ? 255 : 335;
-  const end = travel + (count-1)*27 + 64;
+  const contact = travel + (count-1)*SHOP_COIN_GAP, end = contact + 64;
   return new Promise(resolve => {
-    layer.batches.push({mode,count,travel,end,from,to,game:G,round:G.round,
-      radius:shopCoinDiameter()/2,began:performance.now()+delay,resolve,sounded:false});
+    layer.batches.push({mode,count,travel,contact,end,from,to,game:G,round:G.round,
+      radius:shopCoinDiameter()/2,began:performance.now()+delay,resolve,soundScheduled:false});
     layer.canvas.dataset.mode = mode;
     if (!layer.canvas.isConnected) document.body.appendChild(layer.canvas);
     if (!layer.frame) layer.frame = requestAnimationFrame(shopCoinFrame);
@@ -360,10 +361,8 @@ function shopCoinFrame(now){
   layer.batches = layer.batches.filter(batch => {
     const elapsed = now-batch.began;
     if (batch.game !== G || batch.round !== G.round || !shopCoinEnabled()){
+      batch.cancelSound?.();
       batch.resolve(); return false;
-    }
-    if (!batch.sounded && elapsed >= batch.travel+(batch.count-1)*27){
-      batch.sounded = true; shopCoinSound(batch.mode);
     }
     if (elapsed >= batch.end){ batch.resolve(); return false; }
     for (let i=0; i<batch.count; i++){
@@ -380,11 +379,23 @@ function shopCoinFrame(now){
   const viewport = shopCoinViewport();
   shopCoinFitCanvas(layer.canvas, viewport);
   const {w,h} = viewport;
-  try{ layer.renderer.draw(coins,w,h); }
+  try{
+    layer.renderer.draw(coins,w,h);
+    const lead = sfx.coinLead();
+    for (const batch of layer.batches){
+      if (batch.soundScheduled || now < batch.began) continue;
+      const elapsed = performance.now() - batch.began, left = batch.contact - elapsed;
+      if (left > lead || elapsed >= batch.end) continue;
+      batch.soundScheduled = true;
+      const valid = () => batch.game === G && batch.round === G.round && shopCoinEnabled()
+        && performance.now() < batch.began + batch.end;
+      batch.cancelSound = shopCoinSound(batch.mode, Math.max(0, left) / 1000, valid);
+    }
+  }
   catch(e){
     if (layer.renderer.mode !== 'webgl' || !shopCoinUseFallback(layer)){
       layer.canvas.remove();
-      for (const batch of layer.batches) batch.resolve();
+      for (const batch of layer.batches){ batch.cancelSound?.(); batch.resolve(); }
       shopCoinLayer = null;
       shopCoinRequestWarm();
       return;

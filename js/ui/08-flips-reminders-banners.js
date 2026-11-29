@@ -357,12 +357,38 @@ function breakShieldsNow(){
     bg ? bg.insertAdjacentHTML('afterend', pp.html) : card.insertAdjacentHTML('afterbegin', pp.html);
   }
 }
+function battleImpactAt({hitAt, motion}, play, impact){
+  const view = ui;
+  if (!motion){
+    view.animT = setTimeout(() => { play?.(); impact(); }, hitAt);
+    return;
+  }
+  let frame, cancelSound;
+  const cancel = () => { cancelAnimationFrame(frame); cancelSound?.(); };
+  view.cancelImpact = cancel;
+  const pending = () => ui === view && view.cancelImpact === cancel;
+  const atContact = () => {
+    if (!pending()) return;
+    if (motion.playState === 'idle'){ stopAnim(); return; }
+    if (motion.currentTime < hitAt){ frame = requestAnimationFrame(atContact); return; }
+    view.cancelImpact = null;
+    impact();
+  };
+  motion.ready.then(() => {
+    if (!pending()) return;
+    const left = Math.max(0, hitAt - motion.currentTime);
+    cancelSound = play?.(left / 1000);
+    view.animT = setTimeout(atContact, left);
+  }, () => { if (pending()) stopAnim(); });
+  motion.finished.catch(() => { if (pending()) stopAnim(); });
+}
+
 function stepForward(){
   if (!ui.battle) return;
   const last = ui.battle.frames.length - 1;
   // a click while a step is still animating finishes that step at once and goes straight on to the next one,
   // so every click moves exactly one step however fast you click
-  if (ui.animT) goFrame(ui.pendingFrame);
+  if (battleAnimating()) goFrame(ui.pendingFrame);
   if (ui.frame >= last) return;
   juiceRinse();   // an Interceptor's ink wash from the last step rinses out as this one starts
   breakShieldsNow();   // a shield that blocked a hit in the step on screen breaks as soon as you move on
@@ -387,16 +413,17 @@ function stepForward(){
   if (!fought && !hits.length && !arrows.length && !heals && !juiceWants(next)){ goFrame(to, true); return; }   // (juiceWants: an Interceptor's Silence with nothing else to show)
   const root = $('view-play');
   const clash = fought ? labClash(root) : null;
-  const hitT = clash ? clash.hitAt : juiceAbilityWind(root, next, hits);
+  const contact = clash || juiceAbilityWind(root, next, hits);
+  const play = lethal ? null : fought ? sfx.clash : hits.some(h => !h.ko) ? sfx.hit : null;
   ui.pendingFrame = to;
-  ui.animT = setTimeout(() => {
+  battleImpactAt(contact, play, () => {
     window.battleInkImpact?.(ui.battle, to, clash);
     for (const l of arrows) if (l.to && battleShieldBlock(l)) cubeGlow('sh:' + l.to);
     juiceSilenceStep(root, next, prev);   // Interceptor: the ink wash floods the cards its strokes reach
     const koOnly = hits.length && hits.every(h => h.ko) && !fought && !heals;   // a casualty step: nothing lands, cards just leave
     if (lethal) juiceLethal(hits);   // Lethal: a seal, the sound drops out for a silent beat, then one low thud
-    else if (fought) sfx.clash(); else if (hits.some(h => !h.ko)) sfx.hit(); else if (hits.some(h => !h.save) && !koOnly) sfx.ko();
-    else if (!hits.length) sfx.tick();
+    else if (!play && hits.some(h => !h.save) && !koOnly) sfx.ko();
+    else if (!play && !hits.length) sfx.tick();
     juiceKeywords(root, next, prev, hits);   // Overrun nudge, a Shield's clang
     for (const h of hits){
       const el = root.querySelector(`.card[data-uid="${h.id}"]`); if (!el) continue;
@@ -416,7 +443,7 @@ function stepForward(){
     // sitting through the hit timer with an empty board; token arrows from a defeat still get time to read
     const wait = lethal ? juiceLethalT() : koOnly ? (arrows.length ? 1000 : 150) : (tokOnly ? 520 : arrows.length ? 1000 : hits.length ? 720 : 260);
     ui.animT = setTimeout(() => { ui.animT = null; if (koOnly && !lethal && !hits.every(h => h.save)) sfx.ko(); goFrame(to, true); }, Math.max(wait, cubeT));
-  }, hitT);
+  });
 }
 /* Reminders: before you pass with money you could still spend, or lock in a deck with things left on the bench */
 function shopLeftovers(){

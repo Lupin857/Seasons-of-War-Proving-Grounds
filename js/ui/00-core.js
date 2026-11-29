@@ -44,6 +44,7 @@ function loadPlayLibrary(id){
 /* ===================== SOUND ===================== */
 // Small synthesized effects (no audio files): quiet, short, and off with one click.
 const sfx = (() => {
+  const volume = .22;
   let ac = null, out = null, noiseBuf = null, on = true, lastTick = 0;
   try{ on = localStorage.getItem('sow-sfx') !== 'off'; }catch(e){}
   const ctx = () => {
@@ -52,7 +53,7 @@ const sfx = (() => {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
       ac = new AC();
       const comp = ac.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 4;
-      out = ac.createGain(); out.gain.value = 0.22; out.connect(comp); comp.connect(ac.destination);
+      out = ac.createGain(); out.gain.value = volume; out.connect(comp); comp.connect(ac.destination);
       noiseBuf = ac.createBuffer(1, ac.sampleRate * 0.5, ac.sampleRate);
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
@@ -71,6 +72,7 @@ const sfx = (() => {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.006);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02);
+    return o;
   };
   // a filtered noise burst: filter type, frequency (start→end), q, length, volume, delay
   const noise = (ft, f0, f1, q, dur, vol, at = 0) => {
@@ -81,6 +83,10 @@ const sfx = (() => {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     src.connect(fl); fl.connect(g); g.connect(out); src.start(t, Math.random() * 0.3); src.stop(t + dur + 0.02);
+    return src;
+  };
+  const cancelSources = (...sources) => () => {
+    for (const source of sources) if (source) source.stop();
   };
   const jit = (x, p = 0.06) => x * (1 + (Math.random() * 2 - 1) * p);   // tiny pitch variation so repeats don't feel robotic
   /* Coin sounds are real recordings: "handleCoins" from Kenney's RPG Audio pack (kenney.nl, CC0 public domain),
@@ -91,23 +97,40 @@ const sfx = (() => {
     sell: ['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'],
   };
   let coinBufs = null, coinLoad = null;
+  // The recordings contain a short lead-in. Align the audible transient to the last coin's contact.
+  const coinSample = buffer => {
+    const data = buffer.getChannelData(0);
+    const peak = data.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
+    const onset = Math.max(0, data.findIndex(x => Math.abs(x) > peak * .1)) / buffer.sampleRate;
+    return {buffer, onset};
+  };
   const loadCoins = () => coinLoad || (coinLoad = Promise.all(Object.entries(COIN_MP3).map(([k, list]) => Promise.all(list.map(b64 => {
       const bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      return new Promise((res, rej) => ac.decodeAudioData(u8.buffer, res, rej));
+      return new Promise((res, rej) => ac.decodeAudioData(u8.buffer, res, rej)).then(coinSample);
     })).then(bufs => [k, bufs]))).then(e => { coinBufs = Object.fromEntries(e); }).catch(() => { coinLoad = null; }));
-  const playSample = (kind, vol) => {
-    if (!ctx()) return;
+  const playSample = (kind, vol, at, valid) => {
+    const a = ctx(); if (!a) return;
+    const contact = performance.now() + at * 1000;
+    let src, canceled = false;
     const go = () => {
-      if (!coinBufs) return;
-      const list = coinBufs[kind], src = ac.createBufferSource(), g = ac.createGain();
-      src.buffer = list[Math.floor(Math.random() * list.length)]; src.playbackRate.value = 0.94 + Math.random() * 0.13;
-      g.gain.value = vol; src.connect(g); g.connect(out); src.start();
+      if (!coinBufs || canceled || !on || (valid && !valid())) return;
+      const list = coinBufs[kind], g = a.createGain();
+      const {buffer, onset} = list[Math.floor(Math.random() * list.length)];
+      src = a.createBufferSource(); src.buffer = buffer; src.playbackRate.value = 0.94 + Math.random() * 0.13;
+      g.gain.value = vol; src.connect(g); g.connect(out);
+      src.start(when(a, (contact - performance.now()) / 1000 - onset / src.playbackRate.value));
     };
     if (coinBufs) go(); else loadCoins().then(go);
+    return () => { canceled = true; src?.stop(); };
   };
   const S = {
     get on(){ return on; },
-    set(v){ on = !!v; try{ localStorage.setItem('sow-sfx', on ? 'on' : 'off'); }catch(e){} if (on) S.tick(); },
+    set(v){
+      on = !!v;
+      if (out) out.gain.value = on ? volume : 0;
+      try{ localStorage.setItem('sow-sfx', on ? 'on' : 'off'); }catch(e){}
+      if (on) S.tick();
+    },
     unlock(){ if (on && ctx()) loadCoins(); },
     tick(){ const n = performance.now(); if (n - lastTick < 28) return; lastTick = n; noise('bandpass', jit(3200, .15), 2600, 1.2, 0.035, 0.35); },
     soft(){ noise('bandpass', jit(1800, .1), 1400, 1, 0.05, 0.25); },
@@ -117,15 +140,16 @@ const sfx = (() => {
     flick(at = 0, v = 1){ noise('highpass', jit(2400, .1), 5000, 0.7, 0.07, 0.18 * v, at); },
     pick(){ tone('sine', jit(620), jit(760), 0.05, 0.18); noise('bandpass', 2600, 2000, 1, 0.03, 0.15); },
     // a card set down: Mobilize drops, and dealt or discarded shop cards landing (at = seconds from now, v = loudness)
-    drop(at = 0, v = 1){ tone('sine', jit(420), jit(300), 0.07, 0.25 * v, at); noise('bandpass', 1500, 900, 1, 0.04, 0.2 * v, at); },
+    drop(at = 0, v = 1){ return cancelSources(tone('sine', jit(420), jit(300), 0.07, 0.25 * v, at), noise('bandpass', 1500, 900, 1, 0.04, 0.2 * v, at)); },
     // a real coin: a sharp contact click plus a few inharmonic metal partials that die fast; it lands, bounces, settles
-    coin(vol = 1){ playSample('buy', 1.6 * vol); },
-    sell(){ playSample('sell', 1.4); },
+    coinLead(){ return ((ac?.outputLatency || ac?.baseLatency || 0) + .065) * 1000; },
+    coin(vol = 1, at = 0, valid){ return playSample('buy', 1.6 * vol, at, valid); },
+    sell(at = 0, valid){ return playSample('sell', 1.4, at, valid); },
     wood(){ tone('sine', jit(540), jit(470), 0.08, 0.3); tone('triangle', jit(1080), 900, 0.03, 0.08); },
     rustle(){ for (let k = 0; k < 3; k++) noise('bandpass', jit(2800, .2), 1800, 0.9, 0.09, 0.14, k * 0.06); },
     die(){ tone('sine', jit(300), jit(160), 0.09, 0.35); noise('lowpass', 1200, 400, 0.7, 0.06, 0.25); },
-    clash(){ noise('bandpass', jit(3400, .1), 2200, 4, 0.16, 0.22); tone('triangle', jit(880), 700, 0.12, 0.05); },
-    hit(){ tone('sine', jit(150), 55, 0.16, 0.5); noise('lowpass', 900, 250, 0.8, 0.09, 0.3); },
+    clash(at = 0){ return cancelSources(noise('bandpass', jit(3400, .1), 2200, 4, 0.16, 0.22, at), tone('triangle', jit(880), 700, 0.12, 0.05, at)); },
+    hit(at = 0){ return cancelSources(tone('sine', jit(150), 55, 0.16, 0.5, at), noise('lowpass', 900, 250, 0.8, 0.09, 0.3, at)); },
     ko(){ tone('sine', jit(120), 40, 0.32, 0.55); noise('lowpass', 700, 150, 0.8, 0.22, 0.32); tone('triangle', 330, 220, 0.25, 0.05, 0.05); },
     lock(){ tone('sine', 110, 60, 0.22, 0.5); noise('lowpass', 600, 200, 0.8, 0.12, 0.25); tone('sine', 220, 220, 0.1, 0.06, 0.02); },
     err(){ tone('square', 140, 130, 0.07, 0.05); tone('square', 120, 110, 0.09, 0.05, 0.09); },
@@ -144,6 +168,18 @@ paintSnd();
 $('snd-toggle').addEventListener('click', () => { sfx.set(!sfx.on); paintSnd(); });
 // browsers only allow audio after a gesture; warm the engine on the first one
 document.addEventListener('pointerdown', () => sfx.unlock(), {once:true, capture:true});
+
+// Web Animations start on a rendering frame. Schedule contact once that start is known.
+function motionSound(animation, time, cue){
+  if (!cue) return;
+  let cancel;
+  animation.ready.then(() => {
+    if (!animation.effect.target.isConnected || animation.playState === 'idle') return;
+    const left = (time - animation.currentTime) / animation.playbackRate;
+    if (left > -64) cancel = cue(Math.max(0, left) / 1000);
+  }, () => {});
+  animation.finished.catch(() => cancel?.());
+}
 // light click feedback for ordinary buttons (specific actions below play their own sounds)
 document.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled || b.id === 'snd-toggle') return;

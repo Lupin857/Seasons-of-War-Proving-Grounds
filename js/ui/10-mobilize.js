@@ -321,6 +321,7 @@ function mzSlideTiming(el, land, fallback){
 function mzFlip(before, landKey, landFrom, held = false){
   if (reduceMotion()) return;
   const els = [...document.querySelectorAll('.mz [data-key]')], delta = new Map();
+  let landing;
   for (const el of els){
     const k = el.dataset.key;
     if (held && (k === landKey || el.closest('.mzc')?.dataset.key === landKey)) continue;
@@ -330,7 +331,11 @@ function mzFlip(before, landKey, landFrom, held = false){
       delta.set(k, [r0.left - el.offsetLeft, r0.top - el.offsetTop]);
       continue;
     }
-    if (el.closest('.osfan') && typeof matFanFlip === 'function'){ matFanFlip(el, r0, k === landKey); continue; }   // the desktop bench fan: it slides and turns into its pose
+    if (el.closest('.osfan') && typeof matFanFlip === 'function'){
+      const flight = matFanFlip(el, r0, k === landKey);
+      if (k === landKey) landing = flight;
+      continue;
+    }
     const r1 = el.getBoundingClientRect();
     delta.set(k, [r0.left - r1.left, r0.top - r1.top]);
   }
@@ -344,23 +349,30 @@ function mzFlip(before, landKey, landFrom, held = false){
     }
     const land = k === landKey;
     const pose = land && landFrom?.rot != null ? landFrom : null;
+    let flight;
     if (pose){
       const sx = pose.width / el.offsetWidth, sy = pose.height / el.offsetHeight;
-      if (el.offsetWidth && el.offsetHeight) el.animate([
+      if (el.offsetWidth && el.offsetHeight) flight = el.animate([
         {transformOrigin:'0 0', transform:`translate(${dx}px,${dy}px) rotate(${pose.rot}deg) scale(${sx},${sy})`},
         {transformOrigin:'0 0', transform:'none'}
       ], mzSlideTiming(el, true, 190));
     } else if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1)
-      el.animate([{transform:`translate(${dx}px,${dy}px)`}, {transform:'none'}], mzSlideTiming(el, land, land ? 180 : MZ_MS));
+      flight = el.animate([{transform:`translate(${dx}px,${dy}px)`}, {transform:'none'}], mzSlideTiming(el, land, land ? 180 : MZ_MS));
+    if (land) landing = flight;
   }
+  return landing;
 }
 // make a change, redraw, and slide everything into place (landKey lands from landFrom, e.g. where it was dropped)
-function mzApply(fn, landKey, landFrom, snap, held = false){
+function mzApply(fn, landKey, landFrom, snap, held = false, contactSound){
   const before = snap || mzSnap();
   const ok = fn();
   if (ok) ui.mzEdit = (ui.mzEdit || 0) + 1;
   renderPlay();
-  if (ok) mzFlip(before, typeof landKey === 'function' ? landKey(ok) : landKey, landFrom, held);
+  if (ok){
+    const landing = mzFlip(before, typeof landKey === 'function' ? landKey(ok) : landKey, landFrom, held);
+    if (landing) motionSound(landing, landing.effect.getComputedTiming().endTime, contactSound);
+    else contactSound?.();
+  }
   return ok;
 }
 // a whole new deck (Suggest a deck): cards already in the deck keep their ids, so they slide to their new places
@@ -905,10 +917,10 @@ function mzGrabPose(p){
   return {left:p.cx + at.x, top:p.cy + at.y, width:card.offsetWidth * scale, height:card.offsetHeight * scale, rot:Math.atan2(m.b, m.a) * 180 / Math.PI};
 }
 // The original card takes over once the lifted copy reaches its resting pose.
-function mzFlyBack(wrap, key, p){
+function mzFlyBack(wrap, key, p, contactSound){
   const el = key && mzEl(key);
-  if (p?.physical) return mzLandHeld(p, el);
-  if (!el || reduceMotion()){ wrap.remove(); return; }
+  if (p?.physical) return mzLandHeld(p, el, contactSound);
+  if (!el || reduceMotion()){ contactSound?.(); wrap.remove(); return; }
   el.style.visibility = 'hidden';
   // a card in the desktop bench fan goes back to its pose, turning as it lands
   const pose = el.closest('.osfan') && typeof matPoseOf === 'function' ? matPoseOf(el) : null, rot = pose ? pose.rot : 0;
@@ -920,6 +932,7 @@ function mzFlyBack(wrap, key, p){
   card.animate([{transform:getComputedStyle(card).transform}, {transform:'none'}], o);
   wrap.style.transformOrigin = '0 0';
   const a = wrap.animate([{transform:wrap.style.transform || 'none'}, {transform:`translate3d(${x}px,${y}px,0) rotate(${rot}deg) scale(${sx},${sy})`}], o);
+  motionSound(a, o.duration, contactSound);
   const done = () => { wrap.remove(); el.style.visibility = ''; };
   a.onfinish = done; a.oncancel = done;
 }
@@ -966,14 +979,14 @@ function mzTuckOcclusion(p, attachment, row, flight){
   return () => { cancelAnimationFrame(frame); mask.remove(); };
 }
 // A desktop card stays in the same lifted copy from release until its face and shadow reach the slot.
-function mzLandHeld(p, el){
+function mzLandHeld(p, el, contactSound){
   const {wrap, g, shadowEl, size} = p;
   const done = () => {
     wrap.remove();
     shadowEl.remove();
     if (el) el.style.visibility = '';
   };
-  if (!el || !el.isConnected){ done(); return; }
+  if (!el || !el.isConnected){ contactSound?.(); done(); return; }
   const left = p.left + p.cx - p.x0, top = p.top + p.cy - p.y0;
   if (el.closest('#mz-bench .osfanslot')){
     const matrix = p.physical.matrix;
@@ -982,7 +995,7 @@ function mzLandHeld(p, el){
     g.style.transform = 'none';
     wrap._osDragPose = {matrix, box:{left, top, ...size}};
     wrap._osGripShadow = shadowEl;
-    matSettleDragged(wrap, el, done);
+    matSettleDragged(wrap, el, done, null, contactSound);
     return;
   }
   const row = el.closest('#mz-deck > .mzc'), deck = row?.parentElement;
@@ -993,7 +1006,7 @@ function mzLandHeld(p, el){
     dest = {left:box.left+row.offsetLeft+el.offsetLeft, top:box.top+row.offsetTop+el.offsetTop,
       width:el.offsetWidth, height:el.offsetHeight};
   }
-  if (!dest.width || !dest.height){ done(); return; }
+  if (!dest.width || !dest.height){ contactSound?.(); done(); return; }
   el.style.visibility = 'hidden';
   const finish = new DOMMatrix().translate(dest.left-left + dest.width/2, dest.top-top + dest.height/2)
     .rotate(pose?.rot || 0).scale(dest.width/size.width, dest.height/size.height)
@@ -1007,6 +1020,7 @@ function mzLandHeld(p, el){
   shadowEl.firstElementChild.animate(lights.map(({transform}) => ({transform})), timing);
   shadowEl.animate([{opacity:bazaarShadow(1).opacity}, {opacity:0}], timing);
   const flight = g.animate(frames.map(m => ({transform:m.toString()})), timing);
+  motionSound(flight, timing.duration, contactSound);
   const unmask = row && row !== el ? mzTuckOcclusion(p, el, row, flight) : null;
   const land = () => { unmask?.(); done(); };
   flight.onfinish = flight.oncancel = land;
@@ -1029,7 +1043,7 @@ function mzDrop(cancel){
     const {fan, held, original} = p.reorder;
     if (t?.reorder){
       (ui.mzBenchOrder ??= {})[seat()] = fan.slots.map(slot => slot.firstElementChild.dataset.key);
-      mzFlyBack(wrap, p.key, p);
+      mzFlyBack(wrap, p.key, p, sfx.drop);
       return;
     }
     if (fan.slots.some((slot, i) => slot !== original[i])) matArrangeShopFan(fan, original, held);
@@ -1059,13 +1073,12 @@ function mzDrop(cancel){
       break;
   }
   if (!fn){ sfx.soft(); mzFlyBack(wrap, p.key, p); return; }
-  const ok = mzApply(fn, land, ghostRect, before, physical);
+  const ok = mzApply(fn, land, ghostRect, before, physical, physical ? null : sfx.drop);
   if (ok){
-    sfx.drop();
     if (physical){
       mzCloseDeckRoom(deckRoom);
       if (p.type === 'deck' && t.bench) p.g.querySelectorAll('.mztk').forEach(el => el.remove());
-      mzFlyBack(wrap, typeof land === 'function' ? land(ok) : land, p);
+      mzFlyBack(wrap, typeof land === 'function' ? land(ok) : land, p, sfx.drop);
     } else wrap.remove();
   } else mzFlyBack(wrap, p.key, p);   // refused (the reason shows under the deck): back where it came from
 }
@@ -1113,7 +1126,7 @@ $('view-play').addEventListener('click', e => {
   e.stopPropagation(); if (!mzActive()) return;
   const act = b.dataset.act, id = b.dataset.id, name = b.dataset.name;
   if (act === 'mz-add'){ const from = (mzEl(isBat(name) ? 's:' + name : 'u:' + name) || b).getBoundingClientRect();
-    if (mzApply(() => mzOps.add(name, ui.draft.length), nid => 'd:' + nid, from)) sfx.drop(); return; }
+    mzApply(() => mzOps.add(name, ui.draft.length), nid => 'd:' + nid, from, null, false, sfx.drop); return; }
   if (act === 'mz-bench'){ const u = mzUnit(id); if (!u) return; const k = 'd:' + id, from = mzEl(k) ? mzEl(k).getBoundingClientRect() : null;
     if (mzApply(() => mzOps.bench(id), isBat(u.name) ? 's:' + u.name : 'u:' + u.name, from)) sfx.soft(); return; }
   if (act === 'mz-strip'){ if (mzApply(() => mzOps.strip(id))) sfx.soft(); return; }
