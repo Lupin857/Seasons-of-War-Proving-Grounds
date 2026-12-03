@@ -2,18 +2,17 @@ extends Node3D
 
 const GameMotion = preload("res://game_motion.gd")
 
-# Fan geometry follows matFanPoses: each card turns six degrees from its
-# neighbour, with a quadratic drop below the centre card.
+
+
 signal closed
 
 const SIZE = preload("res://card_shape.gd").SIZE
-const SPACING := .79
-const TURN := 6.0
-const DROP := .03
-const PILE_LIFT := .62
-const LIFT_FRACTION := .24
-const SHADOW_REACH := .19
-const SHADOW_PLANES := [&"fan_shadow_0", &"fan_shadow_1", &"fan_shadow_2"]
+const SPACING: = 0.79
+const TURN: = 6.0
+const DROP: = 0.03
+const PILE_LIFT: = 0.62
+const SHADOW_REACH: = 0.19
+const SHADOW_PLANES: = [&"fan_shadow_0", &"fan_shadow_1", &"fan_shadow_2"]
 var cards: Array = []
 var slots: Array[Vector3] = []
 var rotations: Array[Basis] = []
@@ -21,80 +20,91 @@ var homes: Array[Transform3D] = []
 var stack_order: Array[Dictionary] = []
 var source_sheets: Array[Node3D] = []
 var original_order: Array = []
-var poses := []
+var poses: = []
 var table: Node3D
 var cam: Camera3D
-var backdrop := MeshInstance3D.new()
-var shade := StandardMaterial3D.new()
-var captions := CanvasLayer.new()
-var title := Label.new()
-var empty := Label.new()
+var backdrop: = MeshInstance3D.new()
+var shade: = StandardMaterial3D.new()
+var captions: = CanvasLayer.new()
+var title: = Label.new()
+var empty: = Label.new()
 var target_labels: Array[PanelContainer] = []
-var scroll_offset := 0.0
-var scroll_max := 0.0
-var camera_depth := 0.0
-var card_pixels := 0.0
-var ready_for_input := false
-var closing := false
+var scroll_offset: = 0.0
+var scroll_max: = 0.0
+var camera_depth: = 0.0
+var card_pixels: = 0.0
+var ready_for_input: = false
+var closing: = false
+var dock: = Rect2()
+var dock_projection_depth: = 0.0
 var active_motion: Tween
-var shifts := {}
+var shifts: = {}
 var shadow_poses: Array[Transform3D] = []
 var shadow_visibility: Array[bool] = []
 
-func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3D, fallback: Vector3, heading: String, empty_message: String) -> void:
+func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3D, fallback: Vector3, heading: String, empty_message: String, placement: = Rect2(), physical_sources: Array[Node3D] = []) -> void :
 	table = owner_table
 	cam = table.cam
-	# The physical card stays constant. Bringing the fan towards the camera
-	# gives the printed face the enlarged reading size used by the playtest.
-	var rect := get_viewport().get_visible_rect()
-	var stock_pixel_width := cam.unproject_position(fallback+Vector3.RIGHT*SIZE.x).distance_to(cam.unproject_position(fallback))
-	card_pixels = minf(rect.size.x/3.75,clampf(stock_pixel_width*1.13,128,168))*1.35
-	camera_depth = rect.size.y*SIZE.x/(2*tan(deg_to_rad(cam.fov)*.5)*card_pixels)
-	camera_depth = minf(camera_depth,cam.position.distance_to(fallback)*.78)
-	card_pixels = rect.size.y*SIZE.x/(2*tan(deg_to_rad(cam.fov)*.5)*camera_depth)
-	if is_instance_valid(group):
-		if group is MeshInstance3D and group.mesh==table.card_mesh: source_sheets.append(group)
-		for sheet in group.find_children("*","MeshInstance3D",true,false):
-			if sheet.mesh==table.card_mesh: source_sheets.append(sheet)
-		source_sheets.sort_custom(func(a,b): return a.global_position.y<b.global_position.y)
-	var visible_layers := mini(names.size(),source_sheets.size())
-	var first_visible := names.size()-visible_layers
+	dock = placement
+
+
+	var rect: = get_viewport().get_visible_rect()
+	var stock_pixel_width: = cam.unproject_position(fallback + Vector3.RIGHT * SIZE.x).distance_to(cam.unproject_position(fallback))
+	card_pixels = minf(rect.size.x / 3.75, clampf(stock_pixel_width * 1.13, 128, 168)) * 1.35
+	if dock.has_area():
+		var width: = maxf(1, float(names.size() - 1) * SPACING + 1.15)
+		card_pixels = minf(dock.size.x / width, dock.size.y / (SIZE.y / SIZE.x + 0.18))
+	camera_depth = rect.size.y * SIZE.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * card_pixels)
+	dock_projection_depth = camera_depth
+	camera_depth = minf(camera_depth, cam.position.distance_to(fallback) * 0.78)
+	if not dock.has_area(): card_pixels = rect.size.y * SIZE.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * camera_depth)
+	if not physical_sources.is_empty():
+		source_sheets.assign(physical_sources)
+	elif is_instance_valid(group):
+		if group is MeshInstance3D and group.mesh == table.card_mesh: source_sheets.append(group)
+		for sheet in group.find_children("*", "MeshInstance3D", true, false):
+			if sheet.mesh == table.card_mesh: source_sheets.append(sheet)
+	if physical_sources.is_empty():
+		source_sheets.sort_custom( func(a, b): return a.global_position.y < b.global_position.y)
+	var visible_layers: = mini(names.size(), source_sheets.size())
+	var first_visible: = names.size() - visible_layers
 	for i in names.size():
-		var stack := Transform3D(Basis.IDENTITY,fallback)
-		if visible_layers>0:
-			stack = source_sheets[maxi(0,source_sheets.size()-names.size()+i)].global_transform
-		var node: MeshInstance3D = table._card(self,names[i],stack.origin,true)
+		var stack: = Transform3D(Basis.IDENTITY, fallback)
+		if visible_layers > 0:
+			stack = source_sheets[maxi(0, source_sheets.size() - names.size() + i)].global_transform
+		var node: MeshInstance3D = table._card(self, names[i], stack.origin, true)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		node.set_instance_shader_parameter(&"fan_shadow_strength",Vector3.ZERO)
+		node.set_instance_shader_parameter(&"fan_shadow_strength", Vector3.ZERO)
 		node.global_transform = stack
-		var visible_in_stack := i>=first_visible or (visible_layers==0 and i==names.size()-1)
+		var visible_in_stack: = i >= first_visible or (visible_layers == 0 and i == names.size() - 1)
 		node.visible = visible_in_stack
-		stack_order.append({"node":node,"name":names[i],"home":stack,"visible_in_stack":visible_in_stack,"rank":i})
-	# Fan order can change independently of the underlying physical stack.
-	# Match occurrences individually so duplicates keep their own origin.
-	var pool := stack_order.duplicate()
+		stack_order.append({"node": node, "name": names[i], "home": stack, "visible_in_stack": visible_in_stack, "rank": i})
+
+
+	var pool: = stack_order.duplicate()
 	for name_in_fan in ordered_names:
-		var index := pool.find_custom(func(card): return card.name==name_in_fan)
-		if index>=0: cards.append(pool.pop_at(index))
+		var index: = pool.find_custom( func(card): return card.name == name_in_fan)
+		if index >= 0: cards.append(pool.pop_at(index))
 	cards.append_array(pool)
 	for card in cards: homes.append(card.home)
 	for sheet in source_sheets: sheet.hide()
-	table.contacts.set_pile_vacated(source_sheets,true)
+	table.contacts.set_pile_vacated(source_sheets, true)
 	original_order = cards.duplicate()
 	_make_backdrop()
-	_make_caption(heading,empty_message if cards.is_empty() else "")
+	_make_caption(heading, empty_message if cards.is_empty() else "")
+	if dock.has_area(): captions.hide()
 	_layout()
-	var gap := _opening_gap()
-	var spread := gap*maxi(0,cards.size()-1)
-	var duration := .553-minf(.20,spread)
+	var gap: = _opening_gap()
+	var spread: = gap * maxi(0, cards.size() - 1)
+	var duration: = 0.553 - minf(0.2, spread)
 	active_motion = GameMotion.tween(self).set_parallel(true)
-	active_motion.tween_property(shade,"albedo_color:a",.68,.22)
+	active_motion.tween_property(shade, "albedo_color:a", 0.0 if dock.has_area() else 0.68, 0.22)
 	for i in cards.size():
 		var card: Dictionary = cards[i]
-		var delay := gap*(cards.size()-1-int(card.rank))
+		var delay := GameMotion.deal_delay(cards.size() - 1 - int(card.rank), cards.size(), spread)
 		if not card.visible_in_stack: active_motion.tween_callback(card.node.show).set_delay(delay)
-		_pile_glide(active_motion,card.node,card.home,Transform3D(rotations[i],slots[i]),duration,delay,true)
-	active_motion.tween_callback(func(): ready_for_input=true).set_delay(duration+spread)
+		_pile_glide(active_motion, card.node, card.home, Transform3D(rotations[i], slots[i]), duration, delay, true)
+	active_motion.tween_callback( func(): ready_for_input = true).set_delay(duration + spread)
 
 func _opening_gap() -> float:
 	return clampf(.32/maxi(1,cards.size()-1),.024,.05)
@@ -160,72 +170,75 @@ func show_targets(picks: Array, seat: int, role: String) -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		target_labels.append(panel)
 
-func _fan_row(count: int) -> Dictionary:
-	var centers := []
-	var angles := []
-	var bounds := Rect2()
-	var h := card_pixels*SIZE.y/SIZE.x
+static func fan_row(count: int, card_pixels: float, spacing: = SPACING, turn: = TURN, drop: = DROP, aspect: = SIZE.x / SIZE.y) -> Dictionary:
+	var centers: = []
+	var angles: = []
+	var bounds: = Rect2()
+	var h: = card_pixels / aspect
 	for i in count:
-		var d := i-(count-1)*.5
-		var center := Vector2(d*SPACING*card_pixels,DROP*d*d*card_pixels)
-		var angle := deg_to_rad(d*TURN)
-		var half := Vector2(absf(cos(angle))*card_pixels+absf(sin(angle))*h,absf(sin(angle))*card_pixels+absf(cos(angle))*h)*.5
-		var bounds_i := Rect2(center-half,half*2)
-		bounds = bounds_i if i==0 else bounds.merge(bounds_i)
+		var d: = i - (count - 1) * 0.5
+		var center: = Vector2(d * spacing * card_pixels, drop * d * d * card_pixels)
+		var angle: = deg_to_rad(d * turn)
+		var half: = Vector2(absf(cos(angle)) * card_pixels + absf(sin(angle)) * h, absf(sin(angle)) * card_pixels + absf(cos(angle)) * h) * 0.5
+		var bounds_i: = Rect2(center - half, half * 2)
+		bounds = bounds_i if i == 0 else bounds.merge(bounds_i)
 		centers.append(center)
 		angles.append(angle)
-	return {"centers":centers,"angles":angles,"bounds":bounds}
+	return {"centers": centers, "angles": angles, "bounds": bounds}
 
-func _layout() -> void:
-	var screen := get_viewport().get_visible_rect()
-	var columns := mini(8,maxi(1,cards.size()))
-	while columns>1 and _fan_row(columns).bounds.size.x>screen.size.x-76:
-		columns-=1
-	var rows := []
-	var total := 0.0
-	var width := 0.0
-	for start in range(0,cards.size(),columns):
-		var row := _fan_row(mini(columns,cards.size()-start))
+func _layout() -> void :
+	var screen: = get_viewport().get_visible_rect()
+	var columns: = mini(8, maxi(1, cards.size()))
+	var area: = dock if dock.has_area() else screen
+	while columns > 1 and fan_row(columns, card_pixels).bounds.size.x > area.size.x - (8 if dock.has_area() else 76):
+		columns -= 1
+	var rows: = []
+	var total: = 0.0
+	var width: = 0.0
+	for start in range(0, cards.size(), columns):
+		var row: = fan_row(mini(columns, cards.size() - start), card_pixels)
 		rows.append(row)
-		total += row.bounds.size.y+18
-		width = maxf(width,row.bounds.size.x)
-	total = maxf(0,total-18)
-	var room := maxf(100,screen.size.y-170)
-	scroll_max = maxf(0,total-room)
-	scroll_offset = clampf(scroll_offset,0,scroll_max)
-	var y := (screen.size.y-minf(total,room))*.5+12
-	var title_x := maxf(16,(screen.size.x-maxf(240,width))*.5)
-	title.position = Vector2(title_x,y-42)
-	empty.position = Vector2(title_x,y)
-	y-=scroll_offset
+		total += row.bounds.size.y + 18
+		width = maxf(width, row.bounds.size.x)
+	total = maxf(0, total - 18)
+	var room: = area.size.y if dock.has_area() else maxf(100, screen.size.y - 170)
+	scroll_max = maxf(0, total - room)
+	scroll_offset = clampf(scroll_offset, 0, scroll_max)
+	var y: = area.position.y + (area.size.y - minf(total, room)) * 0.5 + (0 if dock.has_area() else 12)
+	var title_x: = maxf(16, (screen.size.x - maxf(240, width)) * 0.5)
+	title.position = Vector2(title_x, y - 42)
+	empty.position = Vector2(title_x, y)
+	y -= scroll_offset
 	slots.clear()
 	rotations.clear()
 	poses.clear()
-	var face_up := Basis(cam.global_basis.x,cam.global_basis.z,-cam.global_basis.y)
+	var face_up: = Basis(cam.global_basis.x, cam.global_basis.z, - cam.global_basis.y)
 	for row in rows:
 		var bounds: Rect2 = row.bounds
 		for j in row.centers.size():
 			var point: Vector2 = row.centers[j]
-			point += Vector2(screen.get_center().x-bounds.get_center().x,y-bounds.position.y)
+			point += Vector2(area.get_center().x - bounds.get_center().x, y - bounds.position.y)
 			var angle: float = row.angles[j]
-			var depth: float = camera_depth - int(cards[slots.size()].rank)*.038
-			poses.append({"center":point,"angle":angle,"size":Vector2(card_pixels,card_pixels*SIZE.y/SIZE.x)*camera_depth/depth})
-			slots.append(cam.project_position(point,depth))
-			rotations.append(face_up*Basis(Vector3.UP,-angle))
-		y+=bounds.size.y+18
+			var depth: float = (minf(camera_depth, cam.far - 5.0) if dock.has_area() else camera_depth) - int(cards[slots.size()].rank) * 0.038
+			poses.append({"center": point, "angle": angle, "size": Vector2(card_pixels, card_pixels * SIZE.y / SIZE.x) * (1.0 if dock.has_area() else camera_depth / depth)})
+			slots.append(cam.project_position(point, depth))
+			var scale_factor: = depth / dock_projection_depth if dock.has_area() else 1.0
+			rotations.append((face_up * Basis(Vector3.UP, - angle)).scaled_local(Vector3.ONE * scale_factor))
+		y += bounds.size.y + 18
 	_assign(false)
 
-func _assign(animate: bool, except: Node3D = null) -> void:
+func _assign(animate: bool, except: Node3D = null) -> void :
 	for i in cards.size():
 		var node: Node3D = cards[i].node
-		node.set_meta("home",slots[i])
-		node.set_meta("rest_rot",rotations[i].get_euler())
-		if not animate or node==except: continue
+		node.set_meta("home", slots[i])
+		node.set_meta("rest_rot", rotations[i].get_euler())
+		node.set_meta("slot_pose", Transform3D(rotations[i], slots[i]))
+		if not animate or node == except: continue
 		stop_shift(node)
 		table._stop_card_motion(node)
-		var move := GameMotion.tween(self).bind_node(node)
+		var move: = GameMotion.tween(self).bind_node(node)
 		shifts[node] = move
-		_glide(move,node,Transform3D(rotations[i],slots[i]),.27,0)
+		_glide(move, node, Transform3D(rotations[i], slots[i]), 0.27, 0)
 
 func stop_shift(node: Node3D) -> void:
 	var motion: Tween = shifts.get(node)
@@ -239,17 +252,15 @@ func _glide(tween: Tween, node: Node3D, target: Transform3D, duration: float, de
 # The first beat is a straight lift with the print level. The card gains
 # clearance before the face tilts or travels sideways toward its fan slot.
 func _pile_glide(tween: Tween, node: Node3D, stack: Transform3D, fan_pose: Transform3D,
-		duration: float, delay: float, opening: bool) -> void:
-	var cleared := stack.translated(Vector3.UP*PILE_LIFT)
-	tween.tween_method(func(time: float):
-		var t := time if opening else 1.0-time
-		if t<=LIFT_FRACTION:
-			var lift := smoothstep(0.0,LIFT_FRACTION,t)
-			node.global_transform = stack.interpolate_with(cleared,lift)
-		else:
-			var move := smoothstep(LIFT_FRACTION,1.0,t)
-			node.global_transform = cleared.interpolate_with(fan_pose,move)
-		,0.0,1.0,duration).set_delay(delay)
+		duration: float, delay: float, opening: bool) -> void :
+	tween.tween_method( func(time: float):
+		var t: = time if opening else 1.0 - time
+		var move := smoothstep(0.04, 1.0, t)
+		var lift := 16.0 * t * t * (1.0 - t) * (1.0 - t)
+		var pose := stack.interpolate_with(fan_pose, move)
+		pose.origin.y += PILE_LIFT * lift
+		node.global_transform = pose
+		, 0.0, 1.0, duration).set_delay(delay)
 
 func slot_at(screen: Vector2) -> int:
 	var front := -1
@@ -274,6 +285,33 @@ func finish_reorder(node: Node3D, commit: bool) -> void:
 		cards.assign(original_order)
 	_layout()
 	_assign(true,node)
+
+func update_docked(names: Array, removed_index: int) -> void :
+	if active_motion and active_motion.is_valid(): active_motion.kill()
+	var pool: = cards.duplicate()
+	if removed_index >= 0: pool.pop_at(removed_index).node.queue_free()
+	var source: Transform3D = stack_order.back().home
+	cards.clear()
+	homes.clear()
+	for art in names:
+		var index: = pool.find_custom( func(entry): return entry.name == art)
+		var entry: Dictionary
+		if index >= 0: entry = pool.pop_at(index)
+		else:
+			var node: MeshInstance3D = table._card(self, art, source.origin, true)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.global_transform = source
+			entry = {"node": node, "name": art, "home": source, "visible_in_stack": false}
+		entry.rank = cards.size()
+		entry.node.show()
+		cards.append(entry)
+		homes.append(entry.home)
+	for entry in pool: entry.node.queue_free()
+	stack_order.assign(cards)
+	original_order = cards.duplicate()
+	ready_for_input = true
+	_layout()
+	_assign(true)
 
 func scroll(amount: float) -> void:
 	if not ready_for_input or scroll_max<=0: return

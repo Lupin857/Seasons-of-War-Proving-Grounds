@@ -38,10 +38,10 @@ static func reading_material() -> ShaderMaterial:
 		reading_finish.set_shader_parameter("corner_width_fraction",Shape.CORNER_FRACTION)
 	return reading_finish
 
-static func face(card_name: String, printed_size: Vector2, for_reading := false) -> TextureRect:
-	var art := _rect(printed_size)
-	art.texture=texture(card_name,for_reading)
-	if for_reading: art.material=reading_material()
+static func face(card_name: String, printed_size: Vector2, for_reading: = false, artwork: Texture2D = null) -> TextureRect:
+	var art: = _rect(printed_size)
+	art.texture = artwork if artwork else texture(card_name, for_reading)
+	if for_reading: art.material = reading_material()
 	return art
 
 static func turnable_face(card_name: String, printed_size: Vector2) -> TextureRect:

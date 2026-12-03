@@ -70,7 +70,7 @@ var show_ink := true
 var play_sounds := true
 var note_preferences := ConfigFile.new()
 
-func present(state: Dictionary, names: Array, catalog: Dictionary) -> void:
+func present(state: Dictionary, names: Array, catalog: Dictionary, reference: Dictionary = {}) -> void :
 	game = state
 	player_names = names
 	cards = catalog
@@ -84,97 +84,97 @@ func present(state: Dictionary, names: Array, catalog: Dictionary) -> void:
 	ink_layer.clip_contents = true
 	add_child(ink_layer)
 	add_child(board)
-	board.clip_contents=true
+	board.clip_contents = true
 	add_child(ghosts)
-	ghosts.clip_contents=true
+	ghosts.clip_contents = true
 	ghosts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ghosts.z_index = 2
 	add_child(note_layer)
 	note_layer.z_index = 2
-	note_layer.setup(cards,names)
+	note_layer.setup(cards, names, reference)
 	note_layer.reading_started.connect(_pause_playback)
-	if note_preferences.load("user://battle_playback.cfg")==OK:
-		show_ability_notes=bool(note_preferences.get_value("playback","ability_notes",true))
-	show_ability_notes=GameMotion.enabled("battle_notes",show_ability_notes)
-	show_ink=GameMotion.enabled("battle_ink",true)
-	play_sounds=GameMotion.enabled("battle_sounds",true)
+	if note_preferences.load("user://battle_playback.cfg") == OK:
+		show_ability_notes = bool(note_preferences.get_value("playback", "ability_notes", true))
+	show_ability_notes = GameMotion.enabled("battle_notes", show_ability_notes)
+	show_ink = GameMotion.enabled("battle_ink", true)
+	play_sounds = GameMotion.enabled("battle_sounds", true)
 	if get_parent() and get_parent().get_parent() and get_parent().get_parent().has_method("caravan_center"):
-		note_layer.support_anchor=get_parent().get_parent().caravan_center
+		note_layer.support_anchor = get_parent().get_parent().caravan_center
 	add_child(dock)
 	Hud.bar(dock)
-	# Word-wrapped labels can briefly request one line per word before their
-	# first layout. Keep that transient minimum out of the fixed board dock.
-	var dock_content:=Control.new()
-	dock_content.mouse_filter=Control.MOUSE_FILTER_IGNORE
+
+
+	var dock_content: = Control.new()
+	dock_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	dock.add_child(dock_content)
 	dock_content.add_child(dock_body)
 	dock_body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dock_body.add_theme_constant_override("separation",4)
+	dock_body.add_theme_constant_override("separation", 4)
 	dock_body.add_child(header)
-	step_number.add_theme_color_override("font_color",MUTED)
-	step_number.add_theme_font_size_override("font_size",13)
-	step_number.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	step_number.add_theme_color_override("font_color", MUTED)
+	step_number.add_theme_font_size_override("font_size", 13)
+	step_number.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	header.add_child(step_number)
-	header.add_theme_constant_override("separation",10)
+	header.add_theme_constant_override("separation", 10)
 	header.add_child(status)
 	status.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	status.add_theme_color_override("font_color",GOLD)
-	status.add_theme_font_override("font",Hud.TYPE)
-	status.add_theme_font_size_override("font_size",18)
-	status.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS
+	status.add_theme_color_override("font_color", GOLD)
+	status.add_theme_font_override("font", Hud.TYPE)
+	status.add_theme_font_size_override("font_size", 18)
+	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	header.add_child(footer)
 	dock_body.add_child(notice)
-	notice.add_theme_color_override("font_color",PAPER)
-	notice.add_theme_font_override("font",Hud.TYPE)
-	notice.add_theme_font_size_override("font_size",15)
-	notice.add_theme_constant_override("line_spacing",-2)
+	notice.add_theme_color_override("font_color", PAPER)
+	notice.add_theme_font_override("font", Hud.TYPE)
+	notice.add_theme_font_size_override("font_size", 15)
+	notice.add_theme_constant_override("line_spacing", -2)
 	notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	notice.max_lines_visible = 2
 	notice.mouse_filter = Control.MOUSE_FILTER_STOP
 	notice.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	notice.gui_input.connect(func(event):
-		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed: _notes())
+	notice.gui_input.connect( func(event):
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and not event.pressed: _notes())
 	dock_content.add_child(step_track)
 	step_track.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	step_track.offset_top=-2
-	step_track.show_percentage=false
-	step_track.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	step_track.max_value=frames.size()
-	step_track.add_theme_stylebox_override("background",Hud.rule(Color("#73644953")))
-	step_track.add_theme_stylebox_override("fill",Hud.rule(GOLD))
-	footer.add_theme_constant_override("separation",4)
-	back_button = _button(footer,"Back",func(): _seek(step-1))
-	back_button.tooltip_text="Previous step"
-	back_button.accessibility_name=back_button.tooltip_text
-	next_button = _button(footer,"Next step",func(): _seek(step+1),"primary")
-	continue_button = _button(footer,"Continue",func(): proceed.emit(),"primary")
-	for advance in [next_button,continue_button]:
-		advance.icon_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-		advance.custom_minimum_size.x=111
-	var divider := VSeparator.new()
-	var line := StyleBoxLine.new()
-	line.color=Color("#a8905e6e")
-	line.vertical=true
-	divider.add_theme_stylebox_override("separator",line)
-	divider.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	step_track.offset_top = -2
+	step_track.show_percentage = false
+	step_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	step_track.max_value = frames.size()
+	step_track.add_theme_stylebox_override("background", Hud.rule(Color("#73644953")))
+	step_track.add_theme_stylebox_override("fill", Hud.rule(GOLD))
+	footer.add_theme_constant_override("separation", 4)
+	back_button = _button(footer, "Back", func(): _seek(step - 1))
+	back_button.tooltip_text = "Previous step"
+	back_button.accessibility_name = back_button.tooltip_text
+	next_button = _button(footer, "Next step", func(): _seek(step + 1), "primary")
+	continue_button = _button(footer, "Continue", func(): proceed.emit(), "primary")
+	for advance in [next_button, continue_button]:
+		advance.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		advance.custom_minimum_size.x = 111
+	var divider: = VSeparator.new()
+	var line: = StyleBoxLine.new()
+	line.color = Color("#a8905e6e")
+	line.vertical = true
+	divider.add_theme_stylebox_override("separator", line)
+	divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	footer.add_child(divider)
-	auto_button = _button(footer,"Play",_toggle_auto)
-	speed_button = _button(footer,"1×",_cycle_speed,"quiet")
-	speed_button.tooltip_text="Change playback speed"
-	var more := _button(footer,"More",_playback_menu)
+	auto_button = _button(footer, "Play", _toggle_auto)
+	speed_button = _button(footer, "1×", _cycle_speed, "quiet")
+	speed_button.tooltip_text = "Change playback speed"
+	var more: = _button(footer, "More", _playback_menu)
 	more.text = ""
 	more.tooltip_text = "Playback options and chronicle"
 	more.accessibility_name = more.tooltip_text
-	Hud.icon(more,"more")
-	Hud.icon(back_button,"back")
-	Hud.icon(next_button,"next")
-	Hud.icon(continue_button,"next")
+	Hud.icon(more, "more")
+	Hud.icon(back_button, "back")
+	Hud.icon(next_button, "next")
+	Hud.icon(continue_button, "next")
 	add_child(sound)
-	for caption in ["clash","hit","ko"]:
-		var path:="res://sounds/%s.wav" % caption
-		if ResourceLoader.exists(path): clips[caption]=load(path)
+	for caption in ["clash", "hit", "ko"]:
+		var path: = "res://sounds/%s.wav" % caption
+		if ResourceLoader.exists(path): clips[caption] = load(path)
 	add_child(timer)
-	timer.one_shot=true
+	timer.one_shot = true
 	timer.timeout.connect(_auto_step)
 	resized.connect(_on_resize)
 	_draw_step()
@@ -224,18 +224,20 @@ func visible_scores() -> Array:
 			totals[game.battle.winner] -= 1
 	return totals
 
-func _draw_step() -> void:
+func _draw_step() -> void :
 	var frame: Dictionary = frames[step]
-	var last := step == frames.size()-1
-	step_number.text = "%d / %d" % [step+1,frames.size()]
-	step_track.value=step+1
+	var last: = step == frames.size() - 1
+	step_number.text = "%d / %d" % [step + 1, frames.size()]
+	step_track.value = step + 1
 	status.text = _result_title() if last else str(frame.label)
-	var notes := _player_text("  ·  ".join(frame.lines))
-	var brief := _player_text(_brief_line(str(frame.lines[0]))) if not frame.lines.is_empty() else ""
-	if frame.lines.size()>1:
-		var more:int=frame.lines.size()-1
-		brief+="  ·  %d more %s" % [more,"effect" if more==1 else "effects"]
+	var notes: = _player_text("  ·  ".join(frame.lines))
+	var brief: = _player_text(_brief_line(str(frame.lines[0]))) if not frame.lines.is_empty() else ""
+	if frame.lines.size() > 1:
+		var more: int = frame.lines.size() - 1
+		brief += "  ·  %d more %s" % [more, "effect" if more == 1 else "effects"]
 	notice.text = _result_detail() if last else brief
+	if game.get("map_mode", false) and not last:
+		notice.text = "%s · %s" % [game.get("battlefield", "Battlefield"), brief]
 	notice.tooltip_text = notes if not last else notice.text
 	back_button.disabled = step == 0
 	next_button.disabled = last
@@ -245,7 +247,7 @@ func _draw_step() -> void:
 		auto_play = false
 		timer.stop()
 	_transport_state()
-	continue_button.text = {"counterattack":"Counterattack","shop":"Next Shop","new_game":"New match"}[Flow.next_action(game)]
+	continue_button.text = "Return to map" if game.get("map_mode", false) else {"counterattack": "Counterattack", "shop": "Next Shop", "new_game": "New match"}[Flow.next_action(game)]
 	score_changed.emit(visible_scores())
 	_fit()
 
@@ -343,11 +345,11 @@ func _clear(parent: Control) -> void:
 		node.queue_free()
 
 func _printed_card(card_name: String, visible_size: Vector2) -> Control:
-	var crop := Control.new()
+	var crop: = Control.new()
 	crop.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	crop.clip_contents = visible_size.y<printed_size.y-.01
+	crop.clip_contents = visible_size.y < printed_size.y - 0.01
 	crop.size = visible_size
-	crop.add_child(CardPrint.face(card_name,printed_size,true))
+	crop.add_child(_card_face(card_name, printed_size))
 	return crop
 
 func _slot(seat: int, zone: int, rect: Rect2, side: Dictionary) -> void:
@@ -481,22 +483,22 @@ func _pile(zone: int, seat: int) -> void:
 		for spell in side.get("tail",[]): _paragraph(content,"Miracle · " + str(spell))
 		if int(side.get("sil",0))>0: _paragraph(content,"Next reveal silenced")
 
-func _inspect(unit: Dictionary, seat: int) -> void:
-	var body := _sheet("%s · %s" % [player_names[seat],unit.name])
-	var image := CardPrint.face(str(unit.name),Vector2.ZERO,true)
+func _inspect(unit: Dictionary, seat: int) -> void :
+	var body: = _sheet("%s · %s" % [player_names[seat], unit.name])
+	var image: = _card_face(str(unit.name), Vector2.ZERO)
 	if image.texture:
-		image.custom_minimum_size.y = minf(250,size.y*.46)
+		image.custom_minimum_size.y = minf(250, size.y * 0.46)
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		body.add_child(image)
 	else: image.free()
-	var info: Dictionary = cards.get(str(unit.name).get_slice(" → ",0),{})
-	_paragraph(body,str(info.get("text","")))
-	var stats := ["Level %d" % unit.get("lvl",1),"%d/%d HP" % [maxi(0,int(unit.pow)-int(unit.dmg)),unit.pow]]
-	if unit.get("gear",""): stats.append(str(unit.gear))
+	var info: Dictionary = cards.get(str(unit.name).get_slice(" → ", 0), {})
+	_paragraph(body, str(info.get("text", "")))
+	var stats: = ["Level %d" % unit.get("lvl", 1), "%d/%d HP" % [maxi(0, int(unit.pow) - int(unit.dmg)), unit.pow]]
+	if unit.get("gear", ""): stats.append(str(unit.gear))
 	for key in TOKENS:
-		if int(unit.get(key,0))>0: stats.append("%d %s" % [unit[key],TOKENS[key]])
-	if unit.get("sw",false): stats.append("Second Wind")
-	_paragraph(body,"  ·  ".join(stats))
+		if int(unit.get(key, 0)) > 0: stats.append("%d %s" % [unit[key], TOKENS[key]])
+	if unit.get("sw", false): stats.append("Second Wind")
+	_paragraph(body, "  ·  ".join(stats))
 
 func _playback_menu() -> void:
 	var body := _sheet("Battle playback")
@@ -563,20 +565,23 @@ func _result_title() -> String:
 	return "%s won the %s" % [player_names[winner],contest]
 
 func _result_detail() -> String:
-	var totals := Flow.totals(game)
-	var score := "%d–%d" % totals
-	if game.phase=="over": return "Final score  %s   ·   Round %d" % [score,game.round]
+	var totals: = Flow.totals(game)
+	var score: = "%d–%d" % totals
+	if game.phase == "over": return "Final score  %s   ·   Round %d" % [score, game.round]
 	if game.raid:
-		var attacker := Flow.attacker(game)
-		var points: int=game.raid_points[attacker]
-		if int(game.get("bout",0))==0:
-			return "%d raid %s pending   ·   Counterattack next" % [points,"point" if points==1 else "points"]
-		return "Raid points %d–%d   ·   Score %s" % [game.raid_points[0],game.raid_points[1],score]
-	var winner: int=game.battle.winner
-	var point := "No points awarded"
-	if winner>=0:
-		point="You gain 1 point" if player_names[winner]=="You" else "%s gains 1 point" % player_names[winner]
-	return "%s   ·   Score %s" % [point,score]
+		var attacker: = Flow.attacker(game)
+		var points: int = game.raid_points[attacker]
+		if int(game.get("bout", 0)) == 0:
+			return "%d raid %s pending   ·   Counterattack next" % [points, "point" if points == 1 else "points"]
+		return "Raid points %d–%d   ·   Score %s" % [game.raid_points[0], game.raid_points[1], score]
+	if game.get("map_mode", false):
+		var survivors: Array = game.battle.map_survivors
+		return "%s · %d of yours survive · %d rival survive" % [game.get("battlefield", "Battlefield"), survivors[0].size(), survivors[1].size()]
+	var winner: int = game.battle.winner
+	var point: = "No points awarded"
+	if winner >= 0:
+		point = "You gain 1 point" if player_names[winner] == "You" else "%s gains 1 point" % player_names[winner]
+	return "%s   ·   Score %s" % [point, score]
 
 func _seek(index: int, animate := true) -> void:
 	if entrance_active: return
@@ -881,74 +886,81 @@ func _compare_damage(old: Dictionary, next: Dictionary, seat: int) -> void:
 		if harm==0 and int(unit.get("sh",0))<int(was.get("sh",0)):
 			_chip("Shield",target,GOLD,.10)
 
-func _card_flight(unit: Dictionary, seat: int, zone: int, start: Vector2, delay: float, duration: float, landing := false, departing_wounds := -1, arrival := false, source_size := Vector2.ZERO) -> void:
+func _card_flight(unit: Dictionary, seat: int, zone: int, start: Vector2, delay: float, duration: float, landing: = false, departing_wounds: = -1, arrival: = false, source_size: = Vector2.ZERO) -> void :
 	var target: Rect2 = slot_rects[seat][zone]
 	var face: Button = slot_faces[seat][zone]
 	var landing_layer: Control
-	if zone==2 and face.get_meta("visible_uid",-1)!=unit.uid:
+	if zone == 2 and face.get_meta("visible_uid", -1) != unit.uid:
 		for child in face.get_children():
-			if child.get_meta("grave_uid",-1)==unit.uid:
+			if child.get_meta("grave_uid", -1) == unit.uid:
 				landing_layer = child
 				target.position += landing_layer.position
 				landing_layer.hide()
 				break
 	var print: Control
 	var flipping_card: MeshInstance3D
-	if zone==2 or landing:
-		print=Control.new()
-		print.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		print.clip_contents=true
-		print.size=target.size
-		var turning := CardPrint.turnable_face(str(unit.name),printed_size)
+	if zone == 2 or landing:
+		print = Control.new()
+		print.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		print.clip_contents = true
+		print.size = target.size
+		var card_name := str(unit.name)
+		var art_path: String = cards.get(card_name, {}).get("map_art", card_name) if game.get("map_mode", false) else card_name
+		var turning: = CardPrint.turnable_face(art_path, printed_size)
 		print.add_child(turning)
-		flipping_card=turning.get_node("PrintStage/PhysicalCard")
+		flipping_card = turning.get_node("PrintStage/PhysicalCard")
 	else:
-		print=_printed_card(str(unit.name),target.size)
-	var image:=Control.new()
-	image.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		print = _printed_card(str(unit.name), target.size)
+	var image: = Control.new()
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	image.add_child(print)
 	ghosts.add_child(image)
-	if source_size.x>0.0: start += (source_size-target.size)*.5
+	if source_size.x > 0.0: start += (source_size - target.size) * 0.5
 	image.position = start
 	image.size = target.size
 	if arrival:
-		image.set_meta("move_kind","arrive")
+		image.set_meta("move_kind", "arrive")
 		image.hide()
-	image.pivot_offset = target.size*.5
-	var damage:=int(unit.dmg) if departing_wounds<0 else departing_wounds
-	if damage>0 or int(unit.dmg)>0:
-		var wounds:=_wounds(image,unit.uid,damage)
-		if zone==2: wounds.set_counts(damage,0,delay,_motion_rate())
-		elif damage!=int(unit.dmg): wounds.set_counts(damage,int(unit.dmg),delay+ABILITY_CONTACT,_motion_rate(),face.global_position)
+	image.pivot_offset = target.size * 0.5
+	var damage: = int(unit.dmg) if departing_wounds < 0 else departing_wounds
+	if damage > 0 or int(unit.dmg) > 0:
+		var wounds: = _wounds(image, unit.uid, damage)
+		if zone == 2: wounds.set_counts(damage, 0, delay, _motion_rate())
+		elif damage != int(unit.dmg): wounds.set_counts(damage, int(unit.dmg), delay + ABILITY_CONTACT, _motion_rate(), face.global_position)
 		wound_tracks.append(wounds)
-	var initial_scale := Vector2.ONE*(1.18 if landing else 1.07)
-	if source_size.x>0.0: initial_scale = source_size/target.size
+	var initial_scale: = Vector2.ONE * (1.18 if landing else 1.07)
+	if source_size.x > 0.0: initial_scale = source_size / target.size
 	image.scale = initial_scale
-	var tilt := deg_to_rad((5 if seat==0 else -5) if landing else (3 if seat==0 else -3))
+	var tilt: = deg_to_rad((5 if seat == 0 else -5) if landing else (3 if seat == 0 else -3))
+	if source_size.x > 0.0: tilt = 0.0
 	image.rotation = tilt
-	if landing: flipping_card.rotation.x = .26
-	if face.get_meta("visible_uid",-1)==unit.uid:
-		face.self_modulate.a = .4
+	if landing and source_size.x <= 0.0: flipping_card.rotation.x = 0.26
+	if face.get_meta("visible_uid", -1) == unit.uid:
+		face.self_modulate.a = 0.0 if landing else 0.4
 		for child in face.get_children():
 			if not child.has_meta("grave_uid"): child.hide()
-	var motion := _motion_for(image)
+	var motion: = _motion_for(image)
 	motion.tween_interval(delay)
 	if arrival: motion.tween_callback(image.show)
-	motion.tween_method(func(t: float):
-		var progress := 1.0-pow(1.0-t,2.0)
-		image.position = start.lerp(target.position,progress)+Vector2.UP*6.0*sin(PI*t)
-		image.scale = initial_scale.lerp(Vector2.ONE,progress)
-		image.rotation = lerpf(tilt,0,progress)
+	motion.tween_method( func(t: float):
+		var progress: = 1.0 - pow(1.0 - t, 2.0)
+		var arc := sin(PI * t)
+		if landing:
+			progress = 1.0 - pow(1.0 - smoothstep(0.0, 1.0, t), 2.0)
+			arc *= arc
+		image.position = start.lerp(target.position, progress) + Vector2.UP * 6.0 * arc
+		image.scale = initial_scale.lerp(Vector2.ONE, progress)
+		image.rotation = lerpf(tilt, 0, progress)
 		if is_instance_valid(flipping_card):
-			if landing: flipping_card.rotation.x = .26*(1.0-progress)
-			else: flipping_card.rotation.z=PI*smoothstep(.12,.86,t)
-	,0.0,1.0,duration)
-	var landing_face:WeakRef=weakref(face)
-	motion.tween_callback(func():
+			if landing: flipping_card.rotation.x = 0.26 * (arc if source_size.x > 0.0 else 1.0 - progress)
+			else: flipping_card.rotation.z = PI * smoothstep(0.12, 0.86, t)
+	, 0.0, 1.0, duration)
+	var landing_face: WeakRef = weakref(face)
+	motion.tween_callback( func():
 		if is_instance_valid(landing_layer): landing_layer.show()
-		var receiver:Button=landing_face.get_ref()
-		if receiver and receiver.get_meta("visible_uid",-1)==unit.uid:
-			receiver.self_modulate.a=1
+		var receiver: Button = landing_face.get_ref()
+		if receiver and receiver.get_meta("visible_uid", -1) == unit.uid:
+			receiver.self_modulate.a = 1
 			for child in receiver.get_children():
 				if not child.has_meta("grave_uid"): child.show()
 		image.queue_free())
@@ -1136,9 +1148,13 @@ func _cancel_motion() -> void:
 	_clear(ink_layer)
 
 func _motion_running() -> bool:
-	motion_tracks = motion_tracks.filter(func(track: Tween) -> bool: return track.is_valid())
-	wound_tracks = wound_tracks.filter(func(layer: Wounds) -> bool:
-		return is_instance_valid(layer) and layer.is_inside_tree() and layer.animated)
+	motion_tracks = motion_tracks.filter( func(track: Tween) -> bool: return track.is_valid())
+
+
+	for index in range(wound_tracks.size() - 1, -1, -1):
+		var layer = wound_tracks[index]
+		if not is_instance_valid(layer) or not layer.is_inside_tree() or not layer.animated:
+			wound_tracks.remove_at(index)
 	return not motion_tracks.is_empty() or not wound_tracks.is_empty()
 
 func _process(_delta: float) -> void:
@@ -1198,3 +1214,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("ui_left"): _seek(step-1)
 	else: return
 	get_viewport().set_input_as_handled()
+func _card_face(card_name: String, extent: Vector2) -> TextureRect:
+	var art: Texture2D
+	if game.get("map_mode", false) and cards.get(card_name, {}).has("map_art"): art = load(cards[card_name].map_art)
+	return CardPrint.face(card_name, extent, true, art)

@@ -1,0 +1,479 @@
+extends RefCounted
+
+const Battle = preload("res://battle_rules.gd")
+const Shop = preload("res://shop_rules.gd")
+const CAP := 5
+const UPGRADE_COSTS := {2: 2, 3: 3}
+const BASES := [3, 4]
+const ACTIONS := ["Shop", "Mobilize", "Produce"]
+const ORDERS_PER_ROUND := 4
+const SEATS := ["You", "Rival"]
+const MAP_FIELDS := ["Pipe Spigot", "The Ribs", "Namak River"]
+
+var data: Dictionary
+var cards := {}
+var combat := {}
+var fields := []
+var players := []
+var stacks := [[], [], [], [], []]
+var supplies := [[], [], []]
+var shop_purchases := 0
+var shop_sold := false
+var shop_fallback := false
+var produce_moves := 0
+var offers := []
+var shop_tier := 0
+var round_number := 0
+var target := 10
+var first := 0
+var active := 0
+var phase := "planning"
+var order := {}
+var battle := {}
+var scores := [0, 0]
+var round_points := []
+var winner := -1
+var buys := 0
+var note := ""
+var next_id := 0
+var rng := RandomNumberGenerator.new()
+
+func _init(goal: = 10, seed_value: = 0):
+	target = goal
+	if seed_value == 0: rng.randomize()
+	else: rng.seed = seed_value
+	data = JSON.parse_string(FileAccess.get_file_as_string("res://map_catalog.json"))
+	var old_shop := Shop.new()
+	old_shop._load_catalog()
+	combat = old_shop.cards.duplicate(true)
+	for card in data.cards:
+		cards[card.name] = card
+		if card.kind in ["unit", "gear"]:
+			var spec: Dictionary = combat.get(card.name, {}).duplicate()
+			spec.merge({"group": "units" if card.kind == "unit" else "buildings", "name": card.name}, true)
+			if card.kind == "unit": spec.p = [int(card.power)]
+			else:
+				spec.gear = true
+				if card.name in ["Battle Axe", "Zweihander", "Heirloom Blade"]: spec.lv = [int(card.power)]
+				if card.name == "War Banner": spec.lv = [2]
+			combat[card.name] = spec
+		if int(card.tier) in [1, 2, 3]:
+			for copy in int(card.copies): supplies[int(card.tier) - 1].append(card.name)
+	for name in ["arm", "sh"]:
+		combat[name] = combat.get(name, {}).merged({"name": name, "group": "tokens",
+			"map_art": cards["Might" if name == "arm" else "Shield"].art})
+	for name in cards:
+		if combat.has(name):
+			combat[name].map_art = cards[name].art
+			combat[name].text = cards[name].text
+
+	for name in ["Dowser Initiate", "Slinger", "Sump Guardsman", "Recruiter", "Dowser Oracle", "Namaki Fishmonger", "Man-at-arms", "Arsonist", "Novice Soldier", "Namaki Warrior", "Field Medic"]:
+		combat[name].v = [1]
+	for name in ["Ambusher", "Night Watchman"]: combat[name].v = [2]
+	for name in ["Scrap Cannon", "Sand Sailor"]: combat[name].v = [3]
+	for name in MAP_FIELDS:
+		for field in data.fields:
+			if field.name == name: fields.append(field)
+	for deck in supplies:
+		for index in range(deck.size() - 1, 0, -1):
+			var other := rng.randi_range(0, index)
+			var name = deck[index]
+			deck[index] = deck[other]
+			deck[other] = name
+	for seat in 2:
+		players.append({"water": 0, "units": [], "recover": [], "support": [],
+			"gear": [], "discard": [], "arm": 0, "sh": 0, "orders": {}, "unlocked_tier": 1})
+		for unit in 2: add_unit(seat, "Drifter", BASES[seat])
+	_begin_round()
+
+func add_unit(seat: int, name: String, at: int) -> Dictionary:
+	next_id += 1
+	var unit := {"id": next_id, "name": name, "at": at, "gear": ""}
+	players[seat].units.append(unit)
+	return unit
+
+func at(seat: int, location: int) -> Array:
+	return players[seat].units.filter( func(unit): return unit.at == location)
+
+func control(location: int) -> int:
+	if location >= 3: return BASES.find(location)
+	for seat in 2:
+		if not at(seat, location).is_empty(): return seat
+	return -1
+
+func location_name(location: int) -> String:
+	if location < 3: return fields[location].name
+	return "Your base" if location == BASES[0] else "Rival base"
+
+func inspection_glossary() -> Dictionary:
+	var glossary: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
+	glossary.entries["c:Field"].text = cards["Moisture Harvester"].text
+	glossary.entries["c:Recruit"].text = "A 1-Power token. Defeated Drifters are removed permanently."
+	glossary.entries["Income"].text = "Water you receive at the start of each round. Unspent water carries over."
+	glossary.entries["City"].name = "Holdings"
+	glossary.entries["City"].text = "Supports and spare Gear are kept at your base. You can hold up to five supports."
+	glossary.entries["Token"].text = "A card or marker granted by an effect. Drifter tokens occupy a normal unit slot."
+	glossary.entries["Mobilize"].text = "Moves units from your base or a neighboring battlefield. Moving into enemy units starts a fight."
+	glossary.entries["Shop"].text = "Draw from one unlocked tier. A Shop at a lost forward position falls back to base with one buy."
+	glossary.entries["Produce"] = {"name": "Produce", "text": "Resolve your Produce effects, including cards at base and any battlefield you control that grants water."}
+	glossary.entries["On My Death"] = {"name": "On My Defeat", "text": "Triggers when this unit is defeated in battle."}
+	for title in cards:
+		var terms: Array = glossary.cards.get(title, []).filter( func(word): return word not in ["Level", "c:Training"])
+		if str(cards[title].text).begins_with("Produce:") and "Produce" not in terms: terms.push_front("Produce")
+		glossary.cards[title] = terms
+	return glossary
+
+func legal_order(seat: int, action: String, location: int) -> bool:
+	if action not in ACTIONS or location < 0 or location >= stacks.size(): return false
+	if action == "Produce": return location == BASES[seat]
+	if action == "Shop": return location == BASES[seat] or location in [0, 1]
+	return location < 3
+
+func place(action: String, location: int) -> bool:
+	if phase != "planning" or not legal_order(active, action, location): return false
+	var order_pool: Dictionary = players[active].orders
+	if order_pool[action] <= 0: return false
+	order_pool[action] -= 1
+	stacks[location].append({"seat": active, "action": action, "at": location})
+	active = 1 - active
+	if stacks.reduce( func(total, stack): return total + stack.size(), 0) == 2 * ORDERS_PER_ROUND:
+		phase = "resolve"
+		active = first
+		_skip_blocked()
+	return true
+
+func exposed(seat: int) -> Array:
+	var result := []
+	for location in stacks.size():
+		if not stacks[location].is_empty() and stacks[location].back().seat == seat:
+			result.append(location)
+	return result
+
+func _skip_blocked() -> void :
+	if not exposed(active).is_empty(): return
+	active = 1 - active
+	if exposed(active).is_empty(): _score_round()
+
+func reveal(location: int) -> bool:
+	if phase != "resolve" or location not in exposed(active): return false
+	order = stacks[location].pop_back()
+	match order.action:
+		"Produce":
+			note = "%s produced %d water." % [SEATS[active], _produce(active)]
+			produce_moves = players[active].support.count("Pack Beasts")
+			if produce_moves > 0: phase = "produce_move"
+			else: finish_order()
+		"Shop":
+			var lost := location < 3 and control(location) != active
+			if lost: order.at = BASES[active]
+			buys = 1 if lost else 2 + players[active].support.count("Mobile Workshop")
+			offers.clear()
+			shop_tier = 0
+			shop_purchases = 0
+			shop_sold = false
+			shop_fallback = lost
+			phase = "shop"
+			note = "Forward Shop lost. One buy at base." if lost else ""
+		"Mobilize":
+			note = ""
+			phase = "move"
+	return true
+
+func _produce(seat: int) -> int:
+	var player: Dictionary = players[seat]
+	var gain: int = 1 + player.support.count("Moisture Harvester") + int(control(0) == seat)
+	if "Moisture Harvester" in player.support:
+		for unit in player.units:
+			if unit.name == "Dew Collector": gain += 1
+	player.arm += player.support.count("Smithy") + player.support.count("Training Yard")
+	player.sh += player.support.count("Dowser's Bathhouse")
+	gain += player.support.count("Wind Farm") * 2
+	for card in player.support.duplicate():
+		if card in ["Drifter Camp", "Training Yard"] and at(seat, BASES[seat]).size() < CAP:
+			add_unit(seat, "Drifter", BASES[seat])
+		if card == "Altar of Sublimation" and _sacrifice_highest(seat): gain += 4
+	player.water += gain
+	return gain
+
+func shop_access(tier: int) -> bool:
+	return tier >= 1 and tier <= int(players[active].unlocked_tier)
+
+func upgrade_cost() -> int:
+	return UPGRADE_COSTS.get(int(players[active].unlocked_tier) + 1, 0)
+
+func can_upgrade_shop() -> bool:
+	var cost := upgrade_cost()
+	return phase == "shop" and shop_tier == 0 and not shop_sold and not shop_fallback and cost > 0 and players[active].water >= cost
+
+func upgrade_shop() -> bool:
+	if not can_upgrade_shop(): return false
+	var player: Dictionary = players[active]
+	player.water -= upgrade_cost()
+	player.unlocked_tier += 1
+	note = "%s upgraded to Tier %d." % [SEATS[active], player.unlocked_tier]
+	finish_order()
+	return true
+
+func choose_shop_tier(tier: int) -> bool:
+	if phase != "shop" or shop_tier != 0 or not shop_access(tier): return false
+	shop_tier = tier
+	var deck: Array = supplies[tier - 1]
+	for draw in mini(5 + players[active].support.count("The Fence"), deck.size()): offers.append(deck.pop_front())
+	return true
+
+func shop_offers() -> Array:
+	if shop_tier == 0: return []
+	var result := offers.duplicate()
+	if shop_tier == 1: result.append("Moisture Harvester")
+	if "Ration Line" in players[active].support: result.append("Drifter")
+	return result
+
+func shop_price(name: String) -> int:
+	var discount: int = players[active].support.count("The Fence") if shop_purchases == 0 else 0
+	return maxi(0, int(cards[name].cost) - discount)
+
+func buy(index: int, replace_id: = -1) -> bool:
+	if phase != "shop" or buys <= 0: return false
+	var available := shop_offers()
+	if index < 0 or index >= available.size(): return false
+	var card: Dictionary = cards[available[index]]
+	var player: Dictionary = players[active]
+	var cost := shop_price(card.name)
+	if player.water < cost: return false
+	match card.kind:
+		"unit":
+			var roster := at(active, order.at)
+			if roster.size() >= CAP:
+				var replacements := roster.filter( func(unit): return unit.id == replace_id)
+				if replacements.is_empty(): return false
+				_remove(active, replacements[0], false)
+			add_unit(active, card.name, order.at)
+		"support":
+			if player.support.size() >= CAP:
+				if replace_id < 0 or replace_id >= player.support.size(): return false
+				player.discard.append(player.support.pop_at(replace_id))
+			player.support.append(card.name)
+			if card.name == "Dowser's Blessing":
+				player.arm += 1
+				player.sh += 1
+		"gear": player.gear.append(card.name)
+	player.water -= cost
+	shop_purchases += 1
+	buys -= 1
+	if index < offers.size(): offers.remove_at(index)
+	note = "%s bought %s." % [SEATS[active], card.name]
+	return true
+
+func sell(unit_id: int) -> bool:
+	if phase != "shop": return false
+	var player: Dictionary = players[active]
+	for unit in at(active, BASES[active]) + player.recover:
+		if unit.id == unit_id:
+			_remove(active, unit, false)
+			shop_sold = true
+			var income: int = 1 + player.support.count("The Bazaar")
+			player.water += income
+			player.arm += player.support.count("Scrapyard")
+			note = "Sold %s for %d water." % [unit.name, income]
+			return true
+	return false
+
+func origins(seat: int, destination: int) -> Array:
+	return players[seat].units.filter( func(unit):
+		return unit.at == BASES[seat] or (unit.at < 3 and absi(unit.at - destination) == 1))
+
+func move(ids: Array, keep: Array = []) -> bool:
+	if phase != "move" or ids.is_empty() or ids.size() > CAP: return false
+	var army := origins(active, order.at).filter( func(unit): return unit.id in ids)
+	if army.size() != ids.size(): return false
+	var enemy := at(1 - active, order.at)
+	if not enemy.is_empty():
+		battle = {"at": order.at, "attacker": active, "armies": [[], []]}
+		battle.armies[active] = army
+		battle.armies[1 - active] = enemy
+		phase = "formation"
+		return true
+	var combined := at(active, order.at) + army
+	if combined.size() > CAP:
+		if keep.size() != CAP or combined.filter( func(unit): return unit.id in keep).size() != CAP: return false
+		for unit in combined:
+			if unit.id not in keep: _remove(active, unit, true)
+		combined = combined.filter( func(unit): return unit.id in keep)
+	for unit in combined: unit.at = order.at
+	note = "%s moved to %s." % [SEATS[active], location_name(order.at)]
+	finish_order()
+	return true
+
+func _remove(seat: int, unit: Dictionary, defeated: bool) -> void :
+	var player: Dictionary = players[seat]
+	player.units.erase(unit)
+	player.recover.erase(unit)
+	if defeated and unit.name != "Drifter":
+		if phase == "battle" and "Infirmary Tent" in player.support and at(seat, BASES[seat]).size() < CAP:
+			unit.at = BASES[seat]
+			player.units.append(unit)
+		else: player.recover.append(unit)
+	else:
+		if unit.name != "Drifter": player.discard.append(unit.name)
+		if not unit.gear.is_empty(): player.gear.append(unit.gear)
+
+func finish_order() -> void :
+	if phase == "shop":
+		if shop_tier > 0: supplies[shop_tier - 1].append_array(offers)
+		offers.clear()
+	produce_moves = 0
+	phase = "resolve"
+	order = {}
+	active = 1 - active
+	_skip_blocked()
+
+func battle_bonuses(seat: int) -> Dictionary:
+	var amount := {"arm": 0, "sh": 0}
+	match fields[battle.at].name:
+		"The Ribs":
+			if seat == battle.attacker and battle.armies[seat].size() <= 2: amount.arm = 2
+		"The Yard": amount.arm = 1
+		"The Great Crossing":
+			if seat != battle.attacker: amount.sh = 1
+	return amount
+
+func enter_battle(formations: Array) -> Dictionary:
+	var state := {"map_mode": true, "first": first, "round": round_number, "raid": false,
+		"raid_attacker": battle.attacker, "players": [{"caravan": {}}, {"caravan": {}}],
+		"labels": SEATS, "scores": scores, "phase": "battle"}
+	state.battlefield = location_name(battle.at)
+	for seat in 2:
+		var player: Dictionary = players[seat]
+		var pool: Array = player.gear.duplicate()
+		var bonus := battle_bonuses(seat)
+		for unit in battle.armies[seat]:
+			if not unit.gear.is_empty(): pool.append(unit.gear)
+		var spent := {"arm": 0, "sh": 0}
+		for entry in formations[seat]:
+			var unit: Dictionary = battle.armies[seat].filter( func(candidate): return candidate.id == entry.map_id)[0]
+			unit.gear = entry.get("gear", "")
+			pool.erase(unit.gear)
+			for token in spent: spent[token] += entry.get(token, 0)
+		player.gear = pool
+		for token in spent: player[token] -= maxi(0, spent[token] - bonus[token])
+	state.battle = Battle.new().resolve(state, formations, combat)
+	phase = "battle"
+	return state
+
+func finish_battle(result: Dictionary) -> void :
+	if phase != "battle": return
+	var field: int = battle.at
+	var attacker: int = battle.attacker
+	for seat in 2:
+		var survivor_ids: Array = result.map_survivors[seat].map( func(unit): return unit.map_id)
+		var retained_gear := []
+		for survivor in result.map_survivors[seat]:
+			if not survivor.gear.is_empty(): retained_gear.append(survivor.gear)
+		var inherited := retained_gear.duplicate()
+		for unit in battle.armies[seat]:
+			if unit.id in survivor_ids: inherited.erase(unit.gear)
+		for unit in battle.armies[seat]:
+			if unit.id not in survivor_ids:
+				if unit.gear == "Heirloom Blade" and unit.gear in inherited:
+					inherited.erase(unit.gear)
+					unit.gear = ""
+				_remove(seat, unit, true)
+			else:
+				for survivor in result.map_survivors[seat]:
+					if survivor.map_id == unit.id: unit.gear = survivor.gear
+				if seat == attacker and result.winner == attacker: unit.at = field
+		for survivor in result.map_survivors[seat]:
+			if survivor.map_id < 0 and result.winner == seat and at(seat, field).size() < CAP:
+				var token := add_unit(seat, "Drifter", field)
+				token.gear = survivor.gear
+	note = result.reason
+	battle.clear()
+	finish_order()
+
+func _score_round() -> void :
+	round_points.clear()
+	for location in fields.size():
+		var seat := control(location)
+		var points := int(fields[location].vp) if seat >= 0 else 0
+		round_points.append({"at": location, "seat": seat, "points": points})
+		if seat >= 0: scores[seat] += points
+	if scores[0] != scores[1] and maxi(scores[0], scores[1]) >= target:
+		winner = 0 if scores[0] > scores[1] else 1
+	phase = "score"
+
+func recovering(seat: int) -> Array:
+	return at(seat, BASES[seat]) + players[seat].recover
+
+func next_round(keep: Array = []) -> bool:
+	if phase != "score" or winner >= 0: return false
+	var home := recovering(0)
+	if home.size() > CAP and (keep.size() != CAP or home.filter( func(u): return u.id in keep).size() != CAP): return false
+	for seat in 2:
+		var candidates := recovering(seat)
+		var choices := keep if seat == 0 else strongest(candidates, CAP).map( func(u): return u.id)
+		for unit in candidates:
+			if candidates.size() > CAP and unit.id not in choices:
+				_remove(seat, unit, false)
+			elif unit in players[seat].recover:
+				players[seat].recover.erase(unit)
+				unit.at = BASES[seat]
+				players[seat].units.append(unit)
+	first = 1 - first
+	_begin_round()
+	return true
+
+func _begin_round() -> void :
+	round_number += 1
+	active = first
+	phase = "planning"
+	note = ""
+	for seat in 2:
+		var player: Dictionary = players[seat]
+		var income := 3
+		for unit in player.units:
+			if unit.name == "Sellsword": income -= 1
+		player.water += maxi(0, income)
+		player.orders = {"Shop": 2, "Mobilize": 2, "Produce": 2}
+
+func strongest(units: Array, limit: = CAP) -> Array:
+	var ranked := units.duplicate()
+	ranked.sort_custom( func(a, b): return strength(a) > strength(b))
+	return ranked.slice(0, limit)
+
+func strength(unit: Dictionary) -> int:
+	return int(cards[unit.name].power) + (int(cards[unit.gear].power) if cards.has(unit.gear) else 0)
+
+func can_produce_shift(unit_id: int, destination: int) -> bool:
+	if phase != "produce_move" or destination < 0 or destination >= stacks.size(): return false
+	if control(destination) != active or at(active, destination).size() >= CAP: return false
+	return players[active].units.any( func(unit): return unit.id == unit_id and unit.at != destination)
+
+func produce_shift(unit_id: int, destination: int) -> bool:
+	if not can_produce_shift(unit_id, destination): return false
+	for unit in players[active].units:
+		if unit.id == unit_id:
+			unit.at = destination
+			produce_moves -= 1
+			if produce_moves == 0: finish_order()
+			return true
+	return false
+
+func _sacrifice_highest(seat: int) -> bool:
+	var player: Dictionary = players[seat]
+	var best := int(cards["Altar of Sublimation"].cost) - 1
+	var picked := {}
+	for unit in player.units + player.recover:
+		if int(cards[unit.name].cost) > best:
+			best = int(cards[unit.name].cost)
+			picked = {"unit": unit}
+	for zone in ["support", "gear"]:
+		for index in player[zone].size():
+			var name: String = player[zone][index]
+			var cost := int(cards[name].cost)
+			if cost > best:
+				best = cost
+				picked = {"zone": zone, "index": index}
+	if picked.has("unit"): _remove(seat, picked.unit, false)
+	elif picked.has("zone"): player.discard.append(player[picked.zone].pop_at(picked.index))
+	else: return false
+	return true

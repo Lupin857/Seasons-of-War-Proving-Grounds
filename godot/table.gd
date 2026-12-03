@@ -11,80 +11,84 @@ signal inspect_owned(card_name: String)
 signal transfer_card(card_name: String, role: String)
 signal inspect_pile(seat: int, pile: String)
 
-const RUG_SIZE := Vector2(16.45, 5.27)
-const RAIL_SIZE := Vector2(12.12,2.02)
-const CARAVAN_PITCH := 1.38
-const TABLE_TOP := 0.073
-const RUG_HOME_X := -2.82
-const SAND_TOP := -0.015
-const REST := 0.109
-const GOLD := Color("#d2b071")
+const RUG_SIZE: = Vector2(16.45, 5.27)
+const RAIL_SIZE: = Vector2(12.12, 2.02)
+const CARAVAN_PITCH: = 1.38
+const TABLE_TOP: = 0.073
+const RUG_HOME_X: = -2.82
+const SAND_TOP: = -0.015
+const REST: = 0.109
+const GOLD: = Color("#d2b071")
 
 @onready var cam: Camera3D = $Camera
-var overview_position := Vector3.ZERO
-var overview_fov := 40.0
-var zoom_level := 1.0
+var overview_position: = Vector3.ZERO
+var overview_fov: = 40.0
+var zoom_level: = 1.0
 var fingers: Dictionary = {}
-var pinching := false
-var rug := MeshInstance3D.new()
+var pinching: = false
+var rug: = MeshInstance3D.new()
 var rug_binding: MeshInstance3D
 var slot_meshes: Dictionary = {}
-var market := Node3D.new()
-var stock := Node3D.new()
-var furniture := Node3D.new()
-var state := {}
-var faces := {}
-var picks := []
+var market: = Node3D.new()
+var stock: = Node3D.new()
+var furniture: = Node3D.new()
+var state: = {}
+var faces: = {}
+var picks: = []
 var card_targets: Array[Dictionary] = []
-var modal_blocks_table := false
-var coin_heaps := {}
-var stock_nodes := {}
+var modal_blocks_table: = false
+var coin_heaps: = {}
+var stock_nodes: = {}
 var phase_seats: Array[Dictionary] = []
-var seat_fold_materials := {}
-var seat_fold := 0.0
-var shoes := []
-var supply_bases := []
+var seat_fold_materials: = {}
+var seat_fold: = 0.0
+var shoes: = []
+var supply_bases: = []
 var discard_group: Node3D
 var surface_mat: ShaderMaterial
 var held: Node3D
-var held_id := ""
-var start_mouse := Vector2.ZERO
-var mouse := Vector2.ZERO
-var anchor := Vector3.ZERO
-var home := Vector3.ZERO
-const PRESS_LIFT := .24
-const DRAG_THRESHOLD := 9.0
-var lift := 0.0
-var dragged := false
-var hover_point := Vector2.INF
+var held_id: = ""
+var start_mouse: = Vector2.ZERO
+var mouse: = Vector2.ZERO
+var anchor: = Vector3.ZERO
+var home: = Vector3.ZERO
+const PRESS_LIFT: = 0.24
+const DRAG_THRESHOLD: = 9.0
+var lift: = 0.0
+var dragged: = false
+var hover_point: = Vector2.INF
 var hovered_card: Node3D
-var pickup_orientation := Quaternion.IDENTITY
-var pickup_blend := 0.0
-var lean := Vector2.ZERO
-var last_pointer := Vector2.ZERO
-var interaction_enabled := true
-var busy := false
-var epoch := 0
-var pending_id := ""
+var pickup_orientation: = Quaternion.IDENTITY
+var pickup_scale: = Vector3.ONE
+var pickup_blend: = 0.0
+var lean: = Vector2.ZERO
+var last_pointer: = Vector2.ZERO
+var interaction_enabled: = true
+var busy: = false
+var epoch: = 0
+var pending_id: = ""
 var opening_tween: Tween
-var contact_sound := AudioStreamPlayer.new()
-var drop_outline := Node3D.new()
-var contacts := preload("res://table_contacts.gd").new()
+var contact_sound: = AudioStreamPlayer.new()
+var drop_outline: = Node3D.new()
+var contacts: = preload("res://table_contacts.gd").new()
 @onready var sun: DirectionalLight3D = $Sun
 
+var map_view: = false
+var sand_surface: MeshInstance3D
+var map_drag_card: MeshInstance3D
 var web_document
 var web_window
 var web_move_callback
 var web_cancel_callback
 var web_release_callback
 
-func _ready() -> void:
+func _ready() -> void :
 	add_child(contact_sound)
-	# Match the playtest's projected printed stock with a real camera.
-	var elevation := deg_to_rad(90.0-22.45)
-	overview_position = Vector3(0,REST+39.47*sin(elevation),39.47*cos(elevation))
-	cam.rotation.x = -elevation
-	rug.position = Vector3(RUG_HOME_X,TABLE_TOP,-.21)
+
+	var elevation: = deg_to_rad(90.0 - 22.45)
+	overview_position = Vector3(0, REST + 39.47 * sin(elevation), 39.47 * cos(elevation))
+	cam.rotation.x = - elevation
+	rug.position = Vector3(RUG_HOME_X, TABLE_TOP, - 0.21)
 	_fit_camera()
 	get_viewport().size_changed.connect(_fit_camera)
 	get_window().mouse_exited.connect(_pointer_left_table)
@@ -95,35 +99,35 @@ func _ready() -> void:
 	add_child(rug)
 	add_child(market)
 	add_child(stock)
-	var sand := _material("#bec0cf", "bazaar-sand")
-	_plane(furniture, Vector3(0,SAND_TOP,0), Vector2(24,15), sand)
+	var sand: = _material("#bec0cf", "bazaar-sand")
+	sand_surface = _plane(furniture, Vector3(0, SAND_TOP, 0), Vector2(24, 15), sand)
 	surface_mat = _rug_material()
-	var binding := _material("#583428")
-	rug_binding = _box(rug,Vector3(0,-.046,0),Vector3(RUG_SIZE.x-.008,.085,RUG_SIZE.y-.008),binding)
+	var binding: = _material("#583428")
+	rug_binding = _box(rug, Vector3(0, - 0.046, 0), Vector3(RUG_SIZE.x - 0.008, 0.085, RUG_SIZE.y - 0.008), binding)
 	_rug_at(1.0)
 	apply_visual_tuning(tuning)
 
-func _connect_web_pointer() -> void:
+func _connect_web_pointer() -> void :
 	if not OS.has_feature("web"): return
 	web_document = JavaScriptBridge.get_interface("document")
 	web_window = JavaScriptBridge.get_interface("window")
 	if web_document == null or web_window == null: return
-	# The Web export may report the engine's cached button mask after a
-	# mouse-up happens off canvas. The DOM event carries the actual buttons.
-	web_move_callback = JavaScriptBridge.create_callback(func(args):
-		if is_instance_valid(held) and touch_index<0 and not args.is_empty():
+
+
+	web_move_callback = JavaScriptBridge.create_callback( func(args):
+		if not map_view and is_instance_valid(held) and touch_index < 0 and not args.is_empty():
 			if not (int(args[0].buttons) & 1): _cancel())
-	web_cancel_callback = JavaScriptBridge.create_callback(func(_args):
+	web_cancel_callback = JavaScriptBridge.create_callback( func(_args):
 		_leave_table()
 		if is_instance_valid(held): _cancel())
-	web_release_callback = JavaScriptBridge.create_callback(func(args):
-		if is_instance_valid(held) and touch_index<0 and not args.is_empty() and int(args[0].button)==0:
+	web_release_callback = JavaScriptBridge.create_callback( func(args):
+		if not map_view and is_instance_valid(held) and touch_index < 0 and not args.is_empty() and int(args[0].button) == 0:
 			var target = args[0].target
-			if target==null or str(target.tagName)!="CANVAS": _cancel())
-	web_document.addEventListener("mousemove",web_move_callback,true)
-	web_document.addEventListener("mouseup",web_release_callback,true)
-	web_document.addEventListener("pointercancel",web_cancel_callback,true)
-	web_window.addEventListener("blur",web_cancel_callback,true)
+			if target == null or str(target.tagName) != "CANVAS": _cancel())
+	web_document.addEventListener("mousemove", web_move_callback, true)
+	web_document.addEventListener("mouseup", web_release_callback, true)
+	web_document.addEventListener("pointercancel", web_cancel_callback, true)
+	web_window.addEventListener("blur", web_cancel_callback, true)
 
 func apply_visual_tuning(values: Dictionary) -> void:
 	tuning = Tuning.clean(values)
@@ -644,8 +648,9 @@ func inspection_source(offer_id: String, card_name: String) -> Dictionary:
 
 func _rest_pose(node: Node3D) -> Transform3D:
 	if node.has_meta("offer_rest"): return node.get_meta("offer_rest")
-	var pose := node.global_transform
-	pose.origin = node.get_meta("home",pose.origin)
+	if node.has_meta("slot_pose"): return node.get_meta("slot_pose")
+	var pose: = node.global_transform
+	pose.origin = node.get_meta("home", pose.origin)
 	if node.has_meta("rest_rot"):
 		pose.basis = Basis.from_euler(node.get_meta("rest_rot"))
 	return pose
@@ -685,15 +690,16 @@ func inspector_drop_at(screen: Vector2) -> String:
 			return "Offense" if pick.pile=="attack" else "Defense"
 	return "own" if _own_row_contains(pos) else ""
 
-func inspection_targets(show_guides: bool, can_buy: bool, can_sell: bool) -> void:
+func inspection_targets(show_guides: bool, can_buy: bool, can_sell: bool) -> void :
+	if map_view: return
 	drop_outline.hide()
 	if is_instance_valid(fan): fan.hide_targets()
 	if not show_guides: return
 	if can_sell:
-		if is_instance_valid(fan): fan.show_targets(picks,held_owner,fan_role)
-		_show_target(_discard_pos()+Vector3.UP*.32,_discard_size())
+		if is_instance_valid(fan): fan.show_targets(picks, held_owner, fan_role)
+		_show_target(_discard_pos() + Vector3.UP * 0.32, _discard_size())
 	elif can_buy:
-		_show_target(Vector3(.08,.09,_owner_pos(int(state.turn),"water").z),RAIL_SIZE)
+		_show_target(Vector3(0.08, 0.09, _owner_pos(int(state.turn), "water").z), RAIL_SIZE)
 
 func inspection_handoff(node: Node3D, screen: Vector2) -> void:
 	if not is_instance_valid(node): return
@@ -754,16 +760,16 @@ func _show_target(center: Vector3, extent: Vector2) -> void:
 func _own_row_contains(pos: Vector3) -> bool:
 	return absf(pos.x-.08)<=RAIL_SIZE.x*.5 and absf(pos.z-_owner_pos(int(state.turn),"water").z)<=RAIL_SIZE.y*.5
 
-func _start_hold(node: Node3D, pos: Vector2, id: String, owned_name: String = "") -> void:
-	var rest := _rest_pose(node)
-	base_rotation = rest.basis.get_euler()
+func _start_hold(node: Node3D, pos: Vector2, id: String, owned_name: String = "") -> void :
+	var rest: = _rest_pose(node)
+	base_rotation = rest.basis.orthonormalized().get_euler()
 	if hovered_card == node:
 		hovered_card = null
 	else:
 		_show_hover(null)
 	_stop_card_motion(node)
 	if is_instance_valid(fan): fan.stop_shift(node)
-	handoff_pending=false
+	handoff_pending = false
 
 	held = node
 	held_id = id
@@ -771,13 +777,14 @@ func _start_hold(node: Node3D, pos: Vector2, id: String, owned_name: String = ""
 	home = rest.origin
 	start_mouse = pos
 	mouse = pos
-	var plane := Plane(node.global_basis.y.normalized(),node.to_global(Vector3.UP*CARD_THICKNESS*.5))
-	var hit = plane.intersects_ray(cam.project_ray_origin(pos),cam.project_ray_normal(pos))
-	anchor = node.to_local(hit) if hit!=null else Vector3.ZERO
+	var plane: = Plane(node.global_basis.y.normalized(), node.to_global(Vector3.UP * CARD_THICKNESS * 0.5))
+	var hit = plane.intersects_ray(cam.project_ray_origin(pos), cam.project_ray_normal(pos))
+	anchor = node.to_local(hit) if hit != null else Vector3.ZERO
 	last_pointer = pos
 	lean = Vector2.ZERO
-	lift = maxf(0.0,node.global_position.y-home.y)
-	pickup_orientation = node.global_basis.get_rotation_quaternion()
+	lift = maxf(0.0, node.global_position.y - home.y)
+	pickup_orientation = node.global_basis.orthonormalized().get_rotation_quaternion()
+	pickup_scale = node.global_basis.get_scale()
 	pickup_blend = 1.0
 	dragged = false
 	_update_hold()
@@ -884,47 +891,58 @@ func _notification(what: int) -> void:
 		pinching = false
 		if is_instance_valid(held): _cancel()
 
-func _stop_card_motion(card: Node3D) -> void:
+func _stop_card_motion(card: Node3D) -> void :
 	if card.has_meta("returning_to_slot"): card.remove_meta("returning_to_slot")
-	var motion: Tween = card.get_meta("table_motion",null) if card.has_meta("table_motion") else null
+	if card.has_meta("rejection"): card.remove_meta("rejection")
+	var motion: Tween = card.get_meta("table_motion", null) if card.has_meta("table_motion") else null
 	if motion and motion.is_valid(): motion.kill()
 	if card.has_meta("table_motion"): card.remove_meta("table_motion")
 
-func _move_card_to(card: Node3D, destination: Transform3D, duration: float, float_home: bool = false) -> void:
+func _move_card_to(card: Node3D, destination: Transform3D, duration: float, float_home: bool = false) -> Tween:
 	_stop_card_motion(card)
-	var start := card.global_position
-	var from := card.global_basis.get_rotation_quaternion()
-	var to := destination.basis.get_rotation_quaternion()
-	var slot_bottom := _rest_pose(card).origin.y-CARD_THICKNESS*.5
-	var motion := GameMotion.tween(self).bind_node(card)
-	card.set_meta("table_motion",motion)
-	if float_home: card.set_meta("returning_to_slot",true)
-	motion.tween_method(func(t: float):
-		var eased := smoothstep(0.0,1.0,t)
-		var position := start.lerp(destination.origin,eased)
-		var turn := eased
+	var start: = card.global_position
+	var from: = card.global_basis.orthonormalized().get_rotation_quaternion()
+	var to: = destination.basis.orthonormalized().get_rotation_quaternion()
+	var start_scale: = card.global_basis.get_scale()
+	var end_scale: = destination.basis.get_scale()
+	var slot_bottom: = _rest_pose(card).origin.y - CARD_THICKNESS * 0.5
+	var motion: = GameMotion.tween(self).bind_node(card)
+	card.set_meta("table_motion", motion)
+	if float_home: card.set_meta("returning_to_slot", true)
+	motion.tween_method( func(t: float):
+		var eased: = smoothstep(0.0, 1.0, t)
+		var position: = start.lerp(destination.origin, eased)
+		var turn: = eased
 		if float_home:
-			# Cross the table in the air, then lower into the slot as the turn finishes.
-			position = start.lerp(destination.origin,smoothstep(0.0,.91,t))
-			position.y = lerpf(start.y,destination.origin.y,smoothstep(.25,1.0,t))
-			turn = smoothstep(.04,.91,t)
-		var orientation := Basis(from.slerp(to,turn))
+
+			position = start.lerp(destination.origin, smoothstep(0.0, 0.91, t))
+			position.y = lerpf(start.y, destination.origin.y, smoothstep(0.25, 1.0, t))
+			turn = smoothstep(0.04, 0.91, t)
+		var orientation: = Basis(from.slerp(to, turn)).scaled_local(start_scale.lerp(end_scale, turn))
 		if t < 1.0 and card.has_meta("table_surface"):
-			position.y = maxf(position.y,_minimum_card_height(orientation,slot_bottom))
-		card.global_transform = Transform3D(orientation,position)
-	,0.0,1.0,duration)
-	motion.tween_callback(func():
+			position.y = maxf(position.y, _minimum_card_height(orientation, slot_bottom))
+		card.global_transform = Transform3D(orientation, position)
+	, 0.0, 1.0, duration)
+	motion.tween_callback( func():
 		card.global_transform = destination
 		card.remove_meta("table_motion")
 		if float_home: card.remove_meta("returning_to_slot"))
+	return motion
 
-func _update_hover() -> void:
+func _update_hover() -> void :
 	var target: Node3D
-	if hover_point!=Vector2.INF and interaction_enabled and not (busy or inspector_open or modal_blocks_table or is_instance_valid(fan) or fan_retracting):
-		var viewport := get_viewport()
-		if viewport.get_visible_rect().has_point(hover_point) and viewport.gui_get_hovered_control()==null:
-			target = _pick_table_card(hover_point,true).get("node")
-	_show_hover(target)
+	var pop: = 0.0
+	if hover_point != Vector2.INF and interaction_enabled and not (busy or inspector_open or modal_blocks_table or fan_retracting):
+		var viewport: = get_viewport()
+		if viewport.get_visible_rect().has_point(hover_point) and viewport.gui_get_hovered_control() == null:
+			if is_instance_valid(fan) and fan.ready_for_input:
+				var index: int = fan.slot_at(hover_point)
+				if index >= 0: target = fan.cards[index].node
+				elif is_instance_valid(hovered_card) and _card_under(hovered_card, hover_point): target = hovered_card
+				pop = 18.0
+			elif not is_instance_valid(fan):
+				target = _pick_table_card(hover_point, true).get("node")
+	_show_hover(target, pop)
 
 func set_modal_blocked(blocked: bool) -> void:
 	modal_blocks_table = blocked
@@ -945,49 +963,84 @@ func _camera_face() -> Quaternion:
 func _low_edge_depth(pose: Basis) -> float:
 	return (absf(pose.x.y)*FACE_SIZE.x + absf(pose.z.y)*FACE_SIZE.y)*.5
 
-func _raise_hover(card: Node3D, duration: float) -> void:
-	var rest := _rest_pose(card)
-	var pose := Basis(rest.basis.get_rotation_quaternion().slerp(_camera_face(),float(tuning.hover_facing)))
-	# A facing card needs room for its low edge to stay above the table.
-	var edge_depth := _low_edge_depth(pose)
-	var destination := rest.origin
-	destination.y += edge_depth+float(tuning.hover)
-	_move_card_to(card,Transform3D(pose,destination),duration)
+func _raise_hover(card: Node3D, duration: float, pop: = 0.0) -> void :
+	var rest: = _rest_pose(card)
+	if pop > 0.0:
+		var toward_camera: = (cam.global_position - rest.origin).normalized() * 0.16
+		var up: = cam.global_basis.y * (pop * 2.0 * cam.global_position.distance_to(rest.origin) * tan(deg_to_rad(cam.fov) * 0.5) / get_viewport().get_visible_rect().size.y)
+		_move_card_to(card, rest.translated(up + toward_camera), duration)
+		return
+	var pose: = Basis(rest.basis.get_rotation_quaternion().slerp(_camera_face(), float(tuning.hover_facing)))
 
-func _show_hover(card: Node3D) -> void:
+	var edge_depth: = _low_edge_depth(pose)
+	var destination: = rest.origin
+	destination.y += edge_depth + float(tuning.hover)
+	_move_card_to(card, Transform3D(pose, destination), duration)
+
+func _show_hover(card: Node3D, pop: = 0.0) -> void :
+	if is_instance_valid(card) and (card.has_meta("returning_to_slot") or card.has_meta("rejection")): card = null
 	if hovered_card == card: return
 	if is_instance_valid(hovered_card):
-		_move_card_to(hovered_card,_rest_pose(hovered_card),.20)
+		_move_card_to(hovered_card, _rest_pose(hovered_card), 0.2)
 	hovered_card = card
 	if not is_instance_valid(card): return
-	_raise_hover(card,.20)
+	_raise_hover(card, 0.2, pop)
 
-func _track_drag(point: Vector2) -> void:
+func reject_card_drag(card: Node3D) -> void :
+	if not is_instance_valid(card) or card.has_meta("rejection"): return
+	if hovered_card == card: hovered_card = null
+	var rest: = _rest_pose(card)
+	_stop_card_motion(card)
+	var right: = cam.global_basis.x * 0.13
+	var start: = card.global_transform
+	var shake: = GameMotion.tween(self).bind_node(card)
+	card.set_meta("table_motion", shake)
+	card.set_meta("rejection", true)
+	shake.tween_method( func(t: float):
+		card.global_transform = start.interpolate_with(rest, t).translated(right * GameMotion.rejection_offset(t)),
+		0.0, 1.0, 0.3)
+	shake.tween_callback( func():
+		card.remove_meta("rejection")
+		card.remove_meta("table_motion"))
+
+func _track_drag(point: Vector2) -> void :
 	mouse = point
 	if dragged or point.distance_to(start_mouse) < DRAG_THRESHOLD: return
+	var can_sell: = held_name != "" and fan_role != "discard" and held_owner == int(state.turn)
+	var can_buy: bool = held_id != "" and ( not state.has("legal_buys") or state.legal_buys.has(held_id))
+	if not can_buy and not can_sell:
+		var card: = held
+		_cancel()
+		reject_card_drag(card)
+		return
 	dragged = true
-	var can_sell := held_name!="" and fan_role!="discard" and held_owner==int(state.turn)
-	var can_buy: bool = held_id!="" and (not state.has("legal_buys") or state.legal_buys.has(held_id))
-	inspection_targets(true,can_buy,can_sell)
+	inspection_targets(true, can_buy, can_sell)
 
-func _process(delta: float) -> void:
+func _process(delta: float) -> void :
+	if map_view:
+		if is_instance_valid(map_drag_card):
+			_follow_held(delta)
+		return
 	_restore_idle_market_poses()
-	contacts.update_contacts(rug,RUG_SIZE,sun)
+	contacts.update_contacts(rug, RUG_SIZE, sun)
 	if not is_instance_valid(held):
 		_update_hover()
 		return
 	_track_drag(mouse)
-	var speed := (mouse-last_pointer) / maxf(.001,delta) / maxf(1.0,get_viewport().get_visible_rect().size.y)
-	var target := speed.limit_length(1.0) if dragged else Vector2.ZERO
-	lean = lean.lerp(target,1.0-exp(-delta*tuning.response))
+	_follow_held(delta)
+
+func _follow_held(delta: float) -> void :
+	var speed: = (mouse - last_pointer) / maxf(0.001, delta) / maxf(1.0, get_viewport().get_visible_rect().size.y)
+	var target: = speed.limit_length(1.0) if dragged else Vector2.ZERO
+	lean = lean.lerp(target, 1.0 - exp( - delta * tuning.response))
 	last_pointer = mouse
-	if dragged and held_name!="" and fan_seat==int(state.turn):
+	if not map_view and dragged and held_name != "" and fan_seat == int(state.turn):
 		_preview_fan(mouse)
-	pickup_blend *= exp(-delta*17.0)
-	var orientation := _held_orientation()
+	pickup_blend *= exp( - delta * 17.0)
+	var orientation: = _held_orientation()
 	var requested: float = tuning.lift if dragged else PRESS_LIFT
-	var target_lift := maxf(requested,_low_edge_depth(orientation)+.045)
-	lift = lerpf(lift,target_lift,1.0-exp(-delta*tuning.pickup))
+	var target_lift: = maxf(requested, _low_edge_depth(orientation) + 0.045)
+	lift = lerpf(lift, target_lift, 1.0 - exp( - delta * tuning.pickup))
 	_update_hold()
 
 func _restore_idle_market_poses() -> void:
@@ -1000,13 +1053,13 @@ func _restore_idle_market_poses() -> void:
 			card.global_transform = rest
 
 func _held_orientation() -> Basis:
-	var drift := Quaternion.from_euler(Vector3(
-		deg_to_rad(-lean.y*float(tuning.travel_pitch)),
-		deg_to_rad(-lean.x*float(tuning.side_tip)),
-		deg_to_rad(-lean.x*float(tuning.edge_tip))))
-	var rest := Quaternion.from_euler(base_rotation)
-	var facing := rest.slerp(_camera_face(),float(tuning.drag_facing))
-	return Basis((facing*drift).slerp(pickup_orientation,pickup_blend))
+	var drift: = Quaternion.from_euler(Vector3(
+		deg_to_rad( - lean.y * float(tuning.travel_pitch)),
+		deg_to_rad( - lean.x * float(tuning.side_tip)),
+		deg_to_rad( - lean.x * float(tuning.edge_tip))))
+	var rest: = Quaternion.from_euler(base_rotation)
+	var facing: = rest.slerp(_camera_face(), float(tuning.drag_facing))
+	return Basis((facing * drift).slerp(pickup_orientation, pickup_blend)).scaled_local(pickup_scale)
 
 func _minimum_card_height(orientation: Basis, slot_bottom: float) -> float:
 	# Clear the whole rug while airborne, including when the face straddles
@@ -1024,16 +1077,20 @@ func _update_hold() -> void:
 			position = _project(mouse,safe_height+local_offset.y)-local_offset
 	held.global_transform = Transform3D(orientation,position)
 
-func _settle() -> void:
-	if not is_instance_valid(held): return
-	var destination := _rest_pose(held)
-	var travel := held.global_position.distance_to(destination.origin)
-	var duration := clampf(.21+travel*.024,.21,.40)
+func _settle() -> Tween:
+	if not is_instance_valid(held): return null
+	var destination: = _rest_pose(held)
+	var travel: = held.global_position.distance_to(destination.origin)
+	var duration: = clampf(0.21 + travel * 0.024, 0.21, 0.4)
 	if dragged:
-		duration = clampf(.34+travel*.045,.36,.70)
-	_move_card_to(held,destination,duration*float(tuning.settle),dragged)
+		duration = clampf(0.34 + travel * 0.045, 0.36, 0.7)
+	return _move_card_to(held, destination, duration * float(tuning.settle), dragged)
 
-func _cancel(commit_reorder: bool = false) -> void:
+func _cancel(commit_reorder: bool = false) -> void :
+	if is_instance_valid(map_drag_card):
+		if get_viewport().gui_is_dragging(): get_viewport().gui_cancel_drag()
+		else: end_map_drag()
+		return
 	if is_instance_valid(fan): fan.hide_targets()
 	drop_outline.hide()
 	_finish_fan_reorder(commit_reorder)
@@ -1043,31 +1100,32 @@ func _cancel(commit_reorder: bool = false) -> void:
 	held_name = ""
 	touch_index = -1
 
-func _release(pos: Vector2) -> void:
-	var id := held_id
-	var n := held_name
+func _release(pos: Vector2) -> void :
+	var id: = held_id
+	var n: = held_name
 	_track_drag(pos)
+	if not is_instance_valid(held): return
 	_update_hold()
-	var clicked := not dragged
-	var where := _project(pos,REST)
-	if n!="":
-		var source := held
-		var drop_pose := held.global_transform
-		var can_sell := held_owner==int(state.turn) and held_owner==int(state.get("view_seat",0)) and fan_role!="discard"
-		var target := inspector_drop_at(pos)
-		var transfer := (fan_role=="attack" and target=="Defense") or (fan_role=="defense" and target=="Offense")
-		_cancel(not clicked and can_sell and target!="discard" and _fan_index(pos)>=0)
+	var clicked: = not dragged
+	var where: = _project(pos, REST)
+	if n != "":
+		var source: = held
+		var drop_pose: = held.global_transform
+		var can_sell: = held_owner == int(state.turn) and held_owner == int(state.get("view_seat", 0)) and fan_role != "discard"
+		var target: = inspector_drop_at(pos)
+		var transfer: = (fan_role == "attack" and target == "Defense") or (fan_role == "defense" and target == "Offense")
+		_cancel( not clicked and can_sell and target != "discard" and _fan_index(pos) >= 0)
 		last_owned_source = source
 		last_owned_name = n
 		if clicked:
 			inspect_owned.emit(n)
-		elif can_sell and (target=="discard" or transfer):
-			# Leave the return tween in place until an action takes over. If the
-			# drop is declined, it still has a route back to its original slot.
+		elif can_sell and (target == "discard" or transfer):
+
+
 			handoff_pose = drop_pose
 			handoff_pending = true
-			if target=="discard": sell_card.emit(n)
-			else: transfer_card.emit(n,target)
+			if target == "discard": sell_card.emit(n)
+			else: transfer_card.emit(n, target)
 			handoff_pending = false
 		return
 	if not clicked and _own_row_contains(where):
@@ -1076,8 +1134,8 @@ func _release(pos: Vector2) -> void:
 		held = null
 		held_id = ""
 		buy_offer.emit(id)
-		# A choice or rejection leaves the original face on the mat.
-		if not busy and pending_id==id:
+
+		if not busy and pending_id == id:
 			held = faces.get(id)
 			_cancel()
 			pending_id = ""
@@ -1093,31 +1151,34 @@ func _open_market(on_opened: Callable) -> void:
 	opening_tween.tween_method(_rug_at,.001,1.0,GameMotion.duration("shop_rug",.69)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	opening_tween.tween_callback(_deal_market.bind(on_opened))
 
-func _deal_market(on_opened: Callable) -> void:
+func _deal_market(on_opened: Callable) -> void :
 	market.visible = true
 	opening_tween = create_tween().set_parallel(true)
 	discard_group.position.x = 4.8
-	opening_tween.tween_property(discard_group,"position:x",0.0,.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	for shoe in shoes+supply_bases:
+	opening_tween.tween_property(discard_group, "position:x", 0.0, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	for shoe in shoes + supply_bases:
 		var destination: Vector3 = shoe.position
 		shoe.position.x -= 4.9
-		opening_tween.tween_property(shoe,"position",destination,.40).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	var j := 0
+		opening_tween.tween_property(shoe, "position", destination, 0.4).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var j: = 0
 	var deal_order: Array = state.offers.duplicate()
-	deal_order.sort_custom(func(a,b):
-		if a.side!=b.side: return not a.side
-		if a.slot!=b.slot: return a.slot<b.slot
-		return a.row<b.row)
+	deal_order.sort_custom( func(a, b):
+		if a.side != b.side: return not a.side
+		if a.slot != b.slot: return a.slot < b.slot
+		return a.row < b.row)
+	var deal_count := deal_order.filter(func(offer): return offer.source != "supply").size()
+	var spread := maxi(0, deal_count - 1) * 0.076
 	for o in deal_order:
 		var c: Node3D = faces[o.id]
-		var rest := _offer_pose(o)
-		if o.source=="supply":
+		var rest: = _offer_pose(o)
+		if o.source == "supply":
 			c.position.x -= 4.9
-			_fly(opening_tween,c,rest.origin,.40,.05,rest.basis.get_euler())
+			_fly(opening_tween, c, rest.origin, 0.4, 0.05, rest.basis.get_euler())
 		else:
-			c.position = _shoe_pos(o.row) + Vector3.UP*(.01*j+.06)
+			c.position = _shoe_pos(o.row) + Vector3.UP * (0.01 * j + 0.06)
 			c.rotation.z = 0 if o.side else PI
-			_fly(opening_tween,c,rest.origin,GameMotion.duration("shop_deal",.61),.62,rest.basis.get_euler(),.23+j*.076)
+			var delay := 0.23 + GameMotion.deal_delay(j, deal_count, spread)
+			_fly(opening_tween, c, rest.origin, GameMotion.duration("shop_deal", 0.61), 0.62, rest.basis.get_euler(), delay, true, Vector3.ZERO, true)
 			j += 1
 	opening_tween.chain().tween_callback(_finish_market_opening.bind(on_opened))
 
@@ -1125,40 +1186,40 @@ func _finish_market_opening(on_opened: Callable) -> void:
 	busy = false
 	if on_opened.is_valid(): on_opened.call()
 
-func _pack_market(before: Dictionary, after: Dictionary) -> void:
-	var kept := {}
+func _pack_market(before: Dictionary, after: Dictionary) -> void :
+	var kept: = {}
 	for o in after.offers: kept[o.id] = true
-	var sweep := create_tween().set_parallel(true)
-	sweep.tween_interval(.08)
-	var n := 0
-	var departing := shoes+supply_bases
+	var sweep: = create_tween().set_parallel(true)
+	sweep.tween_interval(0.08)
+	var n: = 0
+	var departing: = shoes + supply_bases
 	for o in before.offers:
 		var card: Node3D = faces.get(o.id)
-		if card==null: continue
+		if card == null: continue
 		_stop_card_motion(card)
-		if o.source=="supply":
+		if o.source == "supply":
 			departing.append(card)
 		elif kept.has(o.id):
-			var target := _shoe_pos(o.row)+Vector3(0,.12+n*.013,0)
-			_fly(sweep,card,target,.48,.38,Vector3(0,PI/2,0),n*.036)
+			var target: = _shoe_pos(o.row) + Vector3(0, 0.12 + n * 0.013, 0)
+			_fly(sweep, card, target, 0.48, 0.38, Vector3(0, PI / 2, 0), n * 0.036, true, Vector3.ZERO, true)
 			departing.append(card)
 			n += 1
 		else:
-			var target := _discard_pos()+Vector3(0,.16+n*.013,0)
-			_fly(sweep,card,target,.48,.45,card.rotation,n*.036)
+			var target: = _discard_pos() + Vector3(0, 0.16 + n * 0.013, 0)
+			_fly(sweep, card, target, 0.48, 0.45, card.rotation, n * 0.036, true, Vector3.ZERO, true)
 			n += 1
 	await sweep.finished
-	var rug_scale := GameMotion.duration("shop_rug",.69)/.69
-	var exit := create_tween().set_parallel(true)
+	var rug_scale: = GameMotion.duration("shop_rug", 0.69) / 0.69
+	var exit: = create_tween().set_parallel(true)
 	for item in departing:
-		exit.tween_property(item,"position:x",_market_exit_x(item,-1),.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	exit.tween_property(discard_group,"position:x",_market_exit_x(discard_group,1),.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		exit.tween_property(item, "position:x", _market_exit_x(item, -1), 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	exit.tween_property(discard_group, "position:x", _market_exit_x(discard_group, 1), 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	for o in before.offers:
-		if o.source!="supply" and not kept.has(o.id) and faces.has(o.id):
+		if o.source != "supply" and not kept.has(o.id) and faces.has(o.id):
 			var card: Node3D = faces[o.id]
-			exit.tween_property(card,"position:x",_market_exit_x(card,1),.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	exit.tween_method(_rug_at,1.0,.001,.66*rug_scale).set_delay(.06*rug_scale)
-	exit.tween_property(rug,"position:x",_market_exit_x(rug,-1),.36*rug_scale).set_delay(.37*rug_scale).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+			exit.tween_property(card, "position:x", _market_exit_x(card, 1), 0.58).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	exit.tween_method(_rug_at, 1.0, 0.001, 0.66 * rug_scale).set_delay(0.06 * rug_scale)
+	exit.tween_property(rug, "position:x", _market_exit_x(rug, -1), 0.36 * rug_scale).set_delay(0.37 * rug_scale).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	await exit.finished
 	market.hide()
 	rug.hide()
@@ -1198,92 +1259,92 @@ func _pay(who: int, cost: int, dest: Vector3, refund: bool = false) -> void:
 		if i==0 and contact_sound.stream!=null: seq.tween_callback(contact_sound.play).set_delay(.31)
 	await seq.finished
 
-func _refill(before: Dictionary, after: Dictionary) -> void:
-	var old := {}
+func _refill(before: Dictionary, after: Dictionary) -> void :
+	var old: = {}
 	for offer in before.offers: old[offer.id] = true
-	var idx := 0
+	var idx: = 0
 	var tween: Tween
 	for offer in after.offers:
 		if old.has(offer.id): continue
-		if tween==null: tween = create_tween().set_parallel(true)
-		var c := _card(market,offer.name,_shoe_pos(offer.row))
+		if tween == null: tween = create_tween().set_parallel(true)
+		var c: = _card(market, offer.name, _shoe_pos(offer.row))
 		c.rotation.z = PI
-		var rest := _offer_pose(offer)
-		_fly(tween,c,rest.origin,.50,.64,rest.basis.get_euler(),idx*.075)
+		var rest: = _offer_pose(offer)
+		_fly(tween, c, rest.origin, 0.5, 0.64, rest.basis.get_euler(), idx * 0.075, true, Vector3.ZERO, true)
 		idx += 1
-	if tween!=null: await tween.finished
+	if tween != null: await tween.finished
 
-func play_action(before: Dictionary, after: Dictionary, action: Dictionary) -> void:
-	if GameMotion.skip_visuals() or not action.get("ok",false):
+func play_action(before: Dictionary, after: Dictionary, action: Dictionary) -> void :
+	if GameMotion.skip_visuals() or not action.get("ok", false):
 		handoff_pending = false
 		show_state(after)
 		return
 	busy = true
-	var use_handoff := handoff_pending
+	var use_handoff: = handoff_pending
 	handoff_pending = false
 	_close_fan()
 	_show_hover(null)
-	var who := int(action.get("who",0))
-	var id := str(action.get("offer_id",""))
-	var card_name := str(action.get("name",""))
-	var role := str(action.get("role",""))
+	var who: = int(action.get("who", 0))
+	var id: = str(action.get("offer_id", ""))
+	var card_name: = str(action.get("name", ""))
+	var role: = str(action.get("role", ""))
 	var dest: Vector3
 	var c: Node3D
 	var seq: Tween
-	if after.get("done",false) and not before.get("done",false):
-		await _pack_market(before,after)
+	if after.get("done", false) and not before.get("done", false):
+		await _pack_market(before, after)
 		show_state(after)
 		return
-	match action.get("kind",""):
+	match action.get("kind", ""):
 		"buy":
 			c = faces.get(id)
-			if c==null: c = _card(market,card_name,_discard_pos())
+			if c == null: c = _card(market, card_name, _discard_pos())
 			_stop_card_motion(c)
 			if use_handoff: c.global_transform = handoff_pose
-			if pending_id!=id and not use_handoff:
-				var read := create_tween()
-				_fly(read,c,c.position+Vector3(0,tuning.lift,-.24*_side(who)),.26,.08,Vector3(-.19,c.rotation.y,.105))
-				read.tween_interval(.18)
+			if pending_id != id and not use_handoff:
+				var read: = create_tween()
+				_fly(read, c, c.position + Vector3(0, tuning.lift, - 0.24 * _side(who)), 0.26, 0.08, Vector3( - 0.19, c.rotation.y, 0.105))
+				read.tween_interval(0.18)
 				await read.finished
-			var sale_pos := c.to_global(Vector3(0,.06,0))
-			await _pay(who,int(action.get("price",0)),sale_pos)
-			var role_key := _role_after(after.players[who],card_name,role)
-			dest = _seat_card_pos(who,role_key,after.players[who],card_name)
+			var sale_pos: = c.to_global(Vector3(0, 0.06, 0))
+			await _pay(who, int(action.get("price", 0)), sale_pos)
+			var role_key: = _role_after(after.players[who], card_name, role)
+			dest = _seat_card_pos(who, role_key, after.players[who], card_name)
 			seq = create_tween()
-			_fly(seq,c,dest,.49,.76,Vector3.ZERO)
+			_fly(seq, c, dest, 0.49, 0.76, Vector3.ZERO, 0.0, true, Vector3.ZERO, true)
 			await seq.finished
-		"sell","transfer":
-			var role_key := _role_after(before.players[who],card_name,role)
-			var start := _seat_card_pos(who,role_key,before.players[who],card_name)
-			var source: Node3D = stock_nodes.get(str(who)+role_key)
-			if source!=null and _pile_cards(before.players[who],role_key).back()==card_name:
+		"sell", "transfer":
+			var role_key: = _role_after(before.players[who], card_name, role)
+			var start: = _seat_card_pos(who, role_key, before.players[who], card_name)
+			var source: Node3D = stock_nodes.get(str(who) + role_key)
+			if source != null and _pile_cards(before.players[who], role_key).back() == card_name:
 				source.hide()
-			c = _card(market,card_name,start)
+			c = _card(market, card_name, start)
 			if use_handoff: c.global_transform = handoff_pose
-			if action.kind=="sell":
-				dest = faces["harvester"].position+Vector3.UP*.035 if card_name=="Moisture Harvester" and faces.has("harvester") else _discard_pos()+Vector3.UP*.18
+			if action.kind == "sell":
+				dest = faces["harvester"].position + Vector3.UP * 0.035 if card_name == "Moisture Harvester" and faces.has("harvester") else _discard_pos() + Vector3.UP * 0.18
 			else:
-				dest = _owner_pos(who,"attack" if action.dest=="Offense" else "defense")+Vector3(0,.14,-.095)
+				dest = _owner_pos(who, "attack" if action.dest == "Offense" else "defense") + Vector3(0, 0.14, - 0.095)
 			seq = create_tween()
-			_fly(seq,c,dest,.45,.66,Vector3.ZERO)
+			_fly(seq, c, dest, 0.45, 0.66, Vector3.ZERO, 0.0, true, Vector3.ZERO, true)
 			await seq.finished
-			if action.kind=="sell": await _pay(who,int(action.get("price",0)),dest,true)
-		"pass","ability":
-			var latest := {}
+			if action.kind == "sell": await _pay(who, int(action.get("price", 0)), dest, true)
+		"pass", "ability":
+			var latest: = {}
 			for o in after.offers: latest[o.id] = o
 			seq = create_tween().set_parallel(true)
-			seq.tween_interval(.15)
+			seq.tween_interval(0.15)
 			for o in before.offers:
 				if not faces.has(o.id): continue
 				c = faces[o.id]
-				if not latest.has(o.id) or o.side!=latest[o.id].side: _stop_card_motion(c)
+				if not latest.has(o.id) or o.side != latest[o.id].side: _stop_card_motion(c)
 				if not latest.has(o.id):
-					_fly(seq,c,_discard_pos()+Vector3.UP*.15,.40,.45,Vector3.ZERO)
-				elif o.side!=latest[o.id].side:
-					var rest := _offer_pose(latest[o.id])
-					_fly(seq,c,rest.origin,.36,.21,rest.basis.get_euler())
+					_fly(seq, c, _discard_pos() + Vector3.UP * 0.15, 0.4, 0.45, Vector3.ZERO, 0.0, true, Vector3.ZERO, true)
+				elif o.side != latest[o.id].side:
+					var rest: = _offer_pose(latest[o.id])
+					_fly(seq, c, rest.origin, 0.36, 0.21, rest.basis.get_euler(), 0.0, true, Vector3.ZERO, true)
 			await seq.finished
-	await _refill(before,after)
+	await _refill(before, after)
 	show_state(after)
 
 func _exit_tree() -> void:
@@ -1295,3 +1356,33 @@ func _exit_tree() -> void:
 	if is_instance_valid(contact_sound):
 		contact_sound.stop()
 		contact_sound.stream = null
+func set_map_view(enabled: bool) -> void :
+	end_map_drag()
+	map_view = enabled
+	set_process_input( not enabled)
+	set_process_unhandled_input( not enabled)
+	rug.visible = not enabled
+	market.visible = not enabled
+	stock.visible = not enabled
+	sand_surface.material_override = _material("#a6a3aa" if enabled else "#bec0cf", "bazaar-sand")
+	if enabled:
+		show()
+		cam.make_current()
+		_reset_zoom()
+
+func begin_map_drag(card: MeshInstance3D, at: Vector2) -> void :
+	end_map_drag()
+	map_drag_card = card
+	_start_hold(map_drag_card, at, "")
+	dragged = true
+
+func end_map_drag(return_home: = true) -> Tween:
+	if not is_instance_valid(map_drag_card): return null
+	var motion: Tween
+	if held == map_drag_card:
+		if return_home: motion = _settle()
+		held = null
+		held_id = ""
+		held_name = ""
+	map_drag_card = null
+	return motion

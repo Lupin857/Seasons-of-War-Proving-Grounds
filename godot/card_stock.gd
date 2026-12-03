@@ -14,15 +14,14 @@ static var edge: StandardMaterial3D
 
 
 static func source_art(card_name: String) -> Texture2D:
-	var original := card_name.get_slice(" → ",0)
-	var path := "res://art/" + original + ".webp"
+	if card_name.begins_with("res://") and ResourceLoader.exists(card_name): return load(card_name)
+	var original: = card_name.get_slice(" → ", 0)
+	var path: = "res://art/" + original + ".webp"
 	if ResourceLoader.exists(path): return load(path)
 	path = "res://art/printed/" + original + ".webp"
 	if ResourceLoader.exists(path): return load(path)
 	return preload("res://art/oasis-back.webp")
 
-
-# All printed stock shares this one physical silhouette, including its shadow.
 static func mesh() -> ArrayMesh:
 	if card_mesh != null: return card_mesh
 	var outline: Array[Vector2] = []
