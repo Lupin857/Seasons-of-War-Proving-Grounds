@@ -1,23 +1,24 @@
 extends RefCounted
 
-const TYPE := preload("res://art/type/Marcellus-Regular.ttf")
-const CREAM := Color("#f7eddb")
-const DARK_INK := Color("#27221a")
-const BRASS := Color("#e5bc77")
-const OXIDE := Color("#1d2723")
-const RULE := Color("#9e855d")
-const SYMBOLS := {
-	"back":"<path d='m14 5-7 7 7 7'/>",
-	"next":"<path d='m9 5 7 7-7 7'/>",
-	"play":"<path d='m7 4 12 8-12 8z'/>",
-	"pause":"<path d='M8 5v14m8-14v14'/>",
-	"end":"<path d='m5 5 10 7-10 7zM19 5v14'/>",
-	"replay":"<path d='M4 10a8 8 0 1 1 1 8M4 4v6h6'/>",
-	"menu":"<path d='M4 6h16M4 12h12M4 18h16'/>",
-	"more":"<circle cx='5' cy='12' r='1'/><circle cx='12' cy='12' r='1'/><circle cx='19' cy='12' r='1'/>",
-	"lock":"<rect x='5' y='10' width='14' height='11' rx='2'/><path d='M8 10V7a4 4 0 0 1 8 0v3m-4 5v2'/>",
+const TYPE: = preload("res://art/type/Marcellus-Regular.ttf")
+const CREAM: = Color("#f7eddb")
+const DARK_INK: = Color("#27221a")
+const BRASS: = Color("#e5bc77")
+const OXIDE: = Color("#1d2723")
+const RULE: = Color("#9e855d")
+const SYMBOLS: = {
+	"back": "<path d='m14 5-7 7 7 7'/>",
+	"zoom": "<circle cx='10' cy='10' r='5.5'/><path d='m14 14 5 5'/>",
+	"next": "<path d='m9 5 7 7-7 7'/>",
+	"play": "<path d='m7 4 12 8-12 8z'/>",
+	"pause": "<path d='M8 5v14m8-14v14'/>",
+	"end": "<path d='m5 5 10 7-10 7zM19 5v14'/>",
+	"replay": "<path d='M4 10a8 8 0 1 1 1 8M4 4v6h6'/>",
+	"menu": "<path d='M4 6h16M4 12h12M4 18h16'/>",
+	"more": "<circle cx='5' cy='12' r='1'/><circle cx='12' cy='12' r='1'/><circle cx='19' cy='12' r='1'/>",
+	"lock": "<rect x='5' y='10' width='14' height='11' rx='2'/><path d='M8 10V7a4 4 0 0 1 8 0v3m-4 5v2'/>",
 }
-static var _icons := {}
+static var _icons: = {}
 
 static func _plate(fill: Color, rim: Color, compact: bool, primary: bool) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()

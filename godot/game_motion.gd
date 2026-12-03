@@ -32,3 +32,9 @@ static func tween(node: Node) -> Tween:
 	var motion := node.create_tween()
 	if skip_visuals(): motion.set_speed_scale(10000.0)
 	return motion
+static func rejection_offset(progress: float) -> float:
+	return sin(progress * TAU * 2.5) * (1.0 - progress)
+
+static func deal_delay(index: int, count: int, spread: float) -> float:
+	var remaining := 1.0 - float(index) / maxi(1, count - 1)
+	return spread * (1.0 - remaining * remaining)

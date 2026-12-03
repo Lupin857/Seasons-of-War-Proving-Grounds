@@ -54,34 +54,34 @@ func _exit_tree() -> void:
 	drop_sound.stop()
 	drop_sound.stream=null
 
-func present(draft: Draft, heading: String, title: String, lock_text: String, miracles: bool, handoff: String = "") -> void:
+func present(draft: Draft, heading: String, title: String, lock_text: String, miracles: bool, handoff: String = "", reference: Dictionary = {}) -> void :
 	add_child(drop_sound)
-	if DisplayServer.get_name()!="headless":
-		drop_sound.stream=preload("res://sounds/drop.wav")
-	drop_sound.volume_db=-10
+	if DisplayServer.get_name() != "headless":
+		drop_sound.stream = preload("res://sounds/drop.wav")
+	drop_sound.volume_db = -10
 	add_child(motion_layer)
-	motion_layer.z_index=30
+	motion_layer.z_index = 30
 	motion_layer.add_child(insertion)
-	insertion.width=3.0
-	insertion.default_color=GOLD
+	insertion.width = 3.0
+	insertion.default_color = GOLD
 	insertion.hide()
-	model=draft
-	glossary=JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
-	caption=heading
-	deck_title=title
-	lock_label=lock_text
-	miracles_enabled=miracles
+	model = draft
+	glossary = reference if not reference.is_empty() else JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
+	caption = heading
+	deck_title = title
+	lock_label = lock_text
+	miracles_enabled = miracles
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_theme_stylebox_override("panel",box(Color.TRANSPARENT,Color.TRANSPARENT,5))
+	add_theme_stylebox_override("panel", box(Color.TRANSPARENT, Color.TRANSPARENT, 5))
 	if handoff.is_empty(): render_editor()
 	else:
-		var center := CenterContainer.new()
+		var center: = CenterContainer.new()
 		add_child(center)
-		var group := VBoxContainer.new()
+		var group: = VBoxContainer.new()
 		center.add_child(group)
-		label(group,caption,18,GOLD)
-		label(group,"Pass the device to "+handoff,32)
-		button(group,"I’m %s, show my army" % handoff,func():
+		label(group, caption, 18, GOLD)
+		label(group, "Pass the device to " + handoff, 32)
+		button(group, "I’m %s, show my army" % handoff, func():
 			remove_child(center)
 			center.queue_free()
 			render_editor())
@@ -334,100 +334,103 @@ func build_pile(side: int, w: float) -> void:
 	pile.custom_minimum_size.y=maxf(shown_height,y+shown_height-band+6)
 
 func card_button(parent: Control, item: Dictionary, pos: Vector2, extent: Vector2, shown_height: float) -> Button:
-	var n: String=item.name
-	var card := Button.new()
-	card.clip_contents=shown_height<extent.y-.01
-	card.flat=true
-	for interaction in ["normal","hover","pressed","disabled"]:
-		card.add_theme_stylebox_override(interaction,StyleBoxEmpty.new())
-	card.position=pos
-	card.set_meta("rest",pos)
-	card.set_meta("item",item)
-	card.size=Vector2(extent.x,shown_height)
-	card.tooltip_text=Draft.TOKENS.get(n,n)
-	card.accessibility_name=card.tooltip_text
+	var n: String = item.name
+	var card: = Button.new()
+	card.clip_contents = shown_height < extent.y - 0.01
+	card.flat = true
+	for interaction in ["normal", "hover", "pressed", "disabled"]:
+		card.add_theme_stylebox_override(interaction, StyleBoxEmpty.new())
+	card.position = pos
+	card.set_meta("rest", pos)
+	card.set_meta("item", item)
+	card.size = Vector2(extent.x, shown_height)
+	card.tooltip_text = Draft.TOKENS.get(n, n)
+	card.accessibility_name = card.tooltip_text
 	parent.add_child(card)
-	var shadow := Panel.new()
-	var edge := box(Color("#34281d"),Color("#56422d"),0)
-	edge.set_corner_radius_all(roundi(extent.x*.05))
-	edge.shadow_color=Color("#20170e80")
-	edge.shadow_size=3
-	edge.shadow_offset=Vector2(1,2)
-	shadow.add_theme_stylebox_override("panel",edge)
-	shadow.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	shadow.size=extent
+	var shadow: = Panel.new()
+	var edge: = box(Color("#34281d"), Color("#56422d"), 0)
+	edge.set_corner_radius_all(roundi(extent.x * 0.05))
+	edge.shadow_color = Color("#20170e80")
+	edge.shadow_size = 3
+	edge.shadow_offset = Vector2(1, 2)
+	shadow.add_theme_stylebox_override("panel", edge)
+	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shadow.size = extent
 	card.add_child(shadow)
-	var print_face := CardPrint.face(Draft.TOKENS.get(n,n),extent,true)
+	var print_face: = _face(n, extent)
 	card.add_child(print_face)
-	card.set_meta("printed_size",extent)
-	var tag := ""
-	if item.side==1 and model.available(n)>1: tag="×%d" % model.available(n)
-	if item.side==0 and item.type=="unit" and model.cards[n].group=="units":
-		var unit: Dictionary=model.deck[item.index]
-		tag="?" if n=="Foolish Wanderer" else str(model.power(unit))
-		if model.level(unit)>1: tag+=" · Lv %d" % model.level(unit)
-	if tag!="":
-		var chip := PanelContainer.new()
-		chip.add_theme_stylebox_override("panel",box(Color("#26302e"),GOLD,3))
-		chip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	card.set_meta("printed_size", extent)
+	var tag: = ""
+	if item.side == 1 and model.available(n) > 1: tag = "×%d" % model.available(n)
+	if item.side == 0 and item.type == "unit" and model.cards[n].group == "units":
+		var unit: Dictionary = model.deck[item.index]
+		tag = "?" if n == "Foolish Wanderer" else str(model.power(unit))
+		if model.level(unit) > 1: tag += " · Lv %d" % model.level(unit)
+	if tag != "":
+		var chip: = PanelContainer.new()
+		chip.add_theme_stylebox_override("panel", box(Color("#26302e"), GOLD, 3))
+		chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		card.add_child(chip)
-		label(chip,tag,15)
-		chip.position=Vector2(extent.x-chip.get_combined_minimum_size().x-5,4)
-	card.pressed.connect(func(): inspect(item))
-	card.set_drag_forwarding(func(grab):
+		label(chip, tag, 15)
+		chip.position = Vector2(extent.x - chip.get_combined_minimum_size().x - 5, 4)
+	card.pressed.connect( func(): inspect(item))
+	card.set_drag_forwarding( func(grab):
 		if locked_for_animation or waiting: return null
-		var ghost := Control.new()
-		var preview := copy_face(card,true)
-		preview.position=-grab
+		if not _has_drag_destination(item):
+			_shake_card(card)
+			return null
+		var ghost: = Control.new()
+		var preview: = copy_face(card, true)
+		preview.position = - grab
 		ghost.add_child(preview)
 		card.set_drag_preview(ghost)
-		begin_drag(card,item,grab)
-		return item,func(at,data): return can_drop(item,at,data,extent),
-		func(at,data): drop(item,at,data,extent))
-	card.mouse_entered.connect(func(): _preview_hover(card))
-	card.mouse_exited.connect(func(): _leave_hover(card))
+		begin_drag(card, item, grab)
+		return item, func(at, data): return can_drop(item, at, data, extent),
+		func(at, data): drop(item, at, data, extent))
+	card.mouse_entered.connect( func(): _preview_hover(card))
+	card.mouse_exited.connect( func(): _leave_hover(card))
 	return card
 
 func set_drop(control: Control, target: Dictionary) -> void:
 	control.set_drag_forwarding(Callable(),func(at,data): return can_drop(target,at,data,Vector2.ZERO),
 		func(at,data): drop(target,at,data,Vector2.ZERO))
 
-func drop(target: Dictionary, at: Vector2, item: Dictionary, extent: Vector2) -> void:
-	var index: int=item.index
-	var n: String=item.name
-	landing=item.duplicate()
-	model.error=""
-	if target.side==1:
-		if index<0:
-			if not target.has("name") or n==target.name: return
-			model.bench_order=model.bench()
+func drop(target: Dictionary, at: Vector2, item: Dictionary, extent: Vector2) -> void :
+	var index: int = item.index
+	var n: String = item.name
+	landing = item.duplicate()
+	model.error = ""
+	if target.side == 1:
+		if index < 0:
+			if not target.has("name") or n == target.name: return
+			model.bench_order = model.bench()
 			model.bench_order.erase(n)
-			var pos := model.bench_order.find(target.name)
-			model.bench_order.insert(maxi(0,pos+int(at.x>extent.x*.5)),n)
-		elif item.type=="attachment": model.detach(n,index)
-		else: model.deck.remove_at(index)
-		landing.index=-1
-		landing.side=1
-	elif item.type=="attachment":
-		if extent==Vector2.ZERO: return
-		if not model.attach(n,int(target.index),index):
+			var pos: = model.bench_order.find(target.name)
+			model.bench_order.insert(maxi(0, pos + int(at.x > extent.x * 0.5)), n)
+		elif item.type == "attachment": model.detach(n, index)
+		elif not model.map_battle: model.deck.remove_at(index)
+		landing.index = -1
+		landing.side = 1
+	elif item.type == "attachment":
+		if extent == Vector2.ZERO: return
+		if not model.attach(n, int(target.index), index):
 			refresh()
 			return
-		landing.index=target.index
-		landing.side=0
+		landing.index = target.index
+		landing.side = 0
 	else:
-		var insert := slot_for(target,at,extent)
-		if index<0:
-			if model.add(n,insert):
-				landing.index=insert
-				landing.side=0
+		var insert: = slot_for(target, at, extent)
+		if index < 0:
+			if model.add(n, insert):
+				landing.index = insert
+				landing.side = 0
 		else:
-			var unit: Dictionary=model.deck.pop_at(index)
-			if index<insert: insert-=1
-			insert=clampi(insert,0,model.deck.size())
-			model.deck.insert(insert,unit)
-			landing.index=insert
-	landed_move=model.error.is_empty()
+			var unit: Dictionary = model.deck.pop_at(index)
+			if index < insert: insert -= 1
+			insert = clampi(insert, 0, model.deck.size())
+			model.deck.insert(insert, unit)
+			landing.index = insert
+	landed_move = model.error.is_empty()
 	refresh()
 
 func refresh() -> void:
@@ -441,78 +444,78 @@ func dismiss() -> void:
 		overlay.queue_free()
 		overlay=null
 
-func inspect(item: Dictionary) -> void:
+func inspect(item: Dictionary) -> void :
 	if locked_for_animation or waiting: return
 	dismiss()
 	if is_instance_valid(action_row): action_row.hide()
-	overlay=ColorRect.new()
-	overlay.color=Color("#121815ee")
+	overlay = ColorRect.new()
+	overlay.color = Color("#121815ee")
 	add_child(overlay)
 	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
+	var center: = CenterContainer.new()
 	overlay.add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel",box(Color("#29332f"),GOLD,14))
+	var panel: = PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", box(Color("#29332f"), GOLD, 14))
 	center.add_child(panel)
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size=Vector2(minf(420.0,size.x-60),minf(580.0,size.y-85))
-	scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED
+	var scroll: = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(minf(420.0, size.x - 60), minf(580.0, size.y - 85))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(scroll)
-	var group := VBoxContainer.new()
-	group.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	var group: = VBoxContainer.new()
+	group.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(group)
-	button(group,"Close",dismiss)
-	if item.type=="help":
-		label(group,"Mobilize",25,GOLD)
-		var help := label(group,"Set your deck in secret. The full card at the bottom fights first. Drag cards to reorder or move them between your deck and the bench. Drag gear and tokens onto a unit, or back to the bench. Tap a card to read it and see its actions.")
-		help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	button(group, "Close", dismiss)
+	if item.type == "help":
+		label(group, "Mobilize", 25, GOLD)
+		var help: = label(group, "Set your deck in secret. The full card at the bottom fights first. Drag cards to reorder or move them between your deck and the bench. Drag gear and tokens onto a unit, or back to the bench. Tap a card to read it and see its actions.")
+		help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		return
-	var n: String=item.name
-	label(group,Draft.TOKENS.get(n,n),22,GOLD)
-	var picture := CardPrint.face(Draft.TOKENS.get(n,n),Vector2.ZERO,true)
-	picture.custom_minimum_size.y=minf(295,size.y*.38)
-	picture.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var n: String = item.name
+	label(group, Draft.TOKENS.get(n, n), 22, GOLD)
+	var picture: = _face(n, Vector2.ZERO)
+	picture.custom_minimum_size.y = minf(295, size.y * 0.38)
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	group.add_child(picture)
-	var description: String={"arm":"+1 power","sh":"Blocks a hit","tr":"+1 level"}.get(n,str(model.cards.get(n,{}).get("text","")))
-	label(group,description).autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	var index: int=item.index
-	if item.type=="miracle":
-		option(group,"Return to hand" if index in model.ready else "Ready miracle",func(): model.toggle_miracle(index))
-	elif item.type=="attachment":
-		if index>=0: option(group,"Return to bench",func(): model.detach(n,index))
+	var description: String = {"arm": "+1 power", "sh": "Blocks a hit", "tr": "+1 level"}.get(n, str(model.cards.get(n, {}).get("text", "")))
+	label(group, description).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var index: int = item.index
+	if item.type == "miracle":
+		option(group, "Return to hand" if index in model.ready else "Ready miracle", func(): model.toggle_miracle(index))
+	elif item.type == "attachment":
+		if index >= 0: option(group, "Return to bench", func(): model.detach(n, index))
 		for i in model.deck.size():
-			if model.cards[model.deck[i].name].group=="units" and i!=index:
-				option(group,"Attach to %d · %s" % [i+1,model.deck[i].name],func(): model.attach(n,i,index))
-	elif index<0: option(group,"Add to deck",func(): model.add(n,0))
+			if model.cards[model.deck[i].name].group == "units" and i != index:
+				option(group, "Attach to %d · %s" % [i + 1, model.deck[i].name], func(): model.attach(n, i, index))
+	elif index < 0: option(group, "Add to deck", func(): model.add(n, 0))
 	else:
-		option(group,"Move to bench",func(): model.deck.remove_at(index))
-		if index>0: option(group,"Move toward front",func():
-			var unit=model.deck.pop_at(index)
-			model.deck.insert(index-1,unit))
-		if index<model.deck.size()-1: option(group,"Move toward back",func():
-			var unit=model.deck.pop_at(index)
-			model.deck.insert(index+1,unit))
-		var u: Dictionary=model.deck[index]
+		if not model.map_battle: option(group, "Move to bench", func(): model.deck.remove_at(index))
+		if index > 0: option(group, "Move toward front", func():
+			var unit = model.deck.pop_at(index)
+			model.deck.insert(index - 1, unit))
+		if index < model.deck.size() - 1: option(group, "Move toward back", func():
+			var unit = model.deck.pop_at(index)
+			model.deck.insert(index + 1, unit))
+		var u: Dictionary = model.deck[index]
 		if u.arm or u.sh or u.tr or u.has("gear"):
-			option(group,"Take off tokens and gear",func():
-				for kind in Draft.TOKENS: u[kind]=0
+			option(group, "Take off tokens and gear", func():
+				for kind in Draft.TOKENS: u[kind] = 0
 				u.erase("gear"))
 
-	var keywords: Array=glossary.cards.get(n,[])
+	var keywords: Array = glossary.cards.get(n, [])
 	if not keywords.is_empty():
-		var terms:=HFlowContainer.new()
+		var terms: = HFlowContainer.new()
 		group.add_child(terms)
-		var definition:=label(group,"",15)
-		definition.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		var definition: = label(group, "", 15)
+		definition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		definition.hide()
 		for key in keywords:
-			var entry: Dictionary=glossary.entries[key]
-			var reveal:=func():
-				definition.text=entry.name+"  "+entry.text
+			var entry: Dictionary = glossary.entries[key]
+			var reveal: = func():
+				definition.text = entry.name + "  " + entry.text
 				definition.show()
-			var term:=button(terms,entry.name,reveal)
-			term.tooltip_text=entry.text
+			var term: = button(terms, entry.name, reveal)
+			term.tooltip_text = entry.text
 			term.mouse_entered.connect(reveal)
 
 func option(group: Control, text: String, action: Callable) -> void:
@@ -527,44 +530,52 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		dismiss()
 		get_viewport().set_input_as_handled()
 
-func _preview_hover(card: Button) -> void:
-	if locked_for_animation or is_instance_valid(dragged_card) or get_viewport_rect().size.x<=640 or get_viewport().gui_is_dragging() or is_instance_valid(overlay): return
-	if is_instance_valid(active_hover) and active_hover!=card: _leave_hover(active_hover)
-	active_hover=card
-	var pile:=card.get_parent()
-	card.set_meta("child_at_rest",card.get_index())
-	pile.move_child(card,pile.get_child_count()-1)
-	card.z_index=5
-	card.rotation=0
-	card.modulate=Color(1.06,1.06,1.06)
-	var rest: Vector2=card.get_meta("rest")
-	var side: int=card.get_meta("item").side
-	var visible_height: float=panels[side].size.y
-	if side==0:
-		var pointer:=Vector2(pile.get_local_mouse_position())
-		var live_y:=clampf(pointer.y-card.size.y*.36,0,maxf(0,visible_height-card.size.y))
-		var above:=minf(0,live_y-rest.y-8)
-		var below:=maxf(0,live_y+card.size.y-rest.y-card.size.x*.24)
+func _preview_hover(card: Button) -> void :
+	if locked_for_animation or is_instance_valid(dragged_card) or get_viewport_rect().size.x <= 640 or get_viewport().gui_is_dragging() or is_instance_valid(overlay): return
+	if is_instance_valid(active_hover) and active_hover != card: _leave_hover(active_hover)
+	active_hover = card
+	var pile: = card.get_parent()
+	card.set_meta("child_at_rest", card.get_index())
+	pile.move_child(card, pile.get_child_count() - 1)
+	card.z_index = 5
+	card.rotation = 0
+	card.modulate = Color(1.06, 1.06, 1.06)
+	var rest: Vector2 = card.get_meta("rest")
+	var side: int = card.get_meta("item").side
+	var visible_height: float = panels[side].size.y
+	if side == 0:
+		var pointer: = Vector2(pile.get_local_mouse_position())
+		var live_y: = clampf(pointer.y - card.size.y * 0.36, 0, maxf(0, visible_height - card.size.y))
+		var above: = minf(0, live_y - rest.y - 8)
+		var below: = maxf(0, live_y + card.size.y - rest.y - card.size.x * 0.24)
 		for other in pile.get_children():
-			if other==card or not other.has_meta("rest"): continue
-			var old: Vector2=other.get_meta("rest")
-			if other is Label and absf(old.y-4-rest.y)<1:
-				other.position.y=live_y+4
-			else: other.position.y=old.y+(above if old.y<=rest.y+4 else below)
-		card.position.y=live_y
-	else: card.position.y=clampf(rest.y-7,0,maxf(0,visible_height-card.size.y))
+			if other == card or not other.has_meta("rest"): continue
+			var old: Vector2 = other.get_meta("rest")
+			var y: = live_y + 4 if other is Label and absf(old.y - 4 - rest.y) < 1 else old.y + (above if old.y <= rest.y + 4 else below)
+			_hover_position(other, Vector2(old.x, y))
+		_hover_position(card, Vector2(rest.x, live_y))
+	else: _hover_position(card, Vector2(rest.x, clampf(rest.y - 7, 0, maxf(0, visible_height - card.size.y))))
 
-func _leave_hover(card: Button) -> void:
-	if card!=active_hover: return
-	active_hover=null
-	card.z_index=0
-	card.rotation=card.get_meta("rotation_at_rest",0.0)
-	card.modulate=Color.WHITE
-	var pile:=card.get_parent()
+func _hover_position(card: Control, point: Vector2, animate: = true) -> void :
+	var prior: Tween = card.get_meta("hover_motion", null)
+	if prior and prior.is_valid(): prior.kill()
+	if animate:
+		var motion: = GameMotion.tween(self).bind_node(card)
+		card.set_meta("hover_motion", motion)
+		motion.tween_property(card, "position", point, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	else: card.position = point
+
+func _leave_hover(card: Button, animate: = true) -> void :
+	if card != active_hover: return
+	active_hover = null
+	card.z_index = 0
+	card.rotation = card.get_meta("rotation_at_rest", 0.0)
+	card.modulate = Color.WHITE
+	var pile: = card.get_parent()
 	if not is_instance_valid(pile): return
-	if card.has_meta("child_at_rest"): pile.move_child(card,mini(card.get_meta("child_at_rest"),pile.get_child_count()-1))
+	if card.has_meta("child_at_rest"): pile.move_child(card, mini(card.get_meta("child_at_rest"), pile.get_child_count() - 1))
 	for other in pile.get_children():
-		if other.has_meta("rest"): other.position=other.get_meta("rest")
+		if other.has_meta("rest"): _hover_position(other, other.get_meta("rest"), animate)
 
 func set_waiting(enabled: bool) -> void:
 	waiting=enabled
@@ -642,10 +653,14 @@ func enter_piles() -> void:
 		locked_for_animation=false
 		if is_instance_valid(lock_button): lock_button.disabled=false)
 
-func flight(anim: Tween, face: Control, destination: Vector2, duration: float, delay: float, lift: float) -> void:
-	var start:=face.position
-	anim.tween_method(func(t: float):
-		face.position=start.lerp(destination,t)+Vector2.UP*sin(PI*t)*lift,0.0,1.0,duration).set_delay(delay)
+func flight(anim: Tween, face: Control, destination: Vector2, duration: float, delay: float, lift: float) -> void :
+	var start: = face.position
+	anim.tween_method( func(t: float):
+		var eased := smoothstep(0.0, 1.0, t)
+		var remaining := 1.0 - eased
+		var arc := sin(PI * t)
+		face.position = start.lerp(destination, 1.0 - remaining * remaining) + Vector2.UP * arc * arc * lift
+		, 0.0, 1.0, duration).set_trans(Tween.TRANS_LINEAR).set_delay(delay)
 
 func _reveal_landed(copy_id: int, card_id: int) -> void:
 	var card=instance_from_id(card_id)
@@ -689,18 +704,34 @@ func gather() -> void:
 			if child is Label: anim.tween_property(child,"modulate:a",0,seconds*.6)
 	await anim.finished
 
-func begin_drag(card: Button, item: Dictionary, grab: Vector2) -> void:
-	if is_instance_valid(active_hover): _leave_hover(active_hover)
+func begin_drag(card: Button, item: Dictionary, grab: Vector2) -> void :
+	if is_instance_valid(active_hover): _leave_hover(active_hover, false)
 	if is_instance_valid(flyer): flyer.queue_free()
-	dragged_card=card
-	drag_origin=item.duplicate()
-	landing={}
-	landed_move=false
-	grab_delta=grab
-	flyer=copy_face(card,true)
+	dragged_card = card
+	drag_origin = item.duplicate()
+	landing = {}
+	landed_move = false
+	grab_delta = grab
+	flyer = copy_face(card, true)
 	motion_layer.add_child(flyer)
 	flyer.hide()
-	if item.side==0 or model.available(item.name)<=1: card.modulate.a=.25
+	card.modulate.a = 0.0
+
+func _has_drag_destination(item: Dictionary) -> bool:
+	if item.side == 0:
+		return item.type == "attachment" or not model.map_battle or model.deck.size() > 1
+	if model.bench().size() > 1: return true
+	if item.type == "unit": return model.add_error(item.name).is_empty()
+	for index in model.deck.size():
+		if model.attachment_error(item.name, index).is_empty(): return true
+	return false
+
+func _shake_card(card: Button) -> void :
+	if is_instance_valid(active_hover): _leave_hover(active_hover, false)
+	var rest: Vector2 = card.get_meta("rest")
+	var motion: = GameMotion.tween(self).bind_node(card)
+	card.set_meta("hover_motion", motion)
+	motion.tween_method( func(t: float): card.position = rest + Vector2.RIGHT * 8.0 * GameMotion.rejection_offset(t), 0.0, 1.0, 0.3)
 
 func slot_for(target: Dictionary, at: Vector2, extent: Vector2) -> int:
 	var insert: int=target.index
@@ -711,71 +742,72 @@ func slot_for(target: Dictionary, at: Vector2, extent: Vector2) -> int:
 
 func can_drop(target: Dictionary, at: Vector2, data, extent: Vector2) -> bool:
 	if not data is Dictionary or not data.has("side") or locked_for_animation: return false
+	if model.map_battle and target.side == 1 and data.side == 0 and data.type == "unit": return false
 	if not is_instance_valid(dragged_card): return true
-	var slot := {"side":target.side,"index":slot_for(target,at,extent),"name":target.get("name","")}
-	if current_slot==slot: return true
-	current_slot=slot
+	var slot: = {"side": target.side, "index": slot_for(target, at, extent), "name": target.get("name", "")}
+	if current_slot == slot: return true
+	current_slot = slot
 	insertion.hide()
 	for c in cards_on_mat():
-		var item: Dictionary=c.get_meta("item")
-		c.position=c.get_meta("rest")
-		if c!=dragged_card: c.modulate=Color.WHITE
-		if target.side==0 and data.type=="unit" and item.side==0:
-			c.position.y+=-7 if item.index>=slot.index else 7
-		elif target.side==1 and data.side==1 and item.side==1 and item.name!=data.name and item.name==target.get("name",""):
-			c.position.x+=9
-		elif data.type=="attachment" and target.side==0 and extent!=Vector2.ZERO and item.side==0 and item.index==target.index and item.type=="unit":
-			var highlighter := Color("#fff1be") if model.cards[item.name].group=="units" else Color("#db978c")
-			c.modulate=highlighter
-			var corner: Vector2=c.global_position-global_position
-			insertion.points=PackedVector2Array([corner,corner+Vector2(c.size.x,0),corner+c.size,corner+Vector2(0,c.size.y),corner])
+		var item: Dictionary = c.get_meta("item")
+		c.position = c.get_meta("rest")
+		if c != dragged_card: c.modulate = Color.WHITE
+		if target.side == 0 and data.type == "unit" and item.side == 0:
+			c.position.y += -7 if item.index >= slot.index else 7
+		elif target.side == 1 and data.side == 1 and item.side == 1 and item.name != data.name and item.name == target.get("name", ""):
+			c.position.x += 9
+		elif c != dragged_card and data.type == "attachment" and target.side == 0 and extent != Vector2.ZERO and item.side == 0 and item.index == target.index and item.type == "unit":
+			var highlighter: = Color("#fff1be") if model.cards[item.name].group == "units" else Color("#db978c")
+			c.modulate = highlighter
+			var corner: Vector2 = c.global_position - global_position
+			insertion.points = PackedVector2Array([corner, corner + Vector2(c.size.x, 0), corner + c.size, corner + Vector2(0, c.size.y), corner])
 			insertion.show()
-	if data.type=="unit" and target.side==0:
-		var visible_cards: Array=cards_on_mat().filter(func(c): return c.get_meta("item").side==0 and c.get_meta("item").type=="unit")
+	if data.type == "unit" and target.side == 0:
+		var visible_cards: Array = cards_on_mat().filter( func(c): return c.get_meta("item").side == 0 and c.get_meta("item").type == "unit")
 		if not visible_cards.is_empty():
-			var adjacent: Button=visible_cards[clampi(visible_cards.size()-slot.index,0,visible_cards.size()-1)]
-			var point:=adjacent.global_position-global_position
-			if slot.index==0: point.y+=adjacent.size.y
-			insertion.points=PackedVector2Array([point,point+Vector2(adjacent.size.x,0)])
+			var adjacent: Button = visible_cards[clampi(visible_cards.size() - slot.index, 0, visible_cards.size() - 1)]
+			var point: = adjacent.global_position - global_position
+			if slot.index == 0: point.y += adjacent.size.y
+			insertion.points = PackedVector2Array([point, point + Vector2(adjacent.size.x, 0)])
 			insertion.show()
 	return true
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_DRAG_END and is_instance_valid(flyer): finish_drag.call_deferred()
 
-func finish_drag(release_pos := Vector2.INF) -> void:
+func finish_drag(release_pos: = Vector2.INF) -> void :
 	if not is_inside_tree() or not is_instance_valid(flyer): return
-	current_slot={}
+	current_slot = {}
 	insertion.hide()
 	_resize_cards()
-	var key := landing if not landing.is_empty() else drag_origin
+	var key: = landing if not landing.is_empty() else drag_origin
 	var target: Button
 	for c in cards_on_mat():
-		c.position=c.get_meta("rest")
-		c.modulate=Color.WHITE
-		var item: Dictionary=c.get_meta("item")
-		if item.side==key.side and item.index==key.index and item.name==key.name: target=c
-	dragged_card=null
-	var face:=flyer
-	flyer=null
+		c.position = c.get_meta("rest")
+		c.modulate = Color.WHITE
+		var item: Dictionary = c.get_meta("item")
+		if item.side == key.side and item.index == key.index and item.name == key.name: target = c
+	dragged_card = null
+	var face: = flyer
+	flyer = null
 	if not is_instance_valid(target):
 		face.queue_free()
 		return
-	var endpoint:=target.global_position-global_position
-	face.position=(get_local_mouse_position() if release_pos==Vector2.INF else release_pos-global_position)-grab_delta
+	var endpoint: = target.global_position - global_position
+	face.position = (get_local_mouse_position() if release_pos == Vector2.INF else release_pos - global_position) - grab_delta
 	face.show()
-	target.modulate.a=.1
-	var anim:=GameMotion.tween(self).set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	anim.tween_property(face,"position",endpoint,.19)
-	anim.tween_property(face,"rotation",target.rotation,.19)
-	anim.tween_property(face,"size",target.size,.19)
-	var target_id:=target.get_instance_id()
-	var moved := landed_move
-	anim.chain().tween_callback(func():
+	target.modulate.a = 0.0
+	var anim: = GameMotion.tween(self).set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	flight(anim, face, endpoint, 0.22, 0.0, 12.0)
+	anim.tween_property(face, "rotation", target.rotation, 0.22)
+	anim.tween_property(face, "size", target.size, 0.22)
+	var target_id: = target.get_instance_id()
+	var moved: = landed_move
+	anim.chain().tween_callback( func():
 		if moved and drop_sound.stream: drop_sound.play()
 		face.queue_free()
-		var still_here=instance_from_id(target_id)
-		if is_instance_valid(still_here): still_here.modulate=Color.WHITE)
+		var still_here = instance_from_id(target_id)
+		if is_instance_valid(still_here): still_here.modulate = Color.WHITE)
 
 func _touch_target(point: Vector2) -> Button:
 	for side in panels.size():
@@ -788,12 +820,16 @@ func _touch_target(point: Vector2) -> Button:
 				if Rect2(Vector2.ZERO,card.size).has_point(local): return card
 	return null
 
-func _hold_touch(serial: int) -> void:
-	await get_tree().create_timer(.20).timeout
-	if not is_inside_tree() or serial!=touch_serial or touch_scroll or not is_instance_valid(touch_card): return
-	touch_held=true
-	begin_drag(touch_card,touch_card.get_meta("item"),touch_start-touch_card.global_position)
-	flyer.position=touch_last-global_position-grab_delta
+func _hold_touch(serial: int) -> void :
+	await get_tree().create_timer(0.2).timeout
+	if not is_inside_tree() or serial != touch_serial or touch_scroll or not is_instance_valid(touch_card): return
+	if not _has_drag_destination(touch_card.get_meta("item")):
+		_shake_card(touch_card)
+		touch_scroll = true
+		return
+	touch_held = true
+	begin_drag(touch_card, touch_card.get_meta("item"), touch_start - touch_card.global_position)
+	flyer.position = touch_last - global_position - grab_delta
 	flyer.show()
 
 func _input(event: InputEvent) -> void:
@@ -842,3 +878,7 @@ func _input(event: InputEvent) -> void:
 	else: return
 	suppress_emulated_until=Time.get_ticks_msec()+150
 	get_viewport().set_input_as_handled()
+func _face(name: String, extent: Vector2) -> TextureRect:
+	var art: Texture2D
+	if model.map_battle and model.cards.get(name, {}).has("map_art"): art = load(model.cards[name].map_art)
+	return CardPrint.face(Draft.TOKENS.get(name, name), extent, true, art)

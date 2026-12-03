@@ -7,6 +7,7 @@ uniform sampler2D print_art : source_color, filter_linear_mipmap_anisotropic, re
 // Keep mip filtering while sampling the small lettering at table distance.
 uniform float footprint_scale : hint_range(0.5, 1.0) = 0.96;
 uniform float print_contrast : hint_range(0.0, 0.5) = 0.08;
+uniform vec4 print_tint : source_color = vec4(1.0);
 uniform float paper_value : hint_range(0.0, 1.0) = 0.81;
 
 void fragment() {
@@ -23,7 +24,7 @@ void fragment() {
 		textureGrad(print_art, UV - dy, gx, gy).rgb);
 	vec3 print_color = clamp(ink + clamp((ink - surround) * print_contrast, vec3(-0.02), vec3(0.02)), vec3(0.0), vec3(1.0));
 
-	ALBEDO = print_color * (OUTPUT_IS_SRGB ? paper_value : pow(paper_value, 2.2));
+	ALBEDO = print_color * print_tint.rgb * (OUTPUT_IS_SRGB ? paper_value : pow(paper_value, 2.2));
 
 	// Flat stock is matte. When it tilts, the shared sun catches the satin
 	// surface as a broad, low-intensity reflection.

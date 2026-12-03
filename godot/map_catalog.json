@@ -1,0 +1,607 @@
+{
+  "cards": [
+    {
+      "name": "Dew Collector",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "Produce: If you own a Moisture Harvester, gain $1.",
+      "art": "res://art/map/53.webp"
+    },
+    {
+      "name": "Dowser Initiate",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "Reveal: Your charging unit gains +1 Might tokens.",
+      "art": "res://art/map/57.webp"
+    },
+    {
+      "name": "Pipewalker",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 2,
+      "text": "*\"Many leave the Sump in search of a better future; they seldom find it. The Pipewalkers leave the Sump in search of the Oasis... I wonder if they ever miss what they left.\"*",
+      "art": "res://art/map/61.webp"
+    },
+    {
+      "name": "Sellsword",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 4,
+      "text": "You lose 1 Income.",
+      "art": "res://art/map/65.webp"
+    },
+    {
+      "name": "Slinger",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "Reveal: Deal damage equal to my power to the rearmost enemy unit.",
+      "art": "res://art/map/69.webp"
+    },
+    {
+      "name": "Spineless Recruit",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "On My Defeat: A Drifter takes my place and keeps my tokens and gear.",
+      "art": "res://art/map/73.webp"
+    },
+    {
+      "name": "Sump Guardsman",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "Charge: Gain +1 Shield Tokens",
+      "art": "res://art/map/77.webp"
+    },
+    {
+      "name": "Sump Underdog",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 4,
+      "power": 1,
+      "text": "If the enemy charging unit has more power than me, my attacks deal +3/4/5 damage",
+      "art": "res://art/map/81.webp"
+    },
+    {
+      "name": "Ambusher",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 3,
+      "power": 1,
+      "text": "Charge: I gain 2 Might tokens.",
+      "art": "res://art/map/85.webp"
+    },
+    {
+      "name": "Night Watchman",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 3,
+      "power": 1,
+      "text": "While I'm Revealed: When the ally ahead of me is defeated, gain 2 Might tokens.",
+      "art": "res://art/map/88.webp"
+    },
+    {
+      "name": "Novice Soldier",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 3,
+      "power": 1,
+      "text": "While I'm Revealed: When the ally ahead of me attacks, I gain 1 Might tokens.",
+      "art": "res://art/map/91.webp"
+    },
+    {
+      "name": "Recruiter",
+      "kind": "unit",
+      "tier": 1,
+      "cost": 1,
+      "copies": 3,
+      "power": 1,
+      "text": "Charge: Place 1 Drifter tokens on top of your deck.",
+      "art": "res://art/map/94.webp"
+    },
+    {
+      "name": "Drifter Camp",
+      "kind": "support",
+      "tier": 1,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: Add 1 Drifter Tokens to your deck",
+      "art": "res://art/map/97.webp"
+    },
+    {
+      "name": "Mobile Workshop",
+      "kind": "support",
+      "tier": 1,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: You may make 1 extra buys.",
+      "art": "res://art/map/99.webp"
+    },
+    {
+      "name": "Ration Line",
+      "kind": "support",
+      "tier": 1,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: Drifters Tokens cost $0.",
+      "art": "res://art/map/101.webp"
+    },
+    {
+      "name": "Smithy",
+      "kind": "support",
+      "tier": 1,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: Add 1 Might token to your deck.",
+      "art": "res://art/map/103.webp"
+    },
+    {
+      "name": "Battle Axe",
+      "kind": "gear",
+      "tier": 1,
+      "cost": 1,
+      "copies": 2,
+      "power": 1,
+      "text": "The equipped unit gains +1 Might and has Shieldbreak.",
+      "art": "res://art/map/105.webp"
+    },
+    {
+      "name": "Arsonist",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 1,
+      "text": "Reveal: Deal 1 damage to the enemy charging and revealed units.",
+      "art": "res://art/map/107.webp"
+    },
+    {
+      "name": "Foolish Wanderer",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 1,
+      "text": "Reveal: I become a copy of the unit ahead of me at my level, then trigger its Reveal ability.",
+      "art": "res://art/map/110.webp"
+    },
+    {
+      "name": "Dowser Oracle",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 1,
+      "text": "Reveal: Your charging unit gains 1 Shields.",
+      "art": "res://art/map/113.webp"
+    },
+    {
+      "name": "Corpse Looter",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 2,
+      "text": "While Revealed: When a unit is defeated, I gain a Might token for each that it had.",
+      "art": "res://art/map/115.webp"
+    },
+    {
+      "name": "Fencer",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 2,
+      "text": "Before I Attack: Discard all Might tokens from the enemy charging unit.",
+      "art": "res://art/map/118.webp"
+    },
+    {
+      "name": "Marksman",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 1,
+      "text": "While I'm Revealed: When your charging unit attacks, I also attack the rearmost enemy. It doesn't hit me back.",
+      "art": "res://art/map/120.webp"
+    },
+    {
+      "name": "Namaki Fishmonger",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 4,
+      "text": "Reveal and Charge: Deal 1 damage to your other unit, if any.",
+      "art": "res://art/map/123.webp"
+    },
+    {
+      "name": "Veteran Soldier",
+      "kind": "unit",
+      "tier": 2,
+      "cost": 2,
+      "copies": 3,
+      "power": 2,
+      "text": "When I Attack: Your revealed unit gains 1 Might tokens.",
+      "art": "res://art/map/126.webp"
+    },
+    {
+      "name": "Altar of Sublimation",
+      "kind": "support",
+      "tier": 2,
+      "cost": 1,
+      "copies": 1,
+      "power": 0,
+      "text": "Produce: Discard your most expensive card to gain $4",
+      "art": "res://art/map/129.webp"
+    },
+    {
+      "name": "Dowser's Blessing",
+      "kind": "support",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: When you buy or sell this, add 1 Shield Token and 1 Might Token to your hand.",
+      "art": "res://art/map/130.webp"
+    },
+    {
+      "name": "Pack Beasts",
+      "kind": "support",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: You may move one unit between locations you control.",
+      "art": "res://art/map/132.webp"
+    },
+    {
+      "name": "Scrapyard",
+      "kind": "support",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: Whenever you sell a card, gain an additional Might Token.",
+      "art": "res://art/map/134.webp"
+    },
+    {
+      "name": "The Bazaar",
+      "kind": "support",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: When you sell another card, gain an additional $",
+      "art": "res://art/map/136.webp"
+    },
+    {
+      "name": "Dowser's Bathhouse",
+      "kind": "support",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: Add 1 Shield token to your deck.",
+      "art": "res://art/map/138.webp"
+    },
+    {
+      "name": "The Fence",
+      "kind": "support",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 0,
+      "text": "Shop: When you shop, draw an additional card. The first card you buy each shop costs $1 less.",
+      "art": "res://art/map/140.webp"
+    },
+    {
+      "name": "Training Yard",
+      "kind": "support",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: Add 1 Drifter and 1 Might Token to your deck.",
+      "art": "res://art/map/142.webp"
+    },
+    {
+      "name": "Wind Farm",
+      "kind": "support",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 0,
+      "text": "Produce: Gain +$2.",
+      "art": "res://art/map/144.webp"
+    },
+    {
+      "name": "War Banner",
+      "kind": "gear",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "The equipped unit gains: \"The allied charging unit ahead of me gains +2 power.\"",
+      "art": "res://art/map/146.webp"
+    },
+    {
+      "name": "Zweihander",
+      "kind": "gear",
+      "tier": 2,
+      "cost": 2,
+      "copies": 2,
+      "power": 2,
+      "text": "The equipped unit gains +2 Power. Might and Shield tokens cannot be attached to it.",
+      "art": "res://art/map/148.webp"
+    },
+    {
+      "name": "Healing Balm",
+      "kind": "gear",
+      "tier": 2,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "The equipped unit gains: \"When I survive an attack: Remove 2 damage from me.\"",
+      "art": "res://art/map/150.webp"
+    },
+    {
+      "name": "Executioner",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 2,
+      "copies": 3,
+      "power": 1,
+      "text": "My damage is Lethal. *(When I deal damage to a unit, that unit is defeated.)*",
+      "art": "res://art/map/152.webp"
+    },
+    {
+      "name": "Brawler",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 3,
+      "text": "When I survive an attack, remove all damage from me.",
+      "art": "res://art/map/155.webp"
+    },
+    {
+      "name": "Field Medic",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 2,
+      "text": "While Revealed: Once per battle, if your charging unit would be defeated, instead remove all damage from it and move it to the back of your deck.",
+      "art": "res://art/map/157.webp"
+    },
+    {
+      "name": "Namaki Interceptor",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 2,
+      "text": "Reveal: Silence enemy Reveal and Charge abilities that happen at the same time. *(Silenced abilities do not trigger.)*",
+      "art": "res://art/map/159.webp"
+    },
+    {
+      "name": "Namaki Warleader",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 3,
+      "text": "Charge: Raise your revealed unit's Might to match mine with Might tokens.",
+      "art": "res://art/map/161.webp"
+    },
+    {
+      "name": "Scrap Cannon",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 1,
+      "text": "Reveal: Deal 3 damage with Overrun to the enemy unit ahead of me.",
+      "art": "res://art/map/163.webp"
+    },
+    {
+      "name": "Man-at-arms",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 3,
+      "text": "Charge: Gain 1 Shields.",
+      "art": "res://art/map/165.webp"
+    },
+    {
+      "name": "Mounted Lancer",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 3,
+      "text": "My attacks have Overrun.",
+      "art": "res://art/map/167.webp"
+    },
+    {
+      "name": "Namaki Warrior",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 4,
+      "copies": 2,
+      "power": 4,
+      "text": "I take 1 less damage from all sources.",
+      "art": "res://art/map/169.webp"
+    },
+    {
+      "name": "Sand Sailor",
+      "kind": "unit",
+      "tier": 3,
+      "cost": 4,
+      "copies": 2,
+      "power": 1,
+      "text": "Charge: Deal 3 damage with Shieldbreak to the enemy unit ahead of me. Move me to the back of your deck.",
+      "art": "res://art/map/171.webp"
+    },
+    {
+      "name": "Infirmary Tent",
+      "kind": "support",
+      "tier": 3,
+      "cost": 3,
+      "copies": 2,
+      "power": 0,
+      "text": "Units that die return to your base as Ready.",
+      "art": "res://art/map/173.webp"
+    },
+    {
+      "name": "War Drums",
+      "kind": "gear",
+      "tier": 3,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "The equipped unit gains: \"Reveal: Trigger your charging unit's Charge ability.\"",
+      "art": "res://art/map/175.webp"
+    },
+    {
+      "name": "War Horn",
+      "kind": "gear",
+      "tier": 3,
+      "cost": 1,
+      "copies": 2,
+      "power": 0,
+      "text": "The equipped unit gains: \"Charge: Trigger your revealed unit's Reveal ability.\"",
+      "art": "res://art/map/177.webp"
+    },
+    {
+      "name": "Heirloom Blade",
+      "kind": "gear",
+      "tier": 3,
+      "cost": 2,
+      "copies": 2,
+      "power": 2,
+      "text": "The equipped unit gains +2 Might. When this unit is defeated, attach Heirloom Blade to the last unit in your deck that does not have a gear.",
+      "art": "res://art/map/179.webp"
+    },
+    {
+      "name": "Poison Oil",
+      "kind": "gear",
+      "tier": 3,
+      "cost": 2,
+      "copies": 2,
+      "power": 0,
+      "text": "The equipped unit deals Lethal damage *(When the equipped unit deals damage to a unit, that unit is defeated.)*",
+      "art": "res://art/map/181.webp"
+    },
+    {
+      "name": "Moisture Harvester",
+      "kind": "support",
+      "tier": 0,
+      "cost": 2,
+      "copies": 0,
+      "power": 0,
+      "text": "Produce: Gain 1 water.",
+      "art": "res://art/map/18.webp"
+    },
+    {
+      "name": "Drifter",
+      "kind": "unit",
+      "tier": 0,
+      "cost": 0,
+      "copies": 0,
+      "power": 1,
+      "text": "",
+      "art": "res://art/map/43.webp"
+    },
+    {
+      "name": "Might",
+      "kind": "token",
+      "tier": 0,
+      "cost": 0,
+      "copies": 0,
+      "power": 0,
+      "text": "",
+      "art": "res://art/map/28.webp"
+    },
+    {
+      "name": "Shield",
+      "kind": "token",
+      "tier": 0,
+      "cost": 0,
+      "copies": 0,
+      "power": 0,
+      "text": "",
+      "art": "res://art/map/38.webp"
+    }
+  ],
+  "orders": {
+    "Shop": "res://art/map/shop.webp",
+    "Mobilize": "res://art/map/mobilize.webp",
+    "Produce": "res://art/map/produce.webp"
+  },
+  "fields": [
+    {
+      "name": "Pipe Spigot",
+      "art": "res://art/map/183.webp",
+      "effect": "Produce: Gain 1 water.",
+      "vp": 1
+    },
+    {
+      "name": "Hidden Reservoir",
+      "art": "res://art/map/184.webp",
+      "effect": "Holding this battlefield is worth 1 additional VP.",
+      "vp": 2
+    },
+    {
+      "name": "The Great Crossing",
+      "art": "res://art/map/185.webp",
+      "effect": "When you defend here, gain 1 Shield for a defending unit.",
+      "vp": 1
+    },
+    {
+      "name": "The Ribs",
+      "art": "res://art/map/186.webp",
+      "effect": "When you attack with one or two units, gain 2 Might for your attackers.",
+      "vp": 1
+    },
+    {
+      "name": "The Yard",
+      "art": "res://art/map/187.webp",
+      "effect": "Both players gain 1 Might for the battle.",
+      "vp": 1
+    },
+    {
+      "name": "Namak River",
+      "art": "res://art/map/188.webp",
+      "effect": "Units cannot be deployed here through Shop.",
+      "vp": 1
+    }
+  ]
+}

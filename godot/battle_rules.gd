@@ -1,26 +1,28 @@
 extends RefCounted
 
-const REVEAL_ABILITIES = ["Sand Sailor","Dowser Oracle","Slinger","Dowser Initiate","Arsonist","Namaki Fishmonger","Scrap Cannon","White Knight","Scholar","Foolish Wanderer"]
+const REVEAL_ABILITIES = ["Sand Sailor", "Dowser Oracle", "Slinger", "Dowser Initiate", "Arsonist", "Namaki Fishmonger", "Scrap Cannon", "White Knight", "Scholar", "Foolish Wanderer"]
 const BattleFlow = preload("res://battle_flow.gd")
 
-# Each battle owns its working armies. Recorded frames contain value snapshots
-# so playback never observes a subsequent fight's mutations.
+
+
 var catalog: Dictionary
 var sides: Array = []
 var frames: Array = []
 var lines: Array = []
 var events: Array = []
 var moves: Array = []
-var notes := {}
-var units_by_id := {}
+var notes: = {}
+var units_by_id: = {}
 var hits: Array = []
 var spills: Array = []
-var serial := 0
-var hushed := [false,false]
-var prefix := ""
+var serial: = 0
+var hushed: = [false, false]
+var prefix: = ""
+var map_mode: = false
 
 func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictionary:
 	catalog = cards
+	map_mode = game.get("map_mode", false)
 	sides = []
 	frames = []
 	lines = []
@@ -31,24 +33,24 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 	hits = []
 	spills = []
 	serial = 0
-	hushed = [false,false]
+	hushed = [false, false]
 	prefix = ""
-	var attacker = game.get("raid_attacker",BattleFlow.attacker(game))
+	var attacker = game.get("raid_attacker", BattleFlow.attacker(game))
 	for p in 2:
 		var owned = game.players[p].caravan
 		var defense = not game.raid or p != attacker
-		var side = {"caravan":owned,"deck":[],"grave":[],"charge":null,"tail":[],"silence":0,"revealed":-1,
-			"label":game.get("labels",["Player 1","Player 2"])[p],
-			"drill":_building(owned,"Ration Line") if defense else 0,
-			"yard":_building(owned,"Study") if defense else 0,
-			"infirmary":owned.has("Infirmary Tent") and defense,
-			"treb":_building(owned,"Ballistae Wagon") if not game.raid or p == attacker else 0}
+		var side = {"caravan": owned, "deck": [], "grave": [], "charge": null, "tail": [], "silence": 0, "revealed": -1,
+			"label": game.get("labels", ["Player 1", "Player 2"])[p],
+			"drill": _building(owned, "Ration Line") if defense else 0,
+			"yard": _building(owned, "Study") if defense else 0,
+			"infirmary": owned.has("Infirmary Tent") and defense,
+			"treb": _building(owned, "Ballistae Wagon") if not game.raid or p == attacker else 0}
 		sides.append(side)
 		for entry in formations[p]:
 			if cards[entry.name].has("bat"):
 				side.tail.append(entry.name)
 			else:
-				var u = _unit(entry,p)
+				var u = _unit(entry, p)
 				u.sp = side.tail
 				side.tail = []
 				side.deck.append(u)
@@ -59,31 +61,31 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 		if u:
 			sides[p].revealed = u.uid
 			lines.append("%s is revealed as the Vanguard." % _title(u))
-	_frame("Battle start",true)
+	_frame("Battle start", true)
 	for p in 2:
 		if sides[p].drill:
 			for u in sides[p].deck:
 				if u.name == "Drifter":
 					var previous = _level(u)
-					u.tr = maxi(u.tr,sides[p].drill)
-					var gained = _level(u)-previous
-					_note("Ration Line",p,null,u)
-					if gained: _event("buff",-1,u,gained,"+%d level" % gained)
+					u.tr = maxi(u.tr, sides[p].drill)
+					var gained = _level(u) - previous
+					_note("Ration Line", p, null, u)
+					if gained: _event("buff", -1, u, gained, "+%d level" % gained)
 					lines.append("Ration Line trains %s." % _title(u))
 	for p in 2:
 		var u = _top(p)
 		if sides[p].yard and u:
-			for k in sides[p].yard: _train(u,"Study")
-			_give(u,"arm",1,"Study")
+			for k in sides[p].yard: _train(u, "Study")
+			_give(u, "arm", 1, "Study")
 	for p in 2:
 		if sides[p].treb:
-			_hit(_top(1-p),sides[p].treb,null,"Ballistae Wagon",false,true,_at(sides[1-p].deck,1))
+			_hit(_top(1 - p), sides[p].treb, null, "Ballistae Wagon", false, true, _at(sides[1 - p].deck, 1))
 			_flush()
-	_reveal_round([_top(0),_top(1)])
+	_reveal_round([_top(0), _top(1)])
 	_frame("Battle start abilities")
 	prefix = "Start · "
 	_casualties()
-	for step in range(1,301):
+	for step in range(1, 301):
 		if not _left(0) or not _left(1): break
 		prefix = "Step %d · " % step
 		_advance()
@@ -92,29 +94,36 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 		if sides[0].charge and sides[1].charge:
 			_fight()
 			_casualties()
-	var left = [_left(0),_left(1)]
+	var left = [_left(0), _left(1)]
 	var winner = -1
 	if left[0] and not left[1]: winner = 0
 	elif left[1] and not left[0]: winner = 1
 	var reason = "Both armies ran out at the same time." if not left[0] else "Stalemate after 300 steps."
 	if winner >= 0:
-		reason = "%s ran out of units. %s has %d remaining." % [sides[1-winner].label,sides[winner].label,left[winner]]
+		if map_mode: reason = "%s won with %d units remaining." % [sides[winner].label, left[winner]]
+		else: reason = "%s ran out of units. %s has %d remaining." % [sides[1 - winner].label, sides[winner].label, left[winner]]
 	lines.append(reason)
 	prefix = ""
-	_frame("Result",true)
-	return {"winner":winner,"reason":reason,"left":left,"frames":frames}
+	_frame("Result", true)
+	var result: = {"winner": winner, "reason": reason, "left": left, "frames": frames}
+	if game.get("map_mode", false):
+		result.map_survivors = [_in_play(0).map(_map_unit), _in_play(1).map(_map_unit)]
+	return result
+
+func _map_unit(unit: Dictionary) -> Dictionary:
+	return {"map_id": unit.map_id, "gear": unit.gear}
 
 func _building(owned, title) -> int:
 	var count = owned.get(title,0)
 	return int(catalog[title].lv[mini(count,catalog[title].lv.size())-1]) if count else 0
 
-func _unit(entry,p):
+func _unit(entry, p):
 	serial += 1
-	var gear = entry.get("gear","")
-	var unit = {"uid":serial,"name":entry.name,"owner":p,"copies":entry.get("copies",1),
-		"arm":entry.get("arm",0) if gear != "Zweihander" else 0,"sh":entry.get("sh",0) if gear != "Zweihander" else 0,
-		"tr":entry.get("tr",0),"gear":gear,"dmg":0,"copy":"","failed":false,"sp":[],"wind":0,"saves":0,
-		"lethal":false,"brawl":false,"balm":0}
+	var gear = entry.get("gear", "")
+	var unit = {"uid": serial, "map_id": entry.get("map_id", -1), "name": entry.name, "owner": p, "copies": entry.get("copies", 1),
+		"arm": entry.get("arm", 0) if gear != "Zweihander" else 0, "sh": entry.get("sh", 0) if gear != "Zweihander" else 0,
+		"tr": entry.get("tr", 0), "gear": gear, "dmg": 0, "copy": "", "failed": false, "sp": [], "wind": 0, "saves": 0,
+		"lethal": false, "brawl": false, "balm": 0}
 
 	units_by_id[serial] = unit
 	return unit
@@ -296,10 +305,10 @@ func _mark_reveals():
 
 func _hush(pair):
 	for p in 2:
-		hushed[1-p] = pair[p] if pair[p] and _key(pair[p])=="Interceptor" else null
-		if hushed[1-p]:
-			_unit_note(pair[p],sides[1-p].charge)
-			_unit_note(pair[p],_top(1-p))
+		hushed[1 - p] = pair[p] if pair[p] and (_key(pair[p]) == "Interceptor" or (map_mode and _key(pair[p]) == "Namaki Interceptor")) else null
+		if hushed[1 - p]:
+			_unit_note(pair[p], sides[1 - p].charge)
+			_unit_note(pair[p], _top(1 - p))
 			lines.append("%s silences enemy Reveal and Charge abilities this step." % _title(pair[p]))
 
 func _reveal_round(pair):
@@ -311,88 +320,102 @@ func _reveal_round(pair):
 			lines.append("%s’s Reveal is silenced." % _title(u))
 			continue
 		if hushed[p]:
-			if not u.failed and _key(u) in REVEAL_ABILITIES: _unit_note(hushed[p],u)
+			if not u.failed and _key(u) in REVEAL_ABILITIES and ( not map_mode or _key(u) != "Sand Sailor"): _unit_note(hushed[p], u)
 			continue
-		_reveal(u,p)
-		if u.gear=="War Drums" and not u.failed and sides[p].charge and _key(sides[p].charge) in ["Ambusher","Namaki Fishmonger","Scholar","Man-at-arms","Recruiter","Sump Guardsman","Namaki Warleader"]:
-			_note(u.gear,p,u,sides[p].charge)
-			for k in int(catalog["War Drums"].lv[0]): _charge(sides[p].charge,p)
+		_reveal(u, p)
+		if u.gear == "War Drums" and not u.failed and sides[p].charge and _can_charge(sides[p].charge):
+			_note(u.gear, p, u, sides[p].charge)
+			for k in int(catalog["War Drums"].lv[0]): _charge(sides[p].charge, p)
 	_flush()
 
-func _reveal(u,p):
+func _can_reveal(u) -> bool:
+	var key = _key(u)
+	return (key in REVEAL_ABILITIES and ( not map_mode or key != "Sand Sailor")) or u.name == "Foolish Wanderer"
+
+func _can_charge(u) -> bool:
+	var key = _key(u)
+	return key in ["Ambusher", "Namaki Fishmonger", "Scholar", "Man-at-arms", "Recruiter", "Sump Guardsman", "Namaki Warleader"] or (map_mode and key == "Sand Sailor")
+
+func _reveal(u, p):
 	var c = sides[p].charge
 	var deck = sides[p].deck
 	var index = deck.find(u)
-	if u.name=="Foolish Wanderer" and not u.copy and not u.failed:
-		var target = _at(deck,index-1)
-		if not target: target = c if c else _ahead(1-p)
-		_unit_note(u,target)
-		if not target or (target.name=="Foolish Wanderer" and not target.copy):
+	if u.name == "Foolish Wanderer" and not u.copy and not u.failed:
+		var target = _at(deck, index - 1)
+		if not target: target = c if (c or map_mode) else _ahead(1 - p)
+		_unit_note(u, target)
+		if not target or (target.name == "Foolish Wanderer" and not target.copy):
 			u.failed = true
 			lines.append("%s finds nothing to copy." % _title(u))
 		else:
 			u.copy = _key(target)
 			for note in notes.values():
-				if note.uid==u.uid and note.kind=="unit": note.copy=u.copy
-			lines.append("%s copies %s." % [_title(u),u.copy])
+				if note.uid == u.uid and note.kind == "unit": note.copy = u.copy
+			lines.append("%s copies %s." % [_title(u), u.copy])
 	if u.failed: return
-	var v = _value(u,"v")
+	var v = _value(u, "v")
 	var source = _title(u)
 	match _key(u):
-		"Slinger": _hit(_back(1-p),v,u,source)
-		"Dowser Initiate": _give(c,"arm",v,source,u.uid)
+		"Slinger": _hit(_back(1 - p), _power(u) if map_mode else v, u, source)
+		"Dowser Initiate": _give(c, "arm", v, source, u.uid)
 		"Arsonist":
-			_hit(sides[1-p].charge,v,u,source)
-			_hit(_top(1-p),v,u,source)
-		"Namaki Fishmonger": _hit(c,v,u,source)
+			_hit(sides[1 - p].charge, v, u, source)
+			_hit(_top(1 - p), v, u, source)
+		"Namaki Fishmonger": _hit(c, v, u, source)
 		"Scrap Cannon":
-			_hit(_ahead(1-p),v,u,source,false,false,_at(sides[1-p].deck,0 if sides[1-p].charge else 1))
-		"White Knight": _give(deck[index-1] if index>0 else c,"sh",v,source,u.uid)
-		"Dowser Oracle": _give(c,"sh",v,source,u.uid)
+			_hit(_ahead(1 - p), v, u, source, false, false, _at(sides[1 - p].deck, 0 if sides[1 - p].charge else 1))
+		"White Knight": _give(deck[index - 1] if index > 0 else c, "sh", v, source, u.uid)
+		"Dowser Oracle": _give(c, "sh", v, source, u.uid)
 		"Sand Sailor":
-			_hit(_ahead(1-p),v,u,source,false,true)
-			if index>=0 and deck.slice(index+1).any(func(b):return _key(b)!="Sand Sailor"):
+			if map_mode: return
+			_hit(_ahead(1 - p), v, u, source, false, true)
+			if index >= 0 and deck.slice(index + 1).any( func(b): return _key(b) != "Sand Sailor"):
 				deck.remove_at(index)
 				deck.append(u)
-				_move(u,"back","deck","deck_bottom",index)
-				_unit_note(u,u)
+				_move(u, "back", "deck", "deck_bottom", index)
+				_unit_note(u, u)
 				lines.append("%s moves to the back." % source)
 		"Scholar":
-			for k in v: _train(c,source,u.uid)
+			for k in v: _train(c, source, u.uid)
 
-func _charge(u,p):
+func _charge(u, p):
 	if u.failed or hushed[p]: return
 	var t = _top(p)
-	var v = _value(u,"v")
+	var v = _value(u, "v")
 	var source = _title(u)
 	match _key(u):
-		"Ambusher": _give(u,"arm",v,source,u.uid)
-		"Namaki Fishmonger": _hit(t,v,u,source)
+		"Ambusher": _give(u, "arm", v, source, u.uid)
+		"Namaki Fishmonger": _hit(t, v, u, source)
 		"Scholar":
-			for k in v: _train(t,source,u.uid)
-		"Man-at-arms": _give(u,"sh",v,source,u.uid)
+			for k in v: _train(t, source, u.uid)
+		"Man-at-arms": _give(u, "sh", v, source, u.uid)
 		"Sump Guardsman":
-			if sides[1-p].charge and _power(sides[1-p].charge)>_power(u): _give(u,"sh",v,source,u.uid)
+			if map_mode or (sides[1 - p].charge and _power(sides[1 - p].charge) > _power(u)): _give(u, "sh", v, source, u.uid)
 		"Namaki Warleader":
-			if t: _give(t,"arm",_power(u)-_power(t),source,u.uid)
+			if t: _give(t, "arm", _power(u) - _power(t), source, u.uid)
+		"Sand Sailor":
+			if map_mode:
+				_hit(_ahead(1 - p), v, u, source, false, true)
+
+				u["rotate_back"] = not sides[p].deck.is_empty()
 		"Recruiter":
-			_unit_note(u,t)
-			if t: t.dmg = 0
+			_unit_note(u, t)
+			if t and not map_mode: t.dmg = 0
 			for k in v:
 				var recruit = _drifter(p)
 				sides[p].deck.push_front(recruit)
-				_move(recruit,"arrive","new","deck")
+				_move(recruit, "arrive", "new", "deck")
 			sides[p].revealed = _top(p).uid
-			lines.append("%s adds %d Drifters to the front." % [source,v])
+			lines.append("%s adds %d Drifters to the front." % [source, v])
 
 func _charges(pair):
 	for p in 2:
 		var u = pair[p]
 		if not u or hushed[p]: continue
-		_charge(u,p)
-		if u.gear=="War Horn" and not u.failed and _top(p) and (_key(_top(p)) in REVEAL_ABILITIES or _top(p).name=="Foolish Wanderer"):
-			_note(u.gear,p,u,_top(p))
-			for k in int(catalog["War Horn"].lv[0]): _reveal(_top(p),p)
+		_charge(u, p)
+		if u.gear == "War Horn" and not u.failed and _top(p) and _can_reveal(_top(p)):
+			_note(u.gear, p, u, _top(p))
+			for k in int(catalog["War Horn"].lv[0]): _reveal(_top(p), p)
 
 func _waiting(p):
 	return _top(p).sp if _top(p) else sides[p].tail
@@ -450,15 +473,15 @@ func _surface(chargers=[]):
 		_flush()
 
 func _advance():
-	var chargers = [null,null]
+	var chargers = [null, null]
 	for p in 2:
 		var side = sides[p]
 		if not side.charge and side.deck:
 			side.charge = side.deck.pop_front()
-			_move(side.charge,"charge","deck","charge")
+			_move(side.charge, "charge", "deck", "charge")
 			chargers[p] = side.charge
 			lines.append("%s charges." % _title(side.charge))
-	var incoming = [_revealed(0),_revealed(1)]
+	var incoming = [_revealed(0), _revealed(1)]
 	var has_spells = not _waiting(0).is_empty() or not _waiting(1).is_empty()
 	var reveals = [] if has_spells else _mark_reveals()
 	_frame("Charge")
@@ -471,7 +494,16 @@ func _advance():
 		_charges(chargers)
 		_flush()
 	_reveal_round(reveals)
-	hushed = [false,false]
+	if map_mode:
+		for p in 2:
+			var charging = sides[p].charge
+			if charging and charging.get("rotate_back", false):
+				charging.rotate_back = false
+				sides[p].deck.append(charging)
+				sides[p].charge = null
+				_move(charging, "back", "charge", "deck_bottom")
+				_unit_note(charging, charging)
+	hushed = [false, false]
 	_frame("Reveal abilities" if has_spells else "Charge & Reveal abilities")
 
 func _fight():

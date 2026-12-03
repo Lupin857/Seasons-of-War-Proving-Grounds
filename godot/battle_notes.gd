@@ -25,11 +25,11 @@ var support_anchor := Callable()
 var compact := false
 var rail_area := Rect2()
 
-func setup(cards: Dictionary, players: Array) -> void:
+func setup(cards: Dictionary, players: Array, reference: Dictionary = {}) -> void :
 	mouse_filter = MOUSE_FILTER_IGNORE
-	catalog=cards
-	names=players
-	glossary=JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
+	catalog = cards
+	names = players
+	glossary = reference if not reference.is_empty() else JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
 	number_curve.compile("[0-9]+(?:/[0-9]+)+")
 	add_child(wire_layer)
 	wire_layer.draw.connect(_draw_wires)

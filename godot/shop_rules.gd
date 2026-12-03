@@ -362,10 +362,10 @@ func _find_offer(p,id) -> Dictionary:
 			return o
 	return {}
 
-func _close_peek(p,source):
+func _close_peek(p, source):
 	var pool = p.peek[source]
 	for o in pool.cards:
-		if source == 'fence':
+		if source == "fence":
 			g.discard.append(o.name)
 		else:
 			g.decks[pool.row].push_front(o.name)

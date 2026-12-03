@@ -14,6 +14,7 @@ const RivalFormation = preload("res://rival_formation.gd")
 const BattleRules = preload("res://battle_rules.gd")
 const BattleScreen = preload("res://battle_screen.gd")
 const BattleFlow = preload("res://battle_flow.gd")
+const MapScreen = preload("res://map_screen.gd")
 const SAVE_PATH = "user://bazaar.save"
 const PAPER = Color("#f7ead2")
 const GOLD = Color("#e8c07b")
@@ -22,26 +23,26 @@ signal shop_opened
 
 var rules = Rules.new()
 @onready var table = $Table
-var hud := Control.new()
-var heading := Label.new()
-var shop_status := Label.new()
-var shop_budget := Label.new()
-var shop_turn_panel := PanelContainer.new()
-var pass_button := Button.new()
-var holdings_button := Button.new()
+var hud: = Control.new()
+var heading: = Label.new()
+var shop_status: = Label.new()
+var shop_budget: = Label.new()
+var shop_turn_panel: = PanelContainer.new()
+var pass_button: = Button.new()
+var holdings_button: = Button.new()
 var modal: PanelContainer
 var shade: ColorRect
 var content: VBoxContainer
 var inspector
 var inspect_glossary: Dictionary = {}
-var round_panel := PanelContainer.new()
+var round_panel: = PanelContainer.new()
 var game_menu: Button
-var busy := false
-var versus_ai := true
-var raid := false
-var miracles := false
-var catalog := {}
-var last_message := ""
+var busy: = false
+var versus_ai: = true
+var raid: = false
+var miracles: = false
+var catalog: = {}
+var last_message: = ""
 var lab: PanelContainer
 var suspended_match: Dictionary = {}
 var lab_drafts: Array = []
@@ -49,16 +50,19 @@ var phase_shell: PhaseTable
 var phone_shop: Control
 var original_scale_mode: int
 var original_scale_size: Vector2i
-var resolving_formation := false
+var resolving_formation: = false
 var phase_screen: Control
 var draft: Draft
+var map_screen: Control
+var choosing_mode: = false
+var saved_match_available: = false
 
-func _ready() -> void:
+func _ready() -> void :
 	GameMotion.load_preference()
-	original_scale_mode=get_window().content_scale_mode
-	original_scale_size=get_window().content_scale_size
+	original_scale_mode = get_window().content_scale_mode
+	original_scale_size = get_window().content_scale_size
 	_sync_viewport_scale()
-	get_window().size_changed.connect(func(): _sync_viewport_scale.call_deferred())
+	get_window().size_changed.connect( func(): _sync_viewport_scale.call_deferred())
 	inspect_glossary = JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
 	var raw = JSON.parse_string(FileAccess.get_file_as_string("res://catalog.json"))
 	for group in ["units", "buildings", "miracles"]:
@@ -78,10 +82,11 @@ func _ready() -> void:
 	if table.has_signal("inspect_pile"):
 		table.connect("inspect_pile", _show_pile)
 	_build_hud()
-	var visual := VisualTuning.read_presets()
-	var saved_visual = visual.profiles.get(visual.active,{})
+	var visual: = VisualTuning.read_presets()
+	var saved_visual = visual.profiles.get(visual.active, {})
 	if saved_visual is Dictionary: table.apply_visual_tuning(saved_visual)
-	if not _restore():
+	saved_match_available = _restore()
+	if not saved_match_available:
 		rules.setup(false, false)
 		last_message = "Pick up a card, or click to inspect it."
 	if OS.has_feature("web"):
@@ -89,9 +94,28 @@ func _ready() -> void:
 		if location != null and str(location.search).trim_prefix("?").split("&").has("lab=1"):
 			await _open_lab()
 			return
-	match rules.g.get("phase","shop"):
+	_choose_mode()
+
+func _choose_mode() -> void :
+	choosing_mode = true
+	table.set_map_view(true)
+	for control in [game_menu, round_panel, shop_turn_panel, pass_button, holdings_button]: control.hide()
+	_dialog("Choose a game mode", false)
+	if saved_match_available:
+		_button(content, "Continue saved match", func():
+			_leave_mode_picker()
+			_open_saved_phase())
+	_match_setup(true)
+
+func _leave_mode_picker() -> void :
+	choosing_mode = false
+	_close()
+	table.set_map_view(false)
+
+func _open_saved_phase() -> void :
+	match rules.g.get("phase", "shop"):
 		"mobilize": _show_mobilize()
-		"battle","over": _show_battle()
+		"battle", "over": _show_battle()
 		_: _open_table()
 
 func _snapshot() -> Dictionary:
@@ -180,8 +204,8 @@ func _position_shop_controls() -> void:
 	holdings_button.size = Vector2(w,38)
 	holdings_button.position = pass_button.position + Vector2(0,44)
 
-func _sync_phone_resize() -> void:
-	if rules.g.is_empty() or is_instance_valid(phase_shell): return
+func _sync_phone_resize() -> void :
+	if choosing_mode or is_instance_valid(map_screen) or rules.g.is_empty() or is_instance_valid(phase_shell): return
 	_refresh(_snapshot())
 
 func _sync_phone_shop(state: Dictionary) -> void:
@@ -261,7 +285,7 @@ func _name(seat: int) -> String:
 		return "You" if seat == 0 else "Rival"
 	return "Player %d" % (seat + 1)
 
-func _dialog(title: String) -> void:
+func _dialog(title: String, dismissible: = true) -> void :
 	_close()
 	if is_instance_valid(phase_screen): phase_screen.set_process_input(false)
 	table.set_modal_blocked(true)
@@ -269,37 +293,38 @@ func _dialog(title: String) -> void:
 	shade.color = Color(0.03, 0.045, 0.04, 0.67)
 	hud.add_child(shade)
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	shade.gui_input.connect(func(event):
-		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-			_close())
+	if dismissible:
+		shade.gui_input.connect( func(event):
+			if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+				_close())
 	modal = PanelContainer.new()
 	shade.add_child(modal)
 	modal.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	var bounds := hud.size
-	var w := minf(bounds.x - 32, 690)
-	var h := minf(bounds.y - 36, 660)
-	modal.offset_left = -w/2
-	modal.offset_right = w/2
-	modal.offset_top = -h/2
-	modal.offset_bottom = h/2
-	modal.add_theme_stylebox_override("panel",HudStyle.band(16,9))
+	var bounds: = hud.size
+	var w: = minf(bounds.x - 32, 690 if dismissible else 520)
+	var h: = minf(bounds.y - 36, 660 if dismissible else 540)
+	modal.offset_left = - w / 2
+	modal.offset_right = w / 2
+	modal.offset_top = - h / 2
+	modal.offset_bottom = h / 2
+	modal.add_theme_stylebox_override("panel", HudStyle.band(16, 9))
 	modal.mouse_filter = Control.MOUSE_FILTER_STOP
-	var layout := VBoxContainer.new()
+	var layout: = VBoxContainer.new()
 	modal.add_child(layout)
-	var row := HBoxContainer.new()
+	var row: = HBoxContainer.new()
 	layout.add_child(row)
-	var label := Label.new()
+	var label: = Label.new()
 	label.text = title
 	label.modulate = GOLD
 	label.add_theme_font_size_override("font_size", 24)
 	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(label)
-	_button(row, "Close", _close)
-	var body := HBoxContainer.new()
+	if dismissible: _button(row, "Close", _close)
+	var body: = HBoxContainer.new()
 	layout.add_child(body)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", 22)
-	var scroll := ScrollContainer.new()
+	var scroll: = ScrollContainer.new()
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -723,82 +748,119 @@ func _after_battle() -> void:
 		"new_game":
 			_menu()
 
-func _menu() -> void:
+func _menu() -> void :
 	if busy: return
 	if is_instance_valid(lab):
 		lab.show()
 		return
 	_dialog("Game")
-	if is_instance_valid(phase_shell): _line("Round %d · %s" % [rules.g.round,phase_shell.phase_name])
+	if is_instance_valid(phase_shell): _line("Round %d · %s" % [rules.g.round, phase_shell.phase_name])
 	else: _line("Current Shop")
-	var sound := CheckButton.new()
+	var sound: = CheckButton.new()
 	sound.text = "Sound effects"
 	sound.button_pressed = not AudioServer.is_bus_mute(0)
-	sound.toggled.connect(func(on): AudioServer.set_bus_mute(0,not on))
+	sound.toggled.connect( func(on): AudioServer.set_bus_mute(0, not on))
 	content.add_child(sound)
-	var motion := CheckButton.new()
-	motion.text="Reduce motion"
-	motion.button_pressed=GameMotion.reduced
+	var motion: = CheckButton.new()
+	motion.text = "Reduce motion"
+	motion.button_pressed = GameMotion.reduced
 	motion.toggled.connect(GameMotion.set_reduced)
 	content.add_child(motion)
-	_button(content,"Resume",_close)
-	_button(content,"Table Lab",_open_lab)
+	_button(content, "Resume", _close)
+	_button(content, "Table Lab", _open_lab)
 	if not is_instance_valid(phase_screen):
-		_button(content,"Piles & actions",_holdings)
+		_button(content, "Piles & actions", _holdings)
 
 	_line("New match")
-	var mode := OptionButton.new()
-	for label in ["Standard","Standard with miracles","Raid"]: mode.add_item(label)
+	_match_setup()
+
+func _match_setup(startup: = false) -> void :
+	var modes: = ["Standard", "Standard with miracles", "Raid", "Map vs. Rival"]
+	var mode: = OptionButton.new()
+	for label in modes: mode.add_item(label)
 	content.add_child(mode)
-	var match_length := OptionButton.new()
-	for target in range(3,6): match_length.add_item("First to %d" % target)
-	match_length.select(clampi(int(rules.g.get("target",3)),3,5)-3)
+	if startup:
+		mode.hide()
+		var choices: = GridContainer.new()
+		choices.columns = 2 if hud.size.x >= 480 else 1
+		choices.add_theme_constant_override("h_separation", 8)
+		choices.add_theme_constant_override("v_separation", 8)
+		content.add_child(choices)
+		var group: = ButtonGroup.new()
+		for index in modes.size():
+			var button: = _button(choices, modes[index], func():
+				mode.select(index)
+				mode.item_selected.emit(index))
+			button.toggle_mode = true
+			button.button_group = group
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			HudStyle.apply(button, "surface", hud.size.x <= 640)
+			button.set_pressed_no_signal(index == 0)
+	var match_length: = OptionButton.new()
+	for target in range(3, 6): match_length.add_item("First to %d" % target)
+	match_length.select(clampi(int(rules.g.get("target", 3)), 3, 5) - 3)
 	content.add_child(match_length)
-	var refill := CheckButton.new()
+	var map_target: = OptionButton.new()
+	for points in [8, 10, 12]: map_target.add_item("First to %d VP" % points, points)
+	map_target.select(1)
+	map_target.hide()
+	content.add_child(map_target)
+	var refill: = CheckButton.new()
 	refill.text = "Refill purchased market slots"
 	refill.button_pressed = true
 	content.add_child(refill)
-	var battle_miracles := CheckButton.new()
+	var battle_miracles: = CheckButton.new()
 	battle_miracles.text = "Include battle miracles"
 	battle_miracles.visible = false
 	content.add_child(battle_miracles)
-	mode.item_selected.connect(func(index):
-		battle_miracles.visible = index == 1
-		match_length.visible = index != 2)
-	var opponent := OptionButton.new()
-	for label in ["Play the rival","Two players on this device"]: opponent.add_item(label)
+	var opponent: = OptionButton.new()
+	for label in ["Play the rival", "Two players on this device"]: opponent.add_item(label)
 	content.add_child(opponent)
-	var strength_label := Label.new()
-	strength_label.text="Rival strength"
+	var strength_label: = Label.new()
+	strength_label.text = "Rival strength"
 	content.add_child(strength_label)
-	var strength := OptionButton.new()
-	var strength_ids := ["novice","s1","s2","g1","f100","t100","t2","p100","m100"]
-	for text in ["Novice","Short-sighted hasty","Short-sighted","Glimpses ahead","Quick","Thinks","Thinks harder","Thinks deeply","Thinks deepest"]:
+	var strength: = OptionButton.new()
+	var strength_ids: = ["novice", "s1", "s2", "g1", "f100", "t100", "t2", "p100", "m100"]
+	for text in ["Novice", "Short-sighted hasty", "Short-sighted", "Glimpses ahead", "Quick", "Thinks", "Thinks harder", "Thinks deeply", "Thinks deepest"]:
 		strength.add_item(text)
 	content.add_child(strength)
-	for selector in [mode,match_length,opponent,strength]:
-		selector.alignment=HORIZONTAL_ALIGNMENT_LEFT
-		HudStyle.apply(selector,"secondary",hud.size.x<=640)
-	var selected_strength := strength_ids.find(rules.g.get("rival_strength","f100"))
-	strength.select(selected_strength if selected_strength>=0 else 4)
-	opponent.item_selected.connect(func(index):
-		strength_label.visible=index==0
-		strength.visible=index==0)
-	_button(content,"Start new match",func():
+	mode.item_selected.connect( func(index):
+		battle_miracles.visible = index == 1
+		map_target.visible = index == 3
+		match_length.visible = index < 2
+		refill.visible = index != 3
+		opponent.visible = index != 3
+		strength_label.visible = index != 3 and opponent.selected == 0
+		strength.visible = strength_label.visible)
+	for selector in [mode, match_length, map_target, opponent, strength]:
+		selector.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		HudStyle.apply(selector, "secondary", hud.size.x <= 640)
+	var selected_strength: = strength_ids.find(rules.g.get("rival_strength", "f100"))
+	strength.select(selected_strength if selected_strength >= 0 else 4)
+	opponent.item_selected.connect( func(index):
+		strength_label.visible = index == 0
+		strength.visible = index == 0)
+	var start: = _button(content, "Start match" if startup else "Start new match", func():
+		if mode.selected == 3:
+			_start_map(map_target.get_selected_id(), startup)
+			return
 		raid = mode.selected == 2
 		miracles = mode.selected == 1
 		versus_ai = opponent.selected == 0
-		var strength_id: String=strength_ids[strength.selected]
-		var refill_enabled := refill.button_pressed
-		var battle_enabled := battle_miracles.button_pressed and miracles
-		_close()
+		var strength_id: String = strength_ids[strength.selected]
+		var refill_enabled: = refill.button_pressed
+		var battle_enabled: = battle_miracles.button_pressed and miracles
+		if startup: _leave_mode_picker()
+		else: _close()
 		if "fan_orders" in table: table.fan_orders = {}
 		_resume_table()
-		rules.setup(raid,miracles,0,refill_enabled,battle_enabled)
-		if not raid: rules.g.target=match_length.selected+3
-		if versus_ai: rules.g.rival_strength=strength_id
+		rules.setup(raid, miracles, 0, refill_enabled, battle_enabled)
+		if not raid: rules.g.target = match_length.selected + 3
+		if versus_ai: rules.g.rival_strength = strength_id
 		_store()
 		_open_table())
+	if startup: HudStyle.apply(start, "primary", hud.size.x <= 640)
 
 func _open_lab() -> void:
 	if busy or resolving_formation or is_instance_valid(lab): return
@@ -912,7 +974,30 @@ func _restore() -> bool:
 	miracles = saved.miracles
 	return true
 
-func _input(event: InputEvent) -> void:
+func _input(event: InputEvent) -> void :
+	if choosing_mode or is_instance_valid(map_screen): return
 	if event.is_action_pressed("ui_cancel") and shade != null and inspector == null:
 		_close()
 		get_viewport().set_input_as_handled()
+
+func _start_map(target: int, return_to_picker: = false) -> void :
+	choosing_mode = false
+	_close()
+	hud.hide()
+	table.set_map_view(true)
+	var map: = MapScreen.new()
+	if return_to_picker: map.exit_label = "Return to mode selection"
+	map_screen = map
+	var layer: = CanvasLayer.new()
+	add_child(layer)
+	layer.add_child(map)
+	map.open(target, table)
+	map.exited.connect( func():
+		map_screen = null
+		layer.queue_free()
+		hud.show()
+		if return_to_picker:
+			_choose_mode()
+			return
+		table.set_map_view(false)
+		if not is_instance_valid(phase_shell): table.show())

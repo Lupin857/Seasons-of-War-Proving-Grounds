@@ -104,16 +104,26 @@ func _disc(parent: Node3D, pos: Vector3, radius: float) -> Node3D:
 	return n
 
 
-func _fly(tween: Tween, node: Node3D, dest: Vector3, duration: float, arc: float, end_rot := Vector3.ZERO, delay := 0.0, tune := true) -> void:
-	var start := node.position
-	var elevation: float = arc*tuning.flight_arc if tune else arc
+func _fly(tween: Tween, node: Node3D, dest: Vector3, duration: float, arc: float, end_rot: = Vector3.ZERO, delay: = 0.0, tune: = true, end_scale: = Vector3.ZERO, land := false) -> void :
+	var start: = node.position
+	var elevation: float = arc * tuning.flight_arc if tune else arc
 	var ease: float = tuning.flight_ease if tune else 1.0
-	var travel_time: float = duration*tuning.flight_time if tune else duration
-	var start_delay: float = delay*tuning.deal_spacing if tune else delay
-	var start_rot := node.basis.get_rotation_quaternion()
-	var end_basis := Quaternion.from_euler(end_rot)
-	tween.tween_method(func(t: float):
-		var k := lerpf(t,smoothstep(0.0,1.0,t),ease)
-		node.position = start.lerp(dest,k) + Vector3.UP*(16.0*t*t*(1.0-t)*(1.0-t))*elevation
-		node.basis = Basis(start_rot.slerp(end_basis,k))
-		,0.0,1.0,travel_time).set_delay(start_delay)
+	var travel_time: float = duration * tuning.flight_time if tune else duration
+	var start_delay: float = delay * tuning.deal_spacing if tune else delay
+	var start_rot: = node.basis.orthonormalized().get_rotation_quaternion()
+	var end_basis: = Quaternion.from_euler(end_rot)
+	var scaled: = end_scale != Vector3.ZERO
+	var start_scale: = node.scale if scaled else Vector3.ONE
+	tween.tween_method( func(t: float):
+		var k: = lerpf(t, smoothstep(0.0, 1.0, t), ease)
+		var arc_weight := 16.0 * t * t * (1.0 - t) * (1.0 - t)
+		var travel := k
+		var facing := k
+		if land:
+			# Bring the card over its slot before easing it down to the table.
+			travel = 1.0 - (1.0 - k) * (1.0 - k)
+			facing = smoothstep(0.0, 0.86, t)
+		node.position = start.lerp(dest, travel)
+		node.position.y = lerpf(start.y, dest.y, k) + arc_weight * elevation
+		node.basis = Basis(start_rot.slerp(end_basis, facing)).scaled_local(start_scale.lerp(end_scale, travel) if scaled else Vector3.ONE)
+		, 0.0, 1.0, travel_time).set_delay(start_delay)
