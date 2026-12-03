@@ -1,0 +1,1285 @@
+{
+  "units": {
+    "Hired Blade": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        4,
+        6,
+        8
+      ],
+      "v": [
+        1
+      ],
+      "tt": "Shop: your income is {$v} lower.",
+      "t": "Shop: your income is $1 lower.",
+      "name": "Sellsword",
+      "text": "Shop: your income is $1 lower.",
+      "art": "art/Sellsword.webp"
+    },
+    "Pikeman": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        3,
+        4,
+        5
+      ],
+      "t": "If the enemy charging unit has more power, my attacks deal +3/4/5 damage.",
+      "name": "Sump Underdog",
+      "text": "If the enemy charging unit has more power, my attacks deal +3/4/5 damage.",
+      "art": "art/Sump Underdog.webp"
+    },
+    "Royal Watchman": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "Charge: if the enemy charging unit has more power than me, I gain 1/2/3 Shield tokens.",
+      "name": "Sump Guardsman",
+      "text": "Charge: if the enemy charging unit has more power than me, I gain 1/2/3 Shield tokens.",
+      "art": "art/Sump Guardsman.webp"
+    },
+    "Desperate Infantry": {
+      "c": 1,
+      "n": 0,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "On My Death: deal 1/2/3 damage to the enemy unit ahead of me.",
+      "name": "Desperate Infantry",
+      "text": "On My Death: deal 1/2/3 damage to the enemy unit ahead of me.",
+      "art": null
+    },
+    "Slinger": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "Reveal: deal 1/2/3 damage to the enemy revealed unit (or their charging unit if they have none).",
+      "name": "Slinger",
+      "text": "Reveal: deal 1/2/3 damage to the enemy revealed unit (or their charging unit if they have none).",
+      "art": "art/Slinger.webp"
+    },
+    "Strong Villager": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        2,
+        4,
+        6
+      ],
+      "t": "No ability.",
+      "name": "Pipewalker",
+      "text": "No ability.",
+      "art": "art/Pipewalker.webp"
+    },
+    "Dutiful Squire": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "Reveal: your charging unit gains 1/2/3 Armaments.",
+      "name": "Dowser Initiate",
+      "text": "Reveal: your charging unit gains 1/2/3 Might.",
+      "art": "art/Dowser Initiate.webp"
+    },
+    "Conscripted Farmhand": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "tt": "Shop: if you own a Field, gain {$v} income.",
+      "t": "Shop: if you own a Field, gain $1/$2/$3 income.",
+      "name": "Dew Collector",
+      "text": "Shop: if you own a Moisture Harvester, gain $1/$2/$3 income.",
+      "art": "art/Dew Collector.webp"
+    },
+    "Veteran Knight": {
+      "c": 1,
+      "n": 0,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "On My Death: the unit behind me gains 1/2/3 Armaments.",
+      "name": "Veteran Knight",
+      "text": "On My Death: the unit behind me gains 1/2/3 Might.",
+      "art": null
+    },
+    "Cowardly Squire": {
+      "c": 1,
+      "n": 4,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1
+      ],
+      "tt": "On My Death: {v|a Recruit takes my place and keeps|# Recruits take my place; the first keeps} my tokens and gear.",
+      "t": "On My Death: a Recruit takes my place and keeps my tokens and gear.",
+      "name": "Spineless Recruit",
+      "text": "On My Death: a Drifter takes my place and keeps my tokens and gear.",
+      "art": "art/Spineless Recruit.webp"
+    },
+    "Arsonist": {
+      "c": 2,
+      "n": 0,
+      "p": [
+        2,
+        3,
+        5
+      ],
+      "m": [
+        1,
+        1,
+        2
+      ],
+      "t": "Mobilize: if I am in your deck, gain $1/$1/$2 per Field in the enemy city.",
+      "name": "Arsonist",
+      "text": "Mobilize: if I am in your deck, gain $1/$1/$2 per Moisture Harvester in the enemy Caravan.",
+      "art": "art/Arsonist.webp"
+    },
+    "Assassin": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        3,
+        4,
+        5
+      ],
+      "t": "If the enemy has a revealed unit, I attack it instead of their charging unit. (The enemy charging unit still attacks normally.)",
+      "name": "Assassin",
+      "text": "If the enemy has a revealed unit, I attack it instead of their charging unit. (The enemy charging unit still attacks normally.)",
+      "art": "art/Assassin.webp"
+    },
+    "Marksman": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        4,
+        6
+      ],
+      "t": "While Revealed: when your charging unit attacks, I also attack the enemy revealed unit (or their charging unit if they have none). It doesn't hit me back.",
+      "name": "Marksman",
+      "text": "While Revealed: when your charging unit attacks, I also attack the enemy revealed unit (or their charging unit if they have none). It doesn't hit me back.",
+      "art": "art/Marksman.webp"
+    },
+    "Studious Squire": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        3,
+        6
+      ],
+      "v": [
+        1,
+        2,
+        2
+      ],
+      "t": "While I'm Revealed: when the ally ahead of me attacks, I gain 1/2/2 Might tokens.",
+      "name": "Novice Soldier",
+      "text": "While I'm Revealed: when the ally ahead of me attacks, I gain 1/2/2 Might tokens.",
+      "art": "art/Novice Soldier.webp"
+    },
+    "Aging Master": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        3,
+        6
+      ],
+      "x": [
+        1,
+        2,
+        2
+      ],
+      "t": "When I Attack: your revealed unit gains 1/2/2 Might tokens.",
+      "name": "Veteran Soldier",
+      "text": "When I Attack: your revealed unit gains 1/2/2 Might tokens.",
+      "art": "art/Veteran Soldier.webp"
+    },
+    "Barber-Surgeon": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        2,
+        3,
+        5
+      ],
+      "v": [
+        1
+      ],
+      "tt": "While Revealed: {v|once|# times} per battle, if your charging unit would die, instead remove all damage from it and move it with its attachments to the back of your deck.",
+      "t": "While Revealed: once per battle, if your charging unit would die, instead remove all damage from it and move it with its attachments to the back of your deck.",
+      "name": "Field Medic",
+      "text": "While Revealed: once per battle, if your charging unit would die, instead remove all damage from it and move it with its attachments to the back of your deck.",
+      "art": "art/Field Medic.webp"
+    },
+    "Pigeon Hunter": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        2,
+        4,
+        6
+      ],
+      "t": "Reveal: Silence enemy Reveal and Charge abilities that happen at the same time.",
+      "name": "Interceptor",
+      "text": "Reveal: Silence enemy Reveal and Charge abilities that happen at the same time.",
+      "art": "art/Interceptor.webp"
+    },
+    "Brawler": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        3,
+        5,
+        7
+      ],
+      "t": "When I survive an attack, remove all damage from me.",
+      "name": "Brawler",
+      "text": "When I survive an attack, remove all damage from me.",
+      "art": "art/Brawler.webp"
+    },
+    "Fencer": {
+      "c": 2,
+      "n": 2,
+      "p": [
+        3,
+        5,
+        7
+      ],
+      "t": "Before I Attack: discard all Might tokens from the enemy charging unit.",
+      "name": "Fencer",
+      "text": "Before I Attack: discard all Might tokens from the enemy charging unit.",
+      "art": "art/Fencer.webp"
+    },
+    "Sleepy Guard": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        3,
+        5
+      ],
+      "v": [
+        2,
+        3,
+        3
+      ],
+      "t": "While I'm Revealed: when the ally ahead of me is defeated, gain 2/3/3 Might tokens.",
+      "name": "Night Watchman",
+      "text": "While I'm Revealed: when the ally ahead of me is defeated, gain 2/3/3 Might tokens.",
+      "art": "art/Night Watchman.webp"
+    },
+    "Musketeer": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        3,
+        4
+      ],
+      "v": [
+        1,
+        2,
+        4
+      ],
+      "t": "Reveal: deal 1/2/4 damage to the enemy charging and revealed units.",
+      "name": "Arsonist",
+      "text": "Reveal: deal 1/2/4 damage to the enemy charging and revealed units.",
+      "art": "art/Arsonist.webp"
+    },
+    "Dark Knight": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        4,
+        6,
+        8
+      ],
+      "v": [
+        1
+      ],
+      "tt": "Reveal and Charge: deal {v} damage to your other unit, if any.",
+      "t": "Reveal and Charge: deal 1 damage to your other unit, if any.",
+      "name": "Namaki Fishmonger",
+      "text": "Reveal and Charge: deal 1 damage to your other unit, if any.",
+      "art": "art/Namaki Fishmonger.webp"
+    },
+    "Knight": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        1,
+        3,
+        5
+      ],
+      "v": [
+        3,
+        3,
+        3
+      ],
+      "t": "Charge: gain 3 Might tokens.",
+      "name": "Ambusher",
+      "text": "Charge: gain 3 Might tokens.",
+      "art": "art/Ambusher.webp"
+    },
+    "Jester": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        1,
+        1,
+        1
+      ],
+      "tt": "Reveal: copy the unit ahead of me at my level, then trigger its Reveal. Jester or nothing: power {p}.",
+      "t": "Reveal: copy the unit ahead of me at my level, then trigger its Reveal. Jester or nothing: power 1.",
+      "name": "Foolish Wanderer",
+      "text": "Reveal: copy the unit ahead of me at my level, then trigger its Reveal. Foolish Wanderer or nothing: power 1.",
+      "art": "art/Foolish Wanderer.webp"
+    },
+    "Cannon": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        3,
+        5,
+        7
+      ],
+      "t": "Reveal: deal 3/5/7 damage with Overrun to the enemy unit ahead of me.",
+      "name": "Scrap Cannon",
+      "text": "Reveal: deal 3/5/7 damage with Overrun to the enemy unit ahead of me.",
+      "art": "art/Scrap Cannon.webp"
+    },
+    "Grave-Robber": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        2,
+        4,
+        6
+      ],
+      "t": "While Revealed: when a unit is defeated, I gain a Might token for each that it had.",
+      "name": "Corpse Looter",
+      "text": "While Revealed: when a unit is defeated, I gain a Might token for each that it had.",
+      "art": "art/Corpse Looter.webp"
+    },
+    "Mercenary": {
+      "c": 2,
+      "n": 0,
+      "p": [
+        5,
+        6,
+        7
+      ],
+      "t": "Doesn't count toward your unit limit. Discarded after the battle phase.",
+      "name": "Mercenary",
+      "text": "Doesn't count toward your unit limit. Discarded after the battle phase.",
+      "art": null
+    },
+    "Lancer": {
+      "c": 4,
+      "n": 2,
+      "p": [
+        4,
+        6,
+        8
+      ],
+      "t": "My attacks have Overrun.",
+      "name": "Mounted Lancer",
+      "text": "My attacks have Overrun.",
+      "art": "art/Mounted Lancer.webp"
+    },
+    "White Knight": {
+      "c": 4,
+      "n": 0,
+      "p": [
+        3,
+        5,
+        5
+      ],
+      "v": [
+        1,
+        1,
+        2
+      ],
+      "tt": "Reveal: the allied unit ahead of me gains {v|a Shield|# Shields}.",
+      "t": "Reveal: the allied unit ahead of me gains 1/1/2 Shields.",
+      "name": "White Knight",
+      "text": "Reveal: the allied unit ahead of me gains 1/1/2 Shields.",
+      "art": null
+    },
+    "Recruiter": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "Charge: place 1/2/3 Recruits on top of your deck.",
+      "name": "Recruiter",
+      "text": "Charge: place 1/2/3 Drifters on top of your deck.",
+      "art": "art/Recruiter.webp"
+    },
+    "Executioner": {
+      "c": 2,
+      "n": 3,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "t": "My damage is Lethal.",
+      "name": "Executioner",
+      "text": "My damage is Lethal.",
+      "art": "art/Executioner.webp"
+    },
+    "Scholar": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        1,
+        2,
+        4
+      ],
+      "v": [
+        1,
+        2,
+        2
+      ],
+      "tt": "Reveal and Charge: your other charging or revealed unit gains {v|a Training token|# Training tokens}.",
+      "t": "Reveal and Charge: your other charging or revealed unit gains 1/2/2 Training tokens.",
+      "name": "Scholar",
+      "text": "Reveal and Charge: your other charging or revealed unit gains 1/2/2 Training tokens.",
+      "art": "art/Scholar.webp"
+    },
+    "Man-at-arms": {
+      "c": 4,
+      "n": 2,
+      "p": [
+        4,
+        6,
+        6
+      ],
+      "v": [
+        1,
+        1,
+        2
+      ],
+      "tt": "Charge: gain {v|a Shield|# Shields}.",
+      "t": "Charge: gain 1/1/2 Shields.",
+      "name": "Man-at-arms",
+      "text": "Charge: gain 1/1/2 Shields.",
+      "art": "art/Man-at-arms.webp"
+    },
+    "Halberd Knight": {
+      "c": 4,
+      "n": 2,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        3,
+        4,
+        5
+      ],
+      "t": "Reveal: deal 3/4/5 damage with Shieldbreak to the enemy unit ahead of me. Move me to the back of your deck.",
+      "name": "Sand Sailor",
+      "text": "Reveal: deal 3/4/5 damage with Shieldbreak to the enemy unit ahead of me. Move me to the back of your deck.",
+      "art": "art/Sand Sailor.webp"
+    },
+    "Dowser Oracle": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "v": [
+        1,
+        2,
+        3
+      ],
+      "t": "Reveal: your charging unit gains 1/2/3 Shields.",
+      "name": "Dowser Oracle",
+      "text": "Reveal: your charging unit gains 1/2/3 Shields.",
+      "art": "art/Dowser Oracle.webp"
+    },
+    "Armored Knight": {
+      "c": 4,
+      "n": 2,
+      "p": [
+        4,
+        6,
+        6
+      ],
+      "v": [
+        1,
+        1,
+        2
+      ],
+      "tt": "I take {v} less damage from all sources.",
+      "t": "I take 1/1/2 less damage from all sources.",
+      "name": "Namaki Warrior",
+      "text": "I take 1/1/2 less damage from all sources.",
+      "art": "art/Namaki Warrior.webp"
+    },
+    "Monk": {
+      "c": 3,
+      "n": 2,
+      "p": [
+        3,
+        5,
+        7
+      ],
+      "t": "Charge: if your revealed unit has less power than me, it gains Might tokens equal to the difference.",
+      "name": "Namaki Warleader",
+      "text": "Charge: if your revealed unit has less power than me, it gains Might tokens equal to the difference.",
+      "art": "art/Namaki Warleader.webp"
+    },
+    "Recruit": {
+      "c": 1,
+      "n": 0,
+      "p": [
+        1,
+        2,
+        3
+      ],
+      "token": true,
+      "t": "Token. 1/2/3 power: it levels up with Training like any unit. Discarded after the battle phase.",
+      "name": "Drifter",
+      "text": "Token. 1/2/3 power: it levels up with Training like any unit. Discarded after the battle phase.",
+      "art": "art/Drifter.webp"
+    }
+  },
+  "buildings": {
+    "Field": {
+      "c": 1,
+      "n": 0,
+      "lv": [
+        1
+      ],
+      "always": true,
+      "t": "+$1 income. Each Field takes its own city slot.",
+      "name": "Moisture Harvester",
+      "text": "+$1 income. Each Moisture Harvester takes its own Caravan slot.",
+      "art": "art/Moisture Harvester.webp"
+    },
+    "Cathedral": {
+      "c": 2,
+      "n": 0,
+      "lv": [
+        1
+      ],
+      "t": "+1 point while you own it. You must win a battle to reach the winning score.",
+      "name": "Cathedral",
+      "text": "+1 point while you own it. You must win a battle to reach the winning score.",
+      "art": null
+    },
+    "Trebuchet": {
+      "c": 2,
+      "n": 0,
+      "lv": [
+        3,
+        5
+      ],
+      "t": "Battle start: deal 3/5 damage with Overrun and Shield-break to the enemy Vanguard.",
+      "name": "Ballistae Wagon",
+      "text": "Battle start: deal 3/5 damage with Overrun and Shieldbreak to the enemy Vanguard.",
+      "art": null
+    },
+    "Black Market": {
+      "c": 2,
+      "n": 3,
+      "lv": [
+        3,
+        4,
+        5
+      ],
+      "tt": "Shop: once per shop, set aside the top {lv} cards of one shop deck. You may buy one for $1 less per level. Discard the rest at the end of the shop.",
+      "t": "Shop: once per shop, set aside the top 3/4/5 cards of one shop deck. You may buy one for $1 less per level. Discard the rest at the end of the shop.",
+      "name": "The Fence",
+      "text": "Shop: once per shop, set aside the top 3/4/5 cards of one shop deck. You may buy one for $1 less per level. Discard the rest at the end of the shop.",
+      "art": "art/The Fence.webp"
+    },
+    "Mason's Guild": {
+      "c": 2,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "attach": true,
+      "t": "When you buy this, attach it to another building to level that building up.",
+      "name": "Dowser's Blessing",
+      "text": "When you buy this, attach it to another support to level that support up.",
+      "art": "art/Dowser's Blessing.webp"
+    },
+    "The Bazaar": {
+      "c": 2,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "tt": "Shop: when you sell a card, gain an additional {$lv}.",
+      "t": "Shop: when you sell a card, gain an additional $1.",
+      "name": "The Bazaar",
+      "text": "Shop: when you sell a card, gain an additional $1.",
+      "art": "art/The Bazaar.webp"
+    },
+    "Bazaar": {
+      "c": 2,
+      "n": 0,
+      "lv": [
+        1,
+        2,
+        3
+      ],
+      "t": "Retired: no longer in the game.",
+      "name": "Bazaar",
+      "text": "Retired: no longer in the game.",
+      "art": null
+    },
+    "Carpenter's Guild": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1,
+        2,
+        3
+      ],
+      "t": "Shop: you may make 1/2/3 extra buys of any kind each shop. Buildings cost $1 less (minimum $1).",
+      "name": "Mobile Workshop",
+      "text": "Shop: you may make 1/2/3 extra buys of any kind each shop. Supports cost $1 less (minimum $1).",
+      "art": "art/Mobile Workshop.webp"
+    },
+    "Smithy": {
+      "c": 1,
+      "n": 3,
+      "lv": [
+        1,
+        2,
+        3
+      ],
+      "t": "Mobilize: attach 1/2/3 Armaments to your units.",
+      "name": "Smithy",
+      "text": "Mobilize: attach 1/2/3 Might to your units.",
+      "art": "art/Smithy.webp"
+    },
+    "Barracks": {
+      "c": 1,
+      "n": 3,
+      "lv": [
+        1,
+        2,
+        3
+      ],
+      "t": "Mobilize: add 1/2/3 Recruits to your deck.",
+      "name": "Drifter Camp",
+      "text": "Mobilize: add 1/2/3 Drifters to your deck.",
+      "art": "art/Drifter Camp.webp"
+    },
+    "Reserve Encampment": {
+      "c": 1,
+      "n": 3,
+      "lv": [
+        1,
+        2,
+        3
+      ],
+      "t": "Mobilize: your deck holds 1/2/3 more unique units.",
+      "name": "Pack Beasts",
+      "text": "Mobilize: your deck holds 1/2/3 more unique units.",
+      "art": "art/Pack Beasts.webp"
+    },
+    "Study": {
+      "c": 2,
+      "n": 3,
+      "lv": [
+        1,
+        2
+      ],
+      "t": "Mobilize: add 1/2 Training tokens to your army.",
+      "name": "Training Yard",
+      "text": "Mobilize: add 1/2 Training tokens to your army.",
+      "art": "art/Training Yard.webp"
+    },
+    "Armory": {
+      "c": 2,
+      "n": 2,
+      "lv": [
+        1,
+        2
+      ],
+      "t": "Mobilize: attach 1/2 Shields to your units.",
+      "name": "Dowser's Bathhouse",
+      "text": "Mobilize: attach 1/2 Shields to your units.",
+      "art": "art/Dowser's Bathhouse.webp"
+    },
+    "Training Yard": {
+      "c": 2,
+      "n": 0,
+      "lv": [
+        1,
+        2
+      ],
+      "t": "Battle start: train your Vanguard 1/2 times, then it gains an Armament.",
+      "name": "Study",
+      "text": "Battle start: train your Vanguard 1/2 times, then it gains a Might token.",
+      "art": null
+    },
+    "Windmill": {
+      "c": 2,
+      "n": 3,
+      "lv": [
+        2,
+        4
+      ],
+      "t": "Shop: +$2/$4 income.",
+      "name": "Wind Farm",
+      "text": "Shop: +$2/$4 income.",
+      "art": "art/Wind Farm.webp"
+    },
+    "Infirmary": {
+      "c": 3,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "t": "The first time one of your units would be defeated, put it on the bottom of your deck with no damage instead.",
+      "name": "Infirmary Tent",
+      "text": "The first time one of your units would be defeated, put it on the bottom of your deck with no damage instead.",
+      "art": "art/Infirmary Tent.webp"
+    },
+    "Muster Hall": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1,
+        2
+      ],
+      "t": "Shop: Recruits cost $0. Battle: your Recruits are trained 1/2 times.",
+      "name": "Ration Line",
+      "text": "Shop: Drifters cost $0. Battle: your Drifters are trained 1/2 times.",
+      "art": "art/Ration Line.webp"
+    },
+    "Chapel": {
+      "c": 2,
+      "n": 0,
+      "lv": [
+        1,
+        2
+      ],
+      "t": "Shop: cards with miracles under them cost $1/$2 less (minimum $0).",
+      "name": "Chapel",
+      "text": "Shop: cards with miracles under them cost $1/$2 less (minimum $0).",
+      "art": null
+    },
+    "War College": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "t": "Shop: you may buy duplicate cards from the discard pile for free.",
+      "name": "Scrapyard",
+      "text": "Shop: you may buy duplicate cards from the discard pile for free.",
+      "art": "art/Scrapyard.webp"
+    },
+    "Altar of Blood": {
+      "c": 1,
+      "n": 1,
+      "lv": [
+        4
+      ],
+      "tt": "Shop: gain {$lv} income. At the start of each shop, discard your most expensive unit. You cannot sell Altar of Blood.",
+      "t": "Shop: gain $4 income. At the start of each shop, discard your most expensive unit. You cannot sell Altar of Blood.",
+      "name": "Altar of Sublimation",
+      "text": "Shop: gain $4 income. At the start of each shop, discard your most expensive unit. You cannot sell Altar of Sublimation.",
+      "art": "art/Altar of Sublimation.webp"
+    },
+    "War Banner": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        2
+      ],
+      "gear": true,
+      "tt": "Gear: the friendly unit ahead of this unit gains +{lv} power.",
+      "t": "Gear: the friendly unit ahead of this unit gains +2 power.",
+      "name": "War Banner",
+      "text": "Gear: the friendly unit ahead of this unit gains +2 power.",
+      "art": "art/War Banner.webp"
+    },
+    "Healing Balm": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "t": "Gear: when this unit survives an attack, remove 2 of the damage it dealt.",
+      "name": "Healing Balm",
+      "text": "Gear: when this unit survives an attack, remove 2 of the damage it dealt.",
+      "art": "art/Healing Balm.webp"
+    },
+    "War Horn": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "t": "Gear: the equipped unit gains “Charge: trigger your revealed unit’s Reveal ability.”",
+      "name": "War Horn",
+      "text": "Gear: the equipped unit gains “Charge: trigger your revealed unit’s Reveal ability.”",
+      "art": "art/War Horn.webp"
+    },
+    "Zweihander": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        2
+      ],
+      "gear": true,
+      "tt": "Gear: this unit gains +{lv} power. It cannot have Armament or Shield tokens.",
+      "t": "Gear: this unit gains +2 power. It cannot have Armament or Shield tokens.",
+      "name": "Zweihander",
+      "text": "Gear: this unit gains +2 power. It cannot have Might or Shield tokens.",
+      "art": "art/Zweihander.webp"
+    },
+    "Battle Axe": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "tt": "Gear: this unit gains +{lv} power and its attacks have Shield-break.",
+      "t": "Gear: this unit gains +1 power and its attacks have Shield-break.",
+      "name": "Battle Axe",
+      "text": "Gear: this unit gains +1 power and its attacks have Shieldbreak.",
+      "art": "art/Battle Axe.webp"
+    },
+    "Poison Oil": {
+      "c": 2,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "t": "Gear: this unit’s damage is Lethal.",
+      "name": "Poison Oil",
+      "text": "Gear: this unit’s damage is Lethal.",
+      "art": "art/Poison Oil.webp"
+    },
+    "Lance": {
+      "c": 2,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "tt": "Gear: this unit gains +{lv} power and its attacks have Overrun.",
+      "t": "Gear: this unit gains +1 power and its attacks have Overrun.",
+      "name": "Lance",
+      "text": "Gear: this unit gains +1 power and its attacks have Overrun.",
+      "art": "art/Lance.webp"
+    },
+    "Heirloom Blade": {
+      "c": 2,
+      "n": 1,
+      "lv": [
+        2
+      ],
+      "gear": true,
+      "tt": "Gear: this unit gains +{lv} power. When it is defeated, attach Heirloom Blade to the next unit in your deck that does not have another gear.",
+      "t": "Gear: this unit gains +2 power. When it is defeated, attach Heirloom Blade to the next unit in your deck that does not have another gear.",
+      "name": "Heirloom Blade",
+      "text": "Gear: this unit gains +2 power. When it is defeated, attach Heirloom Blade to the next unit in your deck that does not have another gear.",
+      "art": "art/Heirloom Blade.webp"
+    },
+    "War Drums": {
+      "c": 1,
+      "n": 2,
+      "lv": [
+        1
+      ],
+      "gear": true,
+      "t": "Gear: the equipped unit gains “Reveal: trigger your charging unit’s Charge ability.”",
+      "name": "War Drums",
+      "text": "Gear: the equipped unit gains “Reveal: trigger your charging unit’s Charge ability.”",
+      "art": "art/War Drums.webp"
+    }
+  },
+  "miracles": {
+    "Tithe": {
+      "u": 1,
+      "b": 0,
+      "s": 0,
+      "cash": 1,
+      "sh": "$1 back now",
+      "t": "When you buy the card on top of this, get $1 back.",
+      "name": "Tithe",
+      "text": "When you buy the card on top of this, get $1 back.",
+      "art": null
+    },
+    "Windfall": {
+      "u": 1,
+      "b": 1,
+      "s": 1,
+      "cash": 2,
+      "sh": "$2 back now",
+      "t": "When you buy the card on top of this, get $2 back.",
+      "name": "Windfall",
+      "text": "When you buy the card on top of this, get $2 back.",
+      "art": null
+    },
+    "Militia Vow": {
+      "u": 2,
+      "b": 0,
+      "s": 0,
+      "rec": 1,
+      "sh": "hand: +1 Recruit at a Mobilize",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to add 1 Recruit to your deck.",
+      "name": "Militia Vow",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to add 1 Drifter to your deck.",
+      "art": null
+    },
+    "Call to Arms": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "rec": 2,
+      "sh": "hand: +2 Recruits at a Mobilize",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to add 2 Recruits to your deck.",
+      "name": "Call to Arms",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to add 2 Drifters to your deck.",
+      "art": null
+    },
+    "Blessed Steel": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "arm": 2,
+      "sh": "hand: +2 Armaments at a Mobilize",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to place 2 Armaments (on top of your Smithy's).",
+      "name": "Blessed Steel",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to place 2 Might (on top of your Smithy's).",
+      "art": null
+    },
+    "Divine Favor": {
+      "u": 0,
+      "b": 1,
+      "s": 1,
+      "fav": 1,
+      "sh": "hand: 1 extra buy on a shop turn",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card on any shop turn for one Extra buy at normal price.",
+      "name": "Divine Favor",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card on any shop turn for one Extra buy at normal price.",
+      "art": null
+    },
+    "Vision": {
+      "u": 0,
+      "b": 1,
+      "s": 0,
+      "vis": 3,
+      "sh": "hand: look at 3, buy 1",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card on any shop turn to look at the top 3 cards of either deck and buy one at normal price (uses a normal buy).",
+      "name": "Vision",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card on any shop turn to look at the top 3 cards of either deck and buy one at normal price (uses a normal buy).",
+      "art": null
+    },
+    "Discard Writ": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "writ": 1,
+      "sh": "now: a display card to the discard pile, then shop again",
+      "t": "When you buy the card on top of this, move up to 1 other card from the display to the discard pile (any miracles under it are discarded) and deal a new card from the same deck to replace it. Then take another shop turn before your opponent.",
+      "name": "Discard Writ",
+      "text": "When you buy the card on top of this, move up to 1 other card from the display to the discard pile (any miracles under it are discarded) and deal a new card from the same deck to replace it. Then take another shop turn before your opponent.",
+      "art": null
+    },
+    "Patronage": {
+      "u": 1,
+      "b": 1,
+      "s": 1,
+      "disc": 2,
+      "sh": "hand: play it so your next buy costs $2 less",
+      "t": "When you buy the card on top of this, put this card in your hand. On your shop turn you may play it: the next card you buy, of any kind, costs $2 less (minimum $0). Then discard this card.",
+      "name": "Patronage",
+      "text": "When you buy the card on top of this, put this card in your hand. On your shop turn you may play it: the next card you buy, of any kind, costs $2 less (minimum $0). Then discard this card.",
+      "art": null
+    },
+    "Sacred Lesson": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "tr": 1,
+      "sh": "hand: +1 Training token at a Mobilize",
+      "t": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to place 1 Training token (on top of your Study's).",
+      "name": "Sacred Lesson",
+      "text": "When you buy the card on top of this, put this card in your hand. You may discard this card at a Mobilize to place 1 Training token (on top of your Training Yard's).",
+      "art": null
+    },
+    "Freeze": {
+      "u": 1,
+      "b": 1,
+      "s": 0,
+      "frz": 1,
+      "sh": "hand: set aside a display card for later",
+      "t": "When you buy the card on top of this, put this card in your hand. On your shop turn you may discard this card as your turn to set aside a display card and any miracles under it; its spot stays empty. You may buy it at normal price on any later shop turn, even in a later round.",
+      "name": "Freeze",
+      "text": "When you buy the card on top of this, put this card in your hand. On your shop turn you may discard this card as your turn to set aside a display card and any miracles under it; its spot stays empty. You may buy it at normal price on any later shop turn, even in a later round.",
+      "art": null
+    },
+    "Covenant": {
+      "u": 1,
+      "b": 1,
+      "s": 0,
+      "cov": 1,
+      "sh": "dealt with one more card on top",
+      "t": "When this is dealt, one more card from the same deck is dealt on top of it. The cards on top are bought together for their combined price.",
+      "name": "Covenant",
+      "text": "When this is dealt, one more card from the same deck is dealt on top of it. The cards on top are bought together for their combined price.",
+      "art": null
+    },
+    "Mill": {
+      "u": 1,
+      "b": 0,
+      "s": 0,
+      "mill": 3,
+      "sh": "now: the top 3 units go to the discard pile",
+      "t": "When you buy the card on top of this, send the top 3 units of the unit deck to the discard pile.",
+      "name": "Mill",
+      "text": "When you buy the card on top of this, send the top 3 units of the unit deck to the discard pile.",
+      "art": null
+    },
+    "Restock": {
+      "u": 1,
+      "b": 1,
+      "s": 0,
+      "rst": 1,
+      "sh": "now: a new card in the display",
+      "t": "When you buy the card on top of this, deal a card from the same deck into the shop display.",
+      "name": "Restock",
+      "text": "When you buy the card on top of this, deal a card from the same deck into the shop display.",
+      "art": null
+    },
+    "Upheaval": {
+      "u": 1,
+      "b": 1,
+      "s": 0,
+      "rdl": 1,
+      "sh": "hand: clear the display and deal a new one",
+      "t": "When you buy the card on top of this, put this card in your hand. On your shop turn you may discard this card to send every card in the shop display to the discard pile (any miracles under them are discarded), then deal new cards until the display is full. It does not use your turn.",
+      "name": "Upheaval",
+      "text": "When you buy the card on top of this, put this card in your hand. On your shop turn you may discard this card to send every card in the shop display to the discard pile (any miracles under them are discarded), then deal new cards until the display is full. It does not use your turn.",
+      "art": null
+    },
+    "Ambush": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "bat": "ambush",
+      "bn": 2,
+      "bv": 1.6,
+      "sh": "battle: 2 damage to the enemy unit ahead",
+      "t": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Deal 2 damage to the enemy unit ahead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "name": "Ambush",
+      "text": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Deal 2 damage to the enemy unit ahead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "art": null
+    },
+    "Divine Shield": {
+      "u": 0,
+      "b": 1,
+      "s": 1,
+      "bat": "shield",
+      "bn": 1,
+      "bv": 1.2,
+      "sh": "battle: your unit ahead gains a Shield",
+      "t": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Your unit ahead gains a Shield. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "name": "Divine Shield",
+      "text": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Your unit ahead gains a Shield. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "art": null
+    },
+    "Second Wind": {
+      "u": 1,
+      "b": 0,
+      "s": 1,
+      "bat": "wind",
+      "bn": 1,
+      "bv": 1.4,
+      "sh": "battle: your unit ahead returns once instead of dying",
+      "t": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Attach this to your unit ahead. The next time it would die, put it on the bottom of your deck with no damage instead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "name": "Second Wind",
+      "text": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Attach this to your unit ahead. The next time it would die, put it on the bottom of your deck with no damage instead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "art": null
+    },
+    "Silence": {
+      "u": 1,
+      "b": 0,
+      "s": 0,
+      "bat": "silence",
+      "bn": 1,
+      "bv": 0.6,
+      "sh": "battle: the enemy's next reveal is blanked",
+      "t": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Your opponent's next reveal doesn't trigger, battle miracles included. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "name": "Silence",
+      "text": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Your opponent's next reveal doesn't trigger, battle miracles included. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "art": null
+    },
+    "Sabotage": {
+      "u": 0,
+      "b": 1,
+      "s": 0,
+      "bat": "sabotage",
+      "bn": 1,
+      "bv": 0.8,
+      "sh": "battle: strip the enemy unit ahead of Armaments and Shields",
+      "t": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Remove all Armaments and Shields from the enemy unit ahead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "name": "Sabotage",
+      "text": "When you buy the card on top of this, put this card in your hand. At a Mobilize you may place it anywhere in your deck (it doesn't count as a unit). It resolves when it becomes the top card of your deck: Remove all Might and Shields from the enemy unit ahead. (\"Unit ahead\": the charging unit, or the Vanguard at battle start.) After the battle it goes to the discard pile.",
+      "art": null
+    }
+  },
+  "names": {
+    "Conscripted Farmhand": "Dew Collector",
+    "Cowardly Squire": "Spineless Recruit",
+    "Dutiful Squire": "Dowser Initiate",
+    "Hired Blade": "Sellsword",
+    "Pikeman": "Sump Underdog",
+    "Royal Watchman": "Sump Guardsman",
+    "Strong Villager": "Pipewalker",
+    "Dark Knight": "Namaki Fishmonger",
+    "Grave-Robber": "Corpse Looter",
+    "Jester": "Foolish Wanderer",
+    "Knight": "Ambusher",
+    "Musketeer": "Arsonist",
+    "Sleepy Guard": "Night Watchman",
+    "Studious Squire": "Novice Soldier",
+    "Aging Master": "Veteran Soldier",
+    "Pigeon Hunter": "Interceptor",
+    "Barber-Surgeon": "Field Medic",
+    "Cannon": "Scrap Cannon",
+    "Armored Knight": "Namaki Warrior",
+    "Monk": "Namaki Warleader",
+    "Halberd Knight": "Sand Sailor",
+    "Lancer": "Mounted Lancer",
+    "Veteran Knight": "Veteran Knight",
+    "White Knight": "White Knight",
+    "Recruits": "Drifters",
+    "Recruit": "Drifter",
+    "Fields": "Moisture Harvesters",
+    "Field": "Moisture Harvester",
+    "Barracks": "Drifter Camp",
+    "Carpenter's Guild": "Mobile Workshop",
+    "Muster Hall": "Ration Line",
+    "Reserve Encampment": "Pack Beasts",
+    "War College": "Scrapyard",
+    "Armory": "Dowser's Bathhouse",
+    "Black Market": "The Fence",
+    "Mason's Guild": "Dowser's Blessing",
+    "Study": "Training Yard",
+    "Training Yard": "Study",
+    "Trebuchet": "Ballistae Wagon",
+    "Windmill": "Wind Farm",
+    "Infirmary": "Infirmary Tent",
+    "Altar of Blood": "Altar of Sublimation",
+    "an Armament": "a Might token",
+    "Armaments": "Might",
+    "Armament": "Might",
+    "Shield-break": "Shieldbreak",
+    "City": "Caravan",
+    "city": "Caravan",
+    "cities": "Caravans",
+    "Buildings": "Supports",
+    "buildings": "supports",
+    "Building": "Support",
+    "building": "support",
+    "SOW": "Oasis"
+  },
+  "rules": {
+    "target": 3,
+    "buysPerShop": 4,
+    "fieldsPerShop": 1,
+    "citySlots": 5,
+    "deckCap": 5,
+    "baseIncome": 3,
+    "unitDisplay": 5,
+    "bldgDisplay": 5,
+    "maxRounds": 20,
+    "startFields": 0
+  }
+}
