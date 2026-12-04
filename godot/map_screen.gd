@@ -949,12 +949,14 @@ func _shop_tray() -> void :
 			lock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			_ink(lock)
 			_at_rect(content, lock, Rect2(rect.position.x, rect.get_center().y - 9, rect.size.x, 18))
+	var pile_rect := Rect2(near.end.x - 2 * w - 12, near.position.y + 33, w, h)
+	_harvester_pile(pile_rect, piles_group)
 	if rules.shop_tier != 0:
-		var drop_width := w + 12
+		var drop_width := 2 * w + 24
 		var region := Rect2(near.position.x, near.position.y + 20, near.size.x - drop_width, near.size.y - 32)
 		var stock: Dictionary = shop_decks[rules.shop_tier]
 		var home: Vector3 = board.plane_rect(stock.rect, 0.15).origin
-		var current_offers := rules.shop_offers()
+		var current_offers := _fan_offers()
 		if is_instance_valid(board_fan):
 			stock.node.hide()
 			_fan_hits(board_fan, current_offers, true)
@@ -968,6 +970,34 @@ func _shop_tray() -> void :
 	for receiver in [discard, discard_hit]:
 		receiver.set_drag_forwarding(Callable(), func(_p, value): return value is Dictionary and value.kind == "sale",
 			func(_p, value): _sell(value.id, discard_rect))
+
+# Offers drawn into the fan: everything but the Moisture Harvester pile.
+func _fan_offers() -> Array:
+	var offers := rules.shop_offers()
+	return offers.slice(0, offers.size() - 1)
+
+# The unlimited Moisture Harvester pile beside the tier decks. Its card is the
+# last Shop offer: drag it to buy once a tier is drawn, tap it to read.
+func _harvester_pile(rect: Rect2, group: Node3D) -> void:
+	var card: Dictionary = rules.cards[Rules.HARVESTER]
+	var price := rules.shop_price(Rules.HARVESTER) if rules.shop_tier != 0 else int(card.cost)
+	var open: bool = rules.shop_tier != 0 and rules.buys > 0 and rules.players[0].water >= price
+	var top: MeshInstance3D
+	for sheet in 3:
+		top = board.place_card(Rect2(rect.position + Vector2(-sheet * 2, sheet * 2), rect.size), card.art, 0.12 + sheet * 0.026,
+			Color.WHITE if open else Color("#a19d97"), Vector2.ZERO, group)
+	var index := rules.shop_offers().size() - 1
+	var item := _physical_hit(content, rect, top, _open_inspector.bind(card.name, card.text, card.art, top, index if rules.shop_tier != 0 else -1))
+	item.tooltip_text = "%s · %d water · never runs out%s" % [card.name, price, "" if rules.shop_tier != 0 else " · draw a tier to buy"]
+	_hover_card(item, top)
+	if rules.shop_tier != 0:
+		shop_sources[index] = {"rect": rect, "mesh": top}
+		_drag(item, {"kind": "purchase", "index": index}, top)
+	var caption_text := "Harvester · %d" % price if rect.size.x >= 60 else "%d" % price
+	var caption := _plate_button(content, caption_text, Rect2(rect.position.x, rect.end.y - 21, rect.size.x + 3, 25), func(): pass)
+	caption.add_theme_font_size_override("font_size", 11)
+	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not open: caption.modulate = Color(1, 1, 1, 0.62)
 
 func _preview_upgrade(tier: int, cost: int) -> void :
 	if not rules.can_upgrade_shop(): return
@@ -1022,7 +1052,7 @@ func _fan_hits(fan: Fan, names: Array, buying: bool) -> void :
 			_offer_caption(fan, index, card, mesh)
 
 func _offer_caption(fan: Fan, index: int, card: Dictionary, mesh: Node3D) -> void :
-	var span := maxf(23.0, fan.dock.size.x / maxi(1, fan.cards.size()) - 4.0)
+	var span := maxf(16.0, fan.dock.size.x / maxi(1, fan.cards.size()) - 4.0)
 	var width := minf(span, fan.card_pixels * 0.98)
 	var price := rules.shop_price(card.name)
 	var chip := PanelContainer.new()
@@ -1059,7 +1089,7 @@ func _buy(index: int, replace_id: = -1) -> void :
 		_close_inspector()
 		var preserve := is_instance_valid(board_fan)
 		if preserve:
-			var prints := rules.shop_offers().map( func(offer): return rules.cards[offer].art)
+			var prints := _fan_offers().map( func(offer): return rules.cards[offer].art)
 			board_fan.update_docked(prints, index if paid_offer else -1)
 		_present_unit_changes(previous, pickup, preserve)
 		return

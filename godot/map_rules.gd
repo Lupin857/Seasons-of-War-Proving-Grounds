@@ -8,6 +8,8 @@ const BASES := [3, 4]
 const ACTIONS := ["Shop", "Mobilize", "Produce"]
 const ORDERS_PER_ROUND := 4
 const SEATS := ["You", "Rival"]
+# The Moisture Harvester has its own unlimited pile, open in every Shop.
+const HARVESTER := "Moisture Harvester"
 # Each match deals this many battlefields at random from the catalog's six.
 const FIELD_COUNT := 3
 
@@ -291,8 +293,9 @@ func choose_shop_tier(tier: int) -> bool:
 func shop_offers() -> Array:
 	if shop_tier == 0: return []
 	var result := offers.duplicate()
-	if shop_tier == 1: result.append("Moisture Harvester")
 	if "Ration Line" in players[active].support: result.append("Drifter")
+	# The Moisture Harvester pile is always the last offer.
+	result.append(HARVESTER)
 	return result
 
 func shop_price(name: String) -> int:
