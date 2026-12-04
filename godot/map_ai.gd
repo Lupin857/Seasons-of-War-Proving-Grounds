@@ -58,7 +58,7 @@ func plan_order(rules) -> Dictionary:
 			if owner == seat: value -= 4
 			if power == 0: value -= 12
 			if orders.any( func(token): return token.at == field): value -= 4
-			if field == 0: value += 0.6
+			if rules.fields[field].name == "Pipe Spigot": value += 0.6
 			if value > best:
 				best = value
 				location = field
