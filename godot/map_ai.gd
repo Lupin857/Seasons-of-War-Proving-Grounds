@@ -170,7 +170,10 @@ func _choose_tier(rules) -> bool:
 	var player: Dictionary = rules.players[rules.active]
 	if rules.round_number >= 2 and player.units.size() >= 3 and player.water >= rules.upgrade_cost() + 2:
 		if rules.upgrade_shop(): return true
-	rules.choose_shop_tier(mini(int(player.unlocked_tier), maxi(1, int(player.water))))
+	# Imagined-player habit only: build a little support once it has an army.
+	if player.support.size() < 2 and player.units.size() >= 3 and player.water >= 2:
+		rules.choose_shop_tier(rules.SUPPORT_DECK)
+	else: rules.choose_shop_tier(mini(int(player.unlocked_tier), maxi(1, int(player.water))))
 	return false
 
 # One purchase per call: the card that most raises the estimate, or none.

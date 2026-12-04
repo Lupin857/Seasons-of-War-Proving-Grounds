@@ -25,7 +25,7 @@ static func legal(rules) -> Array:
 		"shop":
 			if rules.shop_tier == 0:
 				if rules.can_upgrade_shop(): result.append({"kind": "upgrade"})
-				for tier in [1, 2, 3]:
+				for tier in rules.DECKS:
 					if rules.shop_access(tier): result.append({"kind": "tier", "tier": tier})
 			elif rules.buys > 0:
 				var seen := {}

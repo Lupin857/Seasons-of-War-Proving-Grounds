@@ -258,7 +258,7 @@ func _instruction() -> String:
 		"resolve": return "Choose an exposed order to resolve."
 		"move": return "Drag units to %s, then confirm." % rules.location_name(rules.order.at)
 		"produce_move": return "Pack Beasts · Move a unit between locations you control."
-		"shop": return "Choose a tier pile." if rules.shop_tier == 0 else "Drag a purchase onto %s." % rules.location_name(rules.order.at)
+		"shop": return "Choose a tier or the Support deck." if rules.shop_tier == 0 else "Drag a purchase onto %s." % rules.location_name(rules.order.at)
 	return ""
 
 func _location(location: int, rect: Rect2) -> void :
@@ -904,7 +904,7 @@ func _shop_tray() -> void :
 	panel.add_child(body)
 	var controls := HBoxContainer.new()
 	body.add_child(controls)
-	var phase_text := "Shop" if rules.shop_tier == 0 else "Tier %d Shop" % rules.shop_tier
+	var phase_text := "Shop" if rules.shop_tier == 0 else "%s Shop" % rules.deck_name(rules.shop_tier)
 	label(controls, phase_text, 11 if compact else 16).add_theme_color_override("font_color", Hud.BRASS)
 	var budget := label(controls, "%d water · %d buys" % [rules.players[0].water, rules.buys], 11 if compact else 14)
 	budget.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -921,9 +921,9 @@ func _shop_tray() -> void :
 	Hud.apply(close, "primary", true)
 	var piles_group := Node3D.new()
 	board.root.add_child(piles_group)
-	for tier in range(1, 4):
+	for tier in Rules.DECKS:
 		if rules.shop_tier != 0 and tier != rules.shop_tier: continue
-		var x := near.position.x + (tier - 1) * (w + 8)
+		var x: float = near.position.x + (tier - 1) * (w + 8)
 		var rect := Rect2(x, near.position.y + 33, w, h)
 		var stack := Node3D.new()
 		piles_group.add_child(stack)
@@ -936,7 +936,7 @@ func _shop_tray() -> void :
 		var choose := _choose_shop_tier.bind(tier)
 		var back := _hit(content, rect, choose)
 		back.disabled = not legal or rules.shop_tier != 0
-		var name := "Tier %d" % tier
+		var name: String = rules.deck_name(tier)
 		var tag := name
 		var button_rect := Rect2(rect.position.x, rect.end.y - 21, rect.size.x + 3, 25)
 		var caption := _plate_button(content, tag, button_rect, choose)
@@ -988,7 +988,7 @@ func _harvester_pile(rect: Rect2, group: Node3D) -> void:
 			Color.WHITE if open else Color("#a19d97"), Vector2.ZERO, group)
 	var index := rules.shop_offers().size() - 1
 	var item := _physical_hit(content, rect, top, _open_inspector.bind(card.name, card.text, card.art, top, index if rules.shop_tier != 0 else -1))
-	item.tooltip_text = "%s · %d water · never runs out%s" % [card.name, price, "" if rules.shop_tier != 0 else " · draw a tier to buy"]
+	item.tooltip_text = "%s · %d water · never runs out%s" % [card.name, price, "" if rules.shop_tier != 0 else " · draw a deck to buy"]
 	_hover_card(item, top)
 	if rules.shop_tier != 0:
 		shop_sources[index] = {"rect": rect, "mesh": top}

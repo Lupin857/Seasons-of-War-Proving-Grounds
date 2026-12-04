@@ -8,6 +8,9 @@ const BASES := [3, 4]
 const ACTIONS := ["Shop", "Mobilize", "Produce"]
 const ORDERS_PER_ROUND := 4
 const SEATS := ["You", "Rival"]
+# The tierless support-and-gear deck, chosen like a tier (shop_tier 4).
+const SUPPORT_DECK := 4
+const DECKS := [1, 2, 3, SUPPORT_DECK]
 # The Moisture Harvester has its own unlimited pile, open in every Shop.
 const HARVESTER := "Moisture Harvester"
 # Each match deals this many battlefields at random from the catalog's six.
@@ -19,7 +22,8 @@ var combat := {}
 var fields := []
 var players := []
 var stacks := [[], [], [], [], []]
-var supplies := [[], [], []]
+# Shop decks: units by tier (1-3), and one tierless deck of support and gear.
+var supplies := [[], [], [], []]
 var shop_purchases := 0
 var shop_sold := false
 var shop_fallback := false
@@ -55,7 +59,8 @@ func _init(goal: = 10, seed_value: = 0, blank: = false):
 	else: rng.seed = seed_value
 	for card in data.cards:
 		if int(card.tier) in [1, 2, 3]:
-			for copy in int(card.copies): supplies[int(card.tier) - 1].append(card.name)
+			var deck: int = int(card.tier) - 1 if card.kind == "unit" else SUPPORT_DECK - 1
+			for copy in int(card.copies): supplies[deck].append(card.name)
 	for deck in supplies:
 		for index in range(deck.size() - 1, 0, -1):
 			var other := rng.randi_range(0, index)
@@ -264,8 +269,12 @@ func _produce(seat: int) -> int:
 	player.water += gain
 	return gain
 
+# Unit tiers open as they are unlocked; the Support deck is always open.
 func shop_access(tier: int) -> bool:
-	return tier >= 1 and tier <= int(players[active].unlocked_tier)
+	return tier == SUPPORT_DECK or (tier >= 1 and tier <= int(players[active].unlocked_tier))
+
+func deck_name(tier: int) -> String:
+	return "Support" if tier == SUPPORT_DECK else "Tier %d" % tier
 
 func upgrade_cost() -> int:
 	return UPGRADE_COSTS.get(int(players[active].unlocked_tier) + 1, 0)

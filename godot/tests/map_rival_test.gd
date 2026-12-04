@@ -68,6 +68,28 @@ func _battlefields() -> void:
 	rules.add_unit(0, "Drifter", 2)
 	rules._score_round()
 	check(rules.scores[0] == 3, "Hidden Reservoir scores 2 VP")
+	_shop_decks()
+
+# Units fill the three tier decks; support and gear share one tierless deck,
+# open from the start. Every shop card comes in two copies.
+func _shop_decks() -> void:
+	var rules = Rules.new(10, 8)
+	for tier in [1, 2, 3]:
+		check(rules.supplies[tier - 1].all(func(name): return rules.cards[name].kind == "unit"), "Tier %d deck holds only units" % tier)
+	var support: Array = rules.supplies[Rules.SUPPORT_DECK - 1]
+	check(not support.is_empty() and support.all(func(name): return rules.cards[name].kind in ["support", "gear"]), "Support deck holds only support and gear")
+	check(not support.has(Rules.HARVESTER), "Moisture Harvester stays in its own pile")
+	var counts := {}
+	for deck in rules.supplies:
+		for name in deck: counts[name] = counts.get(name, 0) + 1
+	check(counts.values().all(func(count): return count == 2), "two copies of every shop card")
+	rules.phase = "shop"
+	rules.active = 0
+	check(rules.shop_access(Rules.SUPPORT_DECK) and not rules.shop_access(2), "Support deck open at the start, Tier 2 locked")
+	rules.order = {"seat": 0, "action": "Shop", "at": Rules.BASES[0]}
+	rules.buys = 2
+	check(rules.choose_shop_tier(Rules.SUPPORT_DECK) and rules.offers.size() == 5 and rules.offers.all(func(name): return rules.cards[name].kind != "unit"),
+		"drawing the Support deck offers 5 support or gear cards")
 
 # Plays heuristic matches. At every step a copy must behave exactly like the
 # original, and every battle must end the same in quick and full mode.
