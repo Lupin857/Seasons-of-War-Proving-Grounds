@@ -548,7 +548,7 @@ func _reveal_order(location: int) -> void :
 		blocker.queue_free()
 		card.queue_free()
 	var water: int = rules.players[seat].water
-	var field_water: bool = token.action == "Produce" and rules.control(0) == seat
+	var field_water: Array = rules.water_fields(seat) if token.action == "Produce" else []
 	rules.reveal(location)
 	var destination: int = rules.order.at if token.action == "Shop" else location
 	var title: String = "%s · %s" % [token.action, rules.location_name(destination)]
@@ -564,13 +564,13 @@ func _reveal_order(location: int) -> void :
 	resolving_motion = false
 	render()
 
-func _animate_production(seat: int, before: int, field_water: bool) -> void :
+func _animate_production(seat: int, before: int, field_water: Array) -> void :
 	var updated: int = rules.players[seat].water
 	var base: Button = base_badges[seat]
 	var base_center := base.get_global_rect().get_center()
 	base.text = _base_heading(seat, before)
-	if field_water:
-		var source: Rect2 = field_cards[0].rect
+	for location in field_water:
+		var source: Rect2 = field_cards[location].rect
 		await _fly_resource("+1 water", source.get_center(), base_center, Color("#8dd8ff"))
 		before += 1
 		base.text = _base_heading(seat, before)
@@ -869,11 +869,18 @@ func _order_hand(seat: int, rect: Rect2, height := 0.0) -> void :
 		_hover_card(pick, card)
 		if can_place: _drag(pick, {"kind": "order", "action": action, "hand_index": index}, card)
 
+func _shop_fields_text() -> String:
+	var names := []
+	for location in rules.fields.size():
+		if rules.allows_shop(location): names.append(rules.fields[location].name)
+	if names.size() <= 1: return "".join(names) if names.size() == 1 else "nowhere else"
+	return ", ".join(names.slice(0, names.size() - 1)) + " or " + names.back()
+
 func _inspect_order(action: String, card: MeshInstance3D, index: int) -> void:
 	if placing_order or resolving_motion: return
 	var details := ""
 	match action:
-		"Shop": details = "Recruit units, buy support or Gear, or sell a unit. Place at your base, Pipe Spigot, or The Ribs."
+		"Shop": details = "Recruit units, buy support or Gear, or sell a unit. Place at your base or " + _shop_fields_text() + "."
 		"Mobilize": details = "Move units from your base or an adjacent battlefield. Entering an enemy battlefield starts a battle."
 		"Produce": details = "Place at your base to gain water and resolve Produce effects from your support."
 	_open_inspector(action, details, rules.data.orders[action], card, -1, 1.0 / UNIT_RATIO, action, index)

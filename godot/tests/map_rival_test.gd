@@ -20,6 +20,7 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	_battlefields()
 	_battles_and_copies()
 	_hidden_information()
 	_determinism()
@@ -36,6 +37,37 @@ static func snapshot(rules) -> String:
 	state.battle = {} if rules.battle.is_empty() else {"at": rules.battle.at, "attacker": rules.battle.attacker,
 		"armies": rules.battle.armies}
 	return JSON.stringify(state)
+
+# Battlefields are dealt at random (repeatably for a seed), and their effects
+# follow the battlefield wherever it lands.
+func _battlefields() -> void:
+	var seen := {}
+	var orders := {}
+	for seed_value in range(1, 61):
+		var rules = Rules.new(10, seed_value)
+		var names: Array = rules.fields.map(func(field): return field.name)
+		check(names.size() == Rules.FIELD_COUNT, "three battlefields dealt")
+		var unique := {}
+		for name in names: unique[name] = true
+		check(unique.size() == names.size(), "no battlefield dealt twice")
+		check(str(Rules.new(10, seed_value).fields) == str(rules.fields), "same seed deals the same battlefields")
+		check(str(rules.clone().fields) == str(rules.fields), "copies keep the battlefields")
+		for name in names: seen[name] = true
+		orders[str(names)] = true
+	check(seen.size() == 6, "every battlefield gets dealt (%d seen)" % seen.size())
+	check(orders.size() > 20, "deals vary between matches")
+	var rules = Rules.new(10, 3)
+	rules.use_fields(["Namak River", "Pipe Spigot", "Hidden Reservoir"])
+	check(not rules.legal_order(0, "Shop", 0) and rules.legal_order(0, "Shop", 1) and rules.legal_order(0, "Shop", 2),
+		"Shop refused at Namak River wherever it lies")
+	rules.add_unit(0, "Drifter", 1)
+	check(rules.water_fields(0) == [1] and rules.water_fields(1).is_empty(), "the held Pipe Spigot gives water from any slot")
+	var before: int = rules.players[0].water
+	rules._produce(0)
+	check(rules.players[0].water - before == 2, "Produce counts the Pipe Spigot (1 + 1)")
+	rules.add_unit(0, "Drifter", 2)
+	rules._score_round()
+	check(rules.scores[0] == 3, "Hidden Reservoir scores 2 VP")
 
 # Plays heuristic matches. At every step a copy must behave exactly like the
 # original, and every battle must end the same in quick and full mode.

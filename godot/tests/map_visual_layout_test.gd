@@ -21,6 +21,7 @@ func _run() -> void:
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	app._start_map(10)
 	map = app.map_screen
+	map.rules.use_fields(["Pipe Spigot", "The Ribs", "Namak River"])
 	map.pending_ai = true
 	Motion.preview["animations"] = false
 	map.rules.stacks[1] = [{"seat": 1, "action": "Mobilize", "at": 1}, {"seat": 0, "action": "Shop", "at": 1}]

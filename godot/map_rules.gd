@@ -8,7 +8,8 @@ const BASES := [3, 4]
 const ACTIONS := ["Shop", "Mobilize", "Produce"]
 const ORDERS_PER_ROUND := 4
 const SEATS := ["You", "Rival"]
-const MAP_FIELDS := ["Pipe Spigot", "The Ribs", "Namak River"]
+# Each match deals this many battlefields at random from the catalog's six.
+const FIELD_COUNT := 3
 
 var data: Dictionary
 var cards := {}
@@ -59,6 +60,7 @@ func _init(goal: = 10, seed_value: = 0, blank: = false):
 			var name = deck[index]
 			deck[index] = deck[other]
 			deck[other] = name
+	_deal_fields()
 	for seat in 2:
 		players.append({"water": 0, "units": [], "recover": [], "support": [],
 			"gear": [], "discard": [], "arm": 0, "sh": 0, "orders": {}, "unlocked_tier": 1})
@@ -90,21 +92,45 @@ func _load_shared() -> void:
 			if specs.has(name):
 				specs[name].map_art = by_name[name].art
 				specs[name].text = by_name[name].text
-		var chosen := []
-		for name in MAP_FIELDS:
-			for field in catalog.fields:
-				if field.name == name: chosen.append(field)
-		_shared = {"data": catalog, "cards": by_name, "combat": specs, "fields": chosen}
+		_shared = {"data": catalog, "cards": by_name, "combat": specs}
 	data = _shared.data
 	cards = _shared.cards
 	combat = _shared.combat
-	fields = _shared.fields
+
+# Deals FIELD_COUNT battlefields, in random order, from all of them.
+func _deal_fields() -> void:
+	var pool: Array = data.fields.duplicate()
+	for index in range(pool.size() - 1, 0, -1):
+		var other := rng.randi_range(0, index)
+		var held = pool[index]
+		pool[index] = pool[other]
+		pool[other] = held
+	fields = pool.slice(0, FIELD_COUNT)
+
+# Sets the battlefields by name, left to right (tests and fixed setups).
+func use_fields(names: Array) -> void:
+	fields = []
+	for name in names:
+		for field in data.fields:
+			if field.name == name: fields.append(field)
+
+# Battlefields where a Shop order may go (Namak River refuses Shop).
+func allows_shop(location: int) -> bool:
+	return location < fields.size() and fields[location].name != "Namak River"
+
+# The held Pipe Spigots that add water when this seat Produces.
+func water_fields(seat: int) -> Array:
+	var result := []
+	for location in fields.size():
+		if fields[location].name == "Pipe Spigot" and control(location) == seat: result.append(location)
+	return result
 
 # A full, independent copy of the match for simulation. Catalog data is shared;
 # everything that changes during play is copied, and the battle's armies point
 # at the copy's own units.
 func clone():
 	var copy = get_script().new(target, 0, true)
+	copy.fields = fields.duplicate()
 	copy.players = players.duplicate(true)
 	copy.stacks = stacks.duplicate(true)
 	copy.supplies = supplies.duplicate(true)
@@ -166,7 +192,7 @@ func inspection_glossary() -> Dictionary:
 func legal_order(seat: int, action: String, location: int) -> bool:
 	if action not in ACTIONS or location < 0 or location >= stacks.size(): return false
 	if action == "Produce": return location == BASES[seat]
-	if action == "Shop": return location == BASES[seat] or location in [0, 1]
+	if action == "Shop": return location == BASES[seat] or allows_shop(location)
 	return location < 3
 
 func place(action: String, location: int) -> bool:
@@ -222,7 +248,7 @@ func reveal(location: int) -> bool:
 
 func _produce(seat: int) -> int:
 	var player: Dictionary = players[seat]
-	var gain: int = 1 + player.support.count("Moisture Harvester") + int(control(0) == seat)
+	var gain: int = 1 + player.support.count("Moisture Harvester") + water_fields(seat).size()
 	if "Moisture Harvester" in player.support:
 		for unit in player.units:
 			if unit.name == "Dew Collector": gain += 1

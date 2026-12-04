@@ -47,7 +47,7 @@ static func _side(rules, seat: int, left: float) -> Array:
 	var units: Array = player.units + player.recover
 	for unit in units: strength += rules.strength(unit)
 	var produce: float = 1.0 + player.support.count("Moisture Harvester") + 2.0 * player.support.count("Wind Farm")
-	if rules.control(0) == seat: produce += 1.0
+	produce += rules.water_fields(seat).size()
 	var income := 3.0
 	for unit in player.units:
 		if unit.name == "Sellsword": income -= 1.0
