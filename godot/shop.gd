@@ -15,6 +15,7 @@ const BattleRules = preload("res://battle_rules.gd")
 const BattleScreen = preload("res://battle_screen.gd")
 const BattleFlow = preload("res://battle_flow.gd")
 const MapScreen = preload("res://map_screen.gd")
+const MapRival = preload("res://map_rival.gd")
 const SAVE_PATH = "user://bazaar.save"
 const PAPER = Color("#f7ead2")
 const GOLD = Color("#e8c07b")
@@ -825,15 +826,23 @@ func _match_setup(startup: = false) -> void :
 	for text in ["Novice", "Short-sighted hasty", "Short-sighted", "Glimpses ahead", "Quick", "Thinks", "Thinks harder", "Thinks deeply", "Thinks deepest"]:
 		strength.add_item(text)
 	content.add_child(strength)
+	var map_strength: = OptionButton.new()
+	for id in MapRival.ORDER: map_strength.add_item(MapRival.LEVELS[id].name)
+	var saved_map_strength: int = MapRival.ORDER.find(rules.g.get("map_rival_strength", "novice"))
+	map_strength.select(maxi(0, saved_map_strength))
+	map_strength.visible = false
+	content.add_child(map_strength)
 	mode.item_selected.connect( func(index):
+		map_strength.visible = index == 3
+		if index == 3: strength_label.visible = true
 		battle_miracles.visible = index == 1
 		map_target.visible = index == 3
 		match_length.visible = index < 2
 		refill.visible = index != 3
 		opponent.visible = index != 3
-		strength_label.visible = index != 3 and opponent.selected == 0
-		strength.visible = strength_label.visible)
-	for selector in [mode, match_length, map_target, opponent, strength]:
+		strength_label.visible = index == 3 or opponent.selected == 0
+		strength.visible = index != 3 and opponent.selected == 0)
+	for selector in [mode, match_length, map_target, opponent, strength, map_strength]:
 		selector.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		HudStyle.apply(selector, "secondary", hud.size.x <= 640)
 	var selected_strength: = strength_ids.find(rules.g.get("rival_strength", "f100"))
@@ -843,7 +852,8 @@ func _match_setup(startup: = false) -> void :
 		strength.visible = index == 0)
 	var start: = _button(content, "Start match" if startup else "Start new match", func():
 		if mode.selected == 3:
-			_start_map(map_target.get_selected_id(), startup)
+			rules.g.map_rival_strength = MapRival.ORDER[map_strength.selected]
+			_start_map(map_target.get_selected_id(), startup, rules.g.map_rival_strength)
 			return
 		raid = mode.selected == 2
 		miracles = mode.selected == 1
@@ -980,7 +990,7 @@ func _input(event: InputEvent) -> void :
 		_close()
 		get_viewport().set_input_as_handled()
 
-func _start_map(target: int, return_to_picker: = false) -> void :
+func _start_map(target: int, return_to_picker: = false, rival_level: = "novice") -> void :
 	choosing_mode = false
 	_close()
 	hud.hide()
@@ -991,7 +1001,7 @@ func _start_map(target: int, return_to_picker: = false) -> void :
 	var layer: = CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(map)
-	map.open(target, table)
+	map.open(target, table, rival_level)
 	map.exited.connect( func():
 		map_screen = null
 		layer.queue_free()

@@ -106,3 +106,36 @@ Raid is unrated. Beginner through Master change its thinking budget. Raid stat g
 `node tools/raid-audit.mjs` compares this budget with the old AI, forced buys, a defense-first economy opening, and
 full-game playouts on paired seeds. Its output includes confidence intervals, game length, and the 40-round guard count.
 Use `--scenario adaptive` to compare adaptive Shop and Mobilize sampling with fixed sample counts on the same seeds.
+
+## Map vs. Rival (Godot)
+
+Map mode exists only in the Godot project, so its rival is GDScript: `godot/map_rival.gd` (strength levels),
+`godot/map_search.gd` (one decision), `godot/map_moves.gd` (legal moves, lineups, hidden-information sampling),
+`godot/map_ai.gd` (the imagined player) and `godot/map_eval.gd` + `map_eval.json` (win-chance estimate). The game
+screen, the headless simulator and the tests all call the same code with the same seeds, so a simulated rival plays
+exactly like the one on screen.
+
+- **One number:** each legal move (or lineup) is judged by the chance of winning the match afterward. For each
+  sample the rival resamples what it can't see (your face-down orders and hand, from the public record of revealed
+  orders; the shuffled supply decks; your lineup), applies every option to the same imagined position, plays on with
+  the imagined player for both seats and scores where it stops. Clear losers are dropped at a quarter and half of
+  the samples.
+- **Imagined player** (`map_ai.gd`): in its default smart mode it buys the card and makes the march that most raise
+  the estimate (battles fought out quickly with plain lineups); plain mode is the original fixed-score player, kept
+  only as a baseline. It never makes the rival's real choices.
+- **Estimate:** a logistic model of score need, race to the target, army strength, expected water, shop tier and
+  tokens, fitted by `tools/map_fit_eval.gd` from simulated games. Mid-round, held battlefields count as points
+  about to score (as the rules award them at round end). Refit after rule or AI changes.
+- **Strength = thinking budget** (`LEVELS`): Novice, Hasty, Steady, Careful, Thorough, Meticulous differ in samples
+  per option and guesses at your lineup. Every level currently plays out to the end of the current round: in
+  Dec 2026 tests, looking a round further was too noisy to help at affordable budgets (2–30 at equal budget). Open
+  work: blend round-end and deeper results by sample count (like `PO_PRIOR` in the Standard search) and set each
+  level's horizon from simulations. Map levels are not rated yet.
+- **Budgets count playouts, never time.** On screen the search runs a few milliseconds per frame (the web build has
+  no threads); the simulator runs it straight through. Same work, same choice.
+- **Bulk games:** `godot --headless --script tools/map_sim.gd -- --a careful --b hasty --games 100 --seed 1 --out
+  res.jsonl` (`heuristic`, `imagined` and custom budgets like `h1s12g3` also work; `--features rows.jsonl` writes
+  training rows for the estimate).
+- **Tests:** `tests/map_rival_test.gd` (copies, quick vs full battles, hidden info, determinism, screen = simulator),
+  `tests/map_rival_screen_test.gd` (a full match through the map screen) and `tests/map_golden_test.gd` (re-record
+  with `-- record` after an intended change and say so in the commit).

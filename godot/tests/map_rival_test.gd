@@ -1,0 +1,137 @@
+extends SceneTree
+# Checks that the Map vs. Rival rival's simulations match the real game:
+# quick battles, rules copies, hidden information, determinism, and that the
+# frame-sliced search the game uses picks the same moves as the simulator.
+
+const Rules = preload("res://map_rules.gd")
+const Moves = preload("res://map_moves.gd")
+const Imagined = preload("res://map_ai.gd")
+const Rival = preload("res://map_rival.gd")
+const Sim = preload("res://tools/map_sim.gd")
+
+var failures := 0
+
+func check(ok: bool, label: String) -> void:
+	if not ok:
+		failures += 1
+		print("FAIL ", label)
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _run() -> void:
+	_battles_and_copies()
+	_hidden_information()
+	_determinism()
+	await _async_matches_sync()
+	print("Map rival checks: %d failure(s)" % failures)
+	quit(1 if failures else 0)
+
+static func snapshot(rules) -> String:
+	var state := {}
+	for key in ["players", "stacks", "supplies", "offers", "order", "scores", "round_points", "revealed_orders",
+			"shop_purchases", "shop_sold", "shop_fallback", "produce_moves", "shop_tier", "round_number",
+			"first", "active", "phase", "winner", "buys", "note", "next_id"]:
+		state[key] = rules.get(key)
+	state.battle = {} if rules.battle.is_empty() else {"at": rules.battle.at, "attacker": rules.battle.attacker,
+		"armies": rules.battle.armies}
+	return JSON.stringify(state)
+
+# Plays heuristic matches. At every step a copy must behave exactly like the
+# original, and every battle must end the same in quick and full mode.
+func _battles_and_copies() -> void:
+	var player := Imagined.new()
+	var battles := 0
+	for game in 25:
+		var rules = Rules.new(10, 500 + game)
+		for count in 3000:
+			if rules.winner >= 0: break
+			var copy = rules.clone()
+			check(snapshot(copy) == snapshot(rules), "copy matches original (game %d step %d)" % [game, count])
+			if rules.phase == "formation":
+				var lineups := [player.formation(rules, 0), player.formation(rules, 1)]
+				var full = rules.clone()
+				var quick = rules.clone()
+				var quick_result: Dictionary = quick.enter_battle(lineups.duplicate(true), true).battle
+				var full_result: Dictionary = full.enter_battle(lineups.duplicate(true), false).battle
+				check(quick_result.winner == full_result.winner and str(quick_result.map_survivors) == str(full_result.map_survivors),
+					"quick battle matches full battle (game %d)" % game)
+				check(quick_result.frames.is_empty() and not full_result.frames.is_empty(), "quick battle skips playback frames")
+				battles += 1
+			player.step(rules)
+			player.step(copy)
+			check(snapshot(copy) == snapshot(rules), "copy evolves like original (game %d step %d)" % [game, count])
+			if failures > 5: return
+	check(battles > 20, "enough battles exercised (%d)" % battles)
+
+# The sampled view keeps what the viewer knows and only reshuffles the rest.
+func _hidden_information() -> void:
+	var player := Imagined.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var changed := 0
+	for game in 10:
+		var rules = Rules.new(10, 900 + game)
+		for count in 400:
+			if rules.winner >= 0: break
+			if rules.phase in ["planning", "resolve", "shop", "move"]:
+				var viewer: int = rules.active
+				var view = Moves.sample_hidden(rules, viewer, rng)
+				check(JSON.stringify(view.players[viewer]) == JSON.stringify(rules.players[viewer]), "viewer's own side unchanged")
+				for location in rules.stacks.size():
+					check(view.stacks[location].size() == rules.stacks[location].size(), "stack sizes stay public")
+					for index in rules.stacks[location].size():
+						var real: Dictionary = rules.stacks[location][index]
+						var seen: Dictionary = view.stacks[location][index]
+						check(seen.seat == real.seat and seen.at == real.at, "order owner and place stay public")
+						if real.seat == viewer: check(seen.action == real.action, "viewer's own orders unchanged")
+						else:
+							check(rules.legal_order(real.seat, seen.action, seen.at), "sampled order is legal there")
+							if seen.action != real.action: changed += 1
+				var other := 1 - viewer
+				var counts := Moves.START_ORDERS.duplicate()
+				for action in view.revealed_orders[other]: counts[action] -= 1
+				for stack in view.stacks:
+					for token in stack:
+						if token.seat == other: counts[token.action] -= 1
+				check(counts == view.players[other].orders, "sampled hand fits the sampled orders")
+			player.step(rules)
+	check(changed > 0, "hidden orders are actually resampled")
+
+func _determinism() -> void:
+	var first: Dictionary = Sim.play(10, 77, ["hasty", "novice"], 9)
+	var second: Dictionary = Sim.play(10, 77, ["hasty", "novice"], 9)
+	first.erase("ms")
+	second.erase("ms")
+	check(first == second, "same seeds replay the same match")
+
+# Runs a match where seat 1 decides through the game's frame-sliced path and a
+# twin rival decides synchronously from the same state and seed.
+func _async_matches_sync() -> void:
+	var host := Node.new()
+	root.add_child(host)
+	var rules = Rules.new(10, 4242)
+	var screen_rival := Rival.new("hasty", 99)
+	var sim_rival := Rival.new("hasty", 99)
+	var other := Rival.new("novice", 5)
+	var compared := 0
+	while rules.winner < 0 and rules.round_number <= 30:
+		match rules.phase:
+			"formation":
+				var on_screen: Array = await screen_rival.choose_lineup_async(rules, 1, host)
+				var simulated: Array = sim_rival.choose_lineup(rules, 1)
+				check(on_screen == simulated, "lineup matches between screen and simulator")
+				compared += 1
+				var state: Dictionary = rules.enter_battle([other.choose_lineup(rules, 0), on_screen], true)
+				rules.finish_battle(state.battle)
+			"score": rules.next_round(Moves.round_keep(rules, 0))
+			_:
+				if rules.active == 1:
+					var on_screen: Dictionary = await screen_rival.decide_async(rules, host)
+					var simulated: Dictionary = sim_rival.decide(rules)
+					check(on_screen == simulated, "move matches between screen and simulator")
+					compared += 1
+					Moves.apply(rules, on_screen)
+				else: other.act(rules)
+	check(compared > 10, "enough decisions compared (%d)" % compared)
+	host.queue_free()

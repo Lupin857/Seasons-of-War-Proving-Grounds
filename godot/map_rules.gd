@@ -36,44 +36,23 @@ var winner := -1
 var buys := 0
 var note := ""
 var next_id := 0
+# Orders revealed this round, per seat. Public information.
+var revealed_orders := [[], []]
 var rng := RandomNumberGenerator.new()
 
-func _init(goal: = 10, seed_value: = 0):
+# Catalog data never changes during a match, so every rules copy (including the
+# thousands the rival's search makes) shares one parsed copy.
+static var _shared := {}
+
+func _init(goal: = 10, seed_value: = 0, blank: = false):
 	target = goal
+	_load_shared()
+	if blank: return
 	if seed_value == 0: rng.randomize()
 	else: rng.seed = seed_value
-	data = JSON.parse_string(FileAccess.get_file_as_string("res://map_catalog.json"))
-	var old_shop := Shop.new()
-	old_shop._load_catalog()
-	combat = old_shop.cards.duplicate(true)
 	for card in data.cards:
-		cards[card.name] = card
-		if card.kind in ["unit", "gear"]:
-			var spec: Dictionary = combat.get(card.name, {}).duplicate()
-			spec.merge({"group": "units" if card.kind == "unit" else "buildings", "name": card.name}, true)
-			if card.kind == "unit": spec.p = [int(card.power)]
-			else:
-				spec.gear = true
-				if card.name in ["Battle Axe", "Zweihander", "Heirloom Blade"]: spec.lv = [int(card.power)]
-				if card.name == "War Banner": spec.lv = [2]
-			combat[card.name] = spec
 		if int(card.tier) in [1, 2, 3]:
 			for copy in int(card.copies): supplies[int(card.tier) - 1].append(card.name)
-	for name in ["arm", "sh"]:
-		combat[name] = combat.get(name, {}).merged({"name": name, "group": "tokens",
-			"map_art": cards["Might" if name == "arm" else "Shield"].art})
-	for name in cards:
-		if combat.has(name):
-			combat[name].map_art = cards[name].art
-			combat[name].text = cards[name].text
-
-	for name in ["Dowser Initiate", "Slinger", "Sump Guardsman", "Recruiter", "Dowser Oracle", "Namaki Fishmonger", "Man-at-arms", "Arsonist", "Novice Soldier", "Namaki Warrior", "Field Medic"]:
-		combat[name].v = [1]
-	for name in ["Ambusher", "Night Watchman"]: combat[name].v = [2]
-	for name in ["Scrap Cannon", "Sand Sailor"]: combat[name].v = [3]
-	for name in MAP_FIELDS:
-		for field in data.fields:
-			if field.name == name: fields.append(field)
 	for deck in supplies:
 		for index in range(deck.size() - 1, 0, -1):
 			var other := rng.randi_range(0, index)
@@ -85,6 +64,67 @@ func _init(goal: = 10, seed_value: = 0):
 			"gear": [], "discard": [], "arm": 0, "sh": 0, "orders": {}, "unlocked_tier": 1})
 		for unit in 2: add_unit(seat, "Drifter", BASES[seat])
 	_begin_round()
+
+func _load_shared() -> void:
+	if _shared.is_empty():
+		var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://map_catalog.json"))
+		var by_name := {}
+		var old_shop := Shop.new()
+		old_shop._load_catalog()
+		var specs: Dictionary = old_shop.cards.duplicate(true)
+		for card in catalog.cards:
+			by_name[card.name] = card
+			if card.kind in ["unit", "gear"]:
+				var spec: Dictionary = specs.get(card.name, {}).duplicate()
+				spec.merge({"group": "units" if card.kind == "unit" else "buildings", "name": card.name}, true)
+				if card.kind == "unit": spec.p = [int(card.power)]
+				else:
+					spec.gear = true
+					if card.has("gear_value"): spec.lv = [int(card.gear_value)]
+				if card.has("ability_value"): spec.v = [int(card.ability_value)]
+				specs[card.name] = spec
+		for name in ["arm", "sh"]:
+			specs[name] = specs.get(name, {}).merged({"name": name, "group": "tokens",
+				"map_art": by_name["Might" if name == "arm" else "Shield"].art})
+		for name in by_name:
+			if specs.has(name):
+				specs[name].map_art = by_name[name].art
+				specs[name].text = by_name[name].text
+		var chosen := []
+		for name in MAP_FIELDS:
+			for field in catalog.fields:
+				if field.name == name: chosen.append(field)
+		_shared = {"data": catalog, "cards": by_name, "combat": specs, "fields": chosen}
+	data = _shared.data
+	cards = _shared.cards
+	combat = _shared.combat
+	fields = _shared.fields
+
+# A full, independent copy of the match for simulation. Catalog data is shared;
+# everything that changes during play is copied, and the battle's armies point
+# at the copy's own units.
+func clone():
+	var copy = get_script().new(target, 0, true)
+	copy.players = players.duplicate(true)
+	copy.stacks = stacks.duplicate(true)
+	copy.supplies = supplies.duplicate(true)
+	copy.offers = offers.duplicate()
+	copy.order = order.duplicate(true)
+	copy.scores = scores.duplicate()
+	copy.round_points = round_points.duplicate(true)
+	copy.revealed_orders = revealed_orders.duplicate(true)
+	for key in ["shop_purchases", "shop_sold", "shop_fallback", "produce_moves", "shop_tier", "round_number",
+			"first", "active", "phase", "winner", "buys", "note", "next_id"]:
+		copy.set(key, get(key))
+	copy.rng.seed = rng.seed
+	copy.rng.state = rng.state
+	if not battle.is_empty():
+		copy.battle = {"at": battle.at, "attacker": battle.attacker, "armies": [[], []]}
+		for seat in 2:
+			for unit in battle.armies[seat]:
+				for own in copy.players[seat].units:
+					if own.id == unit.id: copy.battle.armies[seat].append(own)
+	return copy
 
 func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	next_id += 1
@@ -157,6 +197,7 @@ func _skip_blocked() -> void :
 func reveal(location: int) -> bool:
 	if phase != "resolve" or location not in exposed(active): return false
 	order = stacks[location].pop_back()
+	revealed_orders[active].append(order.action)
 	match order.action:
 		"Produce":
 			note = "%s produced %d water." % [SEATS[active], _produce(active)]
@@ -337,7 +378,7 @@ func battle_bonuses(seat: int) -> Dictionary:
 			if seat != battle.attacker: amount.sh = 1
 	return amount
 
-func enter_battle(formations: Array) -> Dictionary:
+func enter_battle(formations: Array, quick: = false) -> Dictionary:
 	var state := {"map_mode": true, "first": first, "round": round_number, "raid": false,
 		"raid_attacker": battle.attacker, "players": [{"caravan": {}}, {"caravan": {}}],
 		"labels": SEATS, "scores": scores, "phase": "battle"}
@@ -356,7 +397,9 @@ func enter_battle(formations: Array) -> Dictionary:
 			for token in spent: spent[token] += entry.get(token, 0)
 		player.gear = pool
 		for token in spent: player[token] -= maxi(0, spent[token] - bonus[token])
-	state.battle = Battle.new().resolve(state, formations, combat)
+	var resolver := Battle.new()
+	resolver.quick = quick
+	state.battle = resolver.resolve(state, formations, combat)
 	phase = "battle"
 	return state
 
@@ -425,6 +468,7 @@ func next_round(keep: Array = []) -> bool:
 func _begin_round() -> void :
 	round_number += 1
 	active = first
+	revealed_orders = [[], []]
 	phase = "planning"
 	note = ""
 	for seat in 2:

@@ -3,7 +3,8 @@ extends Control
 signal exited
 
 const Rules = preload("res://map_rules.gd")
-const Rival = preload("res://map_ai.gd")
+const Rival = preload("res://map_rival.gd")
+const Moves = preload("res://map_moves.gd")
 const Editor = preload("res://mobilize_screen.gd")
 const Draft = preload("res://mobilize_draft.gd")
 const Playback = preload("res://battle_screen.gd")
@@ -18,7 +19,7 @@ const RECOVERING_TINT := Color("#9da4ae")
 const COLORS := [Color("#6cb9fc"), Color("#f57871"), Color("#ebc56f"), Color("#80c888")]
 
 var rules: Rules
-var ai := Rival.new()
+var rival := Rival.new()
 var content: Control
 var modal: Control
 var choice := ""
@@ -66,13 +67,14 @@ class PhysicalHit extends Button:
 	func _has_point(point: Vector2) -> bool:
 		return front_card.call(get_global_transform_with_canvas() * point) == self
 
-func open(goal: int, bazaar: Node3D = null) -> void :
+func open(goal: int, bazaar: Node3D = null, rival_level: = "novice") -> void :
 	if not is_instance_valid(board):
 		table = bazaar
 		board = Board.new()
 		board.setup(table)
 		resized.connect(_resize_board)
 	rules = Rules.new(goal)
+	rival = Rival.new(rival_level)
 	map_glossary = rules.inspection_glossary()
 	animated_score_round = -1
 	order_cue.clear()
@@ -1248,7 +1250,8 @@ func _launch_battle(editor: Editor, draft: Draft) -> void:
 		if not is_instance_valid(editor) or not is_inside_tree(): return
 		if is_instance_valid(editor.gather_face):
 			sources[0] = editor.gather_face.get_global_rect()
-	var formations := [draft.deck, ai.formation(rules, 1)]
+	var formations := [draft.deck, await rival.choose_lineup_async(rules, 1, self)]
+	if not is_inside_tree() or rules.phase != "formation": return
 	resolving_motion = false
 	_playback(rules.enter_battle(formations), sources)
 
@@ -1285,19 +1288,24 @@ func _schedule_ai() -> void :
 	if pending_ai or placing_order or resolving_motion or focused_field >= 0 or is_instance_valid(inspect) or is_instance_valid(modal): return
 	pending_ai = true
 	await get_tree().create_timer(0.37).timeout
+	if rules.active != 1 or focused_field >= 0 or is_instance_valid(inspect) or is_instance_valid(modal) or rules.phase in ["formation", "battle", "score"]:
+		pending_ai = false
+		return
+	# pending_ai stays set while the rival thinks so no second search starts.
+	var phase: String = rules.phase
+	var move: Dictionary = await rival.decide_async(rules, self)
 	pending_ai = false
-	if rules.active != 1 or focused_field >= 0 or is_instance_valid(inspect) or is_instance_valid(modal) or rules.phase in ["formation", "battle", "score"]: return
-	if rules.phase == "planning":
-		var next := ai.plan_order(rules)
-		_animate_order(next.action, next.at, 1)
-	elif rules.phase == "resolve":
-		_reveal_order(ai.reveal_at(rules))
+	if not is_inside_tree() or rules.active != 1 or rules.phase != phase: return
+	if phase == "planning":
+		_animate_order(move.action, move.at, 1)
+	elif phase == "resolve":
+		_reveal_order(move.at)
 	else:
 		var previous := unit_visuals.duplicate()
-		var rival := location_rects[Rules.BASES[1]] as Rect2
+		var base := location_rects[Rules.BASES[1]] as Rect2
 		var card_size := Vector2(card_height * UNIT_RATIO, card_height)
-		var source := Rect2(Vector2(rival.end.x + 10, rival.position.y + 24), card_size)
-		ai.resolve(rules)
+		var source := Rect2(Vector2(base.end.x + 10, base.position.y + 24), card_size)
+		if not Moves.apply(rules, move): rules.finish_order()
 		_present_unit_changes(previous, {"rect": source})
 
 func _menu() -> void :

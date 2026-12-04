@@ -19,6 +19,8 @@ var serial: = 0
 var hushed: = [false, false]
 var prefix: = ""
 var map_mode: = false
+# Quick mode skips the playback frames; the outcome is identical.
+var quick: = false
 
 func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictionary:
 	catalog = cards
@@ -174,6 +176,12 @@ func _snap(u):
 		"gear":u.gear,"arm":u.arm,"sh":u.sh,"tr":u.tr,"sp":u.sp.duplicate(),"sw":u.wind}
 
 func _frame(label,force=false):
+	if quick:
+		lines = []
+		events = []
+		moves = []
+		notes = {}
+		return
 	if not lines and notes.is_empty() and moves.is_empty() and not force: return
 	var snap = []
 	for side in sides:

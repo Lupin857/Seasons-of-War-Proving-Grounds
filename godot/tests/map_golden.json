@@ -1,0 +1,53 @@
+[
+  {
+    "playouts": [
+      801,
+      297
+    ],
+    "rounds": 4,
+    "scores": [
+      5,
+      7
+    ],
+    "seats": [
+      "hasty",
+      "novice"
+    ],
+    "seed": 101,
+    "winner": 1
+  },
+  {
+    "playouts": [
+      255,
+      0
+    ],
+    "rounds": 3,
+    "scores": [
+      6,
+      2
+    ],
+    "seats": [
+      "novice",
+      "imagined"
+    ],
+    "seed": 102,
+    "winner": 0
+  },
+  {
+    "playouts": [
+      0,
+      492
+    ],
+    "rounds": 6,
+    "scores": [
+      8,
+      10
+    ],
+    "seats": [
+      "heuristic",
+      "novice"
+    ],
+    "seed": 103,
+    "winner": 1
+  }
+]

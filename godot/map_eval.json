@@ -1,0 +1,12 @@
+{
+  "note": "Fitted by tools/map_fit_eval.gd from 15930 positions (holdout accuracy 0.687, log loss 0.561).",
+  "weights": {
+    "first": 0.0999,
+    "future": -0.0147,
+    "need": 0.5529,
+    "race": -0.0144,
+    "strength": 0.1176,
+    "tier": 0.1484,
+    "tokens": 0.0135
+  }
+}

@@ -18,7 +18,8 @@
       "copies": 4,
       "power": 1,
       "text": "Reveal: Your charging unit gains +1 Might tokens.",
-      "art": "res://art/map/57.webp"
+      "art": "res://art/map/57.webp",
+      "ability_value": 1
     },
     {
       "name": "Pipewalker",
@@ -48,7 +49,8 @@
       "copies": 4,
       "power": 1,
       "text": "Reveal: Deal damage equal to my power to the rearmost enemy unit.",
-      "art": "res://art/map/69.webp"
+      "art": "res://art/map/69.webp",
+      "ability_value": 1
     },
     {
       "name": "Spineless Recruit",
@@ -68,7 +70,8 @@
       "copies": 4,
       "power": 1,
       "text": "Charge: Gain +1 Shield Tokens",
-      "art": "res://art/map/77.webp"
+      "art": "res://art/map/77.webp",
+      "ability_value": 1
     },
     {
       "name": "Sump Underdog",
@@ -88,7 +91,8 @@
       "copies": 3,
       "power": 1,
       "text": "Charge: I gain 2 Might tokens.",
-      "art": "res://art/map/85.webp"
+      "art": "res://art/map/85.webp",
+      "ability_value": 2
     },
     {
       "name": "Night Watchman",
@@ -98,7 +102,8 @@
       "copies": 3,
       "power": 1,
       "text": "While I'm Revealed: When the ally ahead of me is defeated, gain 2 Might tokens.",
-      "art": "res://art/map/88.webp"
+      "art": "res://art/map/88.webp",
+      "ability_value": 2
     },
     {
       "name": "Novice Soldier",
@@ -108,7 +113,8 @@
       "copies": 3,
       "power": 1,
       "text": "While I'm Revealed: When the ally ahead of me attacks, I gain 1 Might tokens.",
-      "art": "res://art/map/91.webp"
+      "art": "res://art/map/91.webp",
+      "ability_value": 1
     },
     {
       "name": "Recruiter",
@@ -118,7 +124,8 @@
       "copies": 3,
       "power": 1,
       "text": "Charge: Place 1 Drifter tokens on top of your deck.",
-      "art": "res://art/map/94.webp"
+      "art": "res://art/map/94.webp",
+      "ability_value": 1
     },
     {
       "name": "Drifter Camp",
@@ -168,7 +175,8 @@
       "copies": 2,
       "power": 1,
       "text": "The equipped unit gains +1 Might and has Shieldbreak.",
-      "art": "res://art/map/105.webp"
+      "art": "res://art/map/105.webp",
+      "gear_value": 1
     },
     {
       "name": "Arsonist",
@@ -178,7 +186,8 @@
       "copies": 3,
       "power": 1,
       "text": "Reveal: Deal 1 damage to the enemy charging and revealed units.",
-      "art": "res://art/map/107.webp"
+      "art": "res://art/map/107.webp",
+      "ability_value": 1
     },
     {
       "name": "Foolish Wanderer",
@@ -198,7 +207,8 @@
       "copies": 2,
       "power": 1,
       "text": "Reveal: Your charging unit gains 1 Shields.",
-      "art": "res://art/map/113.webp"
+      "art": "res://art/map/113.webp",
+      "ability_value": 1
     },
     {
       "name": "Corpse Looter",
@@ -238,7 +248,8 @@
       "copies": 3,
       "power": 4,
       "text": "Reveal and Charge: Deal 1 damage to your other unit, if any.",
-      "art": "res://art/map/123.webp"
+      "art": "res://art/map/123.webp",
+      "ability_value": 1
     },
     {
       "name": "Veteran Soldier",
@@ -348,7 +359,8 @@
       "copies": 2,
       "power": 0,
       "text": "The equipped unit gains: \"The allied charging unit ahead of me gains +2 power.\"",
-      "art": "res://art/map/146.webp"
+      "art": "res://art/map/146.webp",
+      "gear_value": 2
     },
     {
       "name": "Zweihander",
@@ -358,7 +370,8 @@
       "copies": 2,
       "power": 2,
       "text": "The equipped unit gains +2 Power. Might and Shield tokens cannot be attached to it.",
-      "art": "res://art/map/148.webp"
+      "art": "res://art/map/148.webp",
+      "gear_value": 2
     },
     {
       "name": "Healing Balm",
@@ -398,7 +411,8 @@
       "copies": 2,
       "power": 2,
       "text": "While Revealed: Once per battle, if your charging unit would be defeated, instead remove all damage from it and move it to the back of your deck.",
-      "art": "res://art/map/157.webp"
+      "art": "res://art/map/157.webp",
+      "ability_value": 1
     },
     {
       "name": "Namaki Interceptor",
@@ -428,7 +442,8 @@
       "copies": 2,
       "power": 1,
       "text": "Reveal: Deal 3 damage with Overrun to the enemy unit ahead of me.",
-      "art": "res://art/map/163.webp"
+      "art": "res://art/map/163.webp",
+      "ability_value": 3
     },
     {
       "name": "Man-at-arms",
@@ -438,7 +453,8 @@
       "copies": 2,
       "power": 3,
       "text": "Charge: Gain 1 Shields.",
-      "art": "res://art/map/165.webp"
+      "art": "res://art/map/165.webp",
+      "ability_value": 1
     },
     {
       "name": "Mounted Lancer",
@@ -458,7 +474,8 @@
       "copies": 2,
       "power": 4,
       "text": "I take 1 less damage from all sources.",
-      "art": "res://art/map/169.webp"
+      "art": "res://art/map/169.webp",
+      "ability_value": 1
     },
     {
       "name": "Sand Sailor",
@@ -468,7 +485,8 @@
       "copies": 2,
       "power": 1,
       "text": "Charge: Deal 3 damage with Shieldbreak to the enemy unit ahead of me. Move me to the back of your deck.",
-      "art": "res://art/map/171.webp"
+      "art": "res://art/map/171.webp",
+      "ability_value": 3
     },
     {
       "name": "Infirmary Tent",
@@ -508,7 +526,8 @@
       "copies": 2,
       "power": 2,
       "text": "The equipped unit gains +2 Might. When this unit is defeated, attach Heirloom Blade to the last unit in your deck that does not have a gear.",
-      "art": "res://art/map/179.webp"
+      "art": "res://art/map/179.webp",
+      "gear_value": 2
     },
     {
       "name": "Poison Oil",

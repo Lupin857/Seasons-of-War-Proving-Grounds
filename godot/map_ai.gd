@@ -1,4 +1,28 @@
 extends RefCounted
+# The quick "imagined player" for Map vs. Rival. The rival's search uses it to
+# play out possible futures for both seats; it never makes the rival's real
+# choices. Fixed scores here only shape those imagined games.
+
+const Moves = preload("res://map_moves.gd")
+const Eval = preload("res://map_eval.gd")
+
+# Smart mode (the default) makes shop and march choices by trying each option
+# on a copy of the match and keeping whatever the win-chance estimate likes
+# best. Plain mode is the original fixed-score player, kept as a baseline.
+var smart := true
+
+func _init(smart_mode: = true) -> void:
+	smart = smart_mode
+
+# Plays one step for whoever must act, both seats included.
+func step(rules) -> void:
+	match rules.phase:
+		"formation":
+			var state: Dictionary = rules.enter_battle([formation(rules, 0), formation(rules, 1)], true)
+			rules.finish_battle(state.battle)
+		"score":
+			if rules.winner < 0: rules.next_round(Moves.round_keep(rules, 0))
+		_: resolve(rules)
 
 func plan(rules) -> void :
 	var order := plan_order(rules)
@@ -44,8 +68,8 @@ func resolve(rules) -> void :
 	match rules.phase:
 		"planning": plan(rules)
 		"resolve": rules.reveal(reveal_at(rules))
-		"shop": _shop(rules)
-		"move": _move(rules)
+		"shop": _smart_shop(rules) if smart else _shop(rules)
+		"move": _smart_move(rules) if smart else _move(rules)
 		"produce_move": rules.finish_order()
 
 func reveal_at(rules) -> int:
@@ -141,3 +165,47 @@ func _marching_units(rules, seat: int, destination: int) -> Array:
 		var count := stationed.size()
 		if count > 1: mobile.append_array(rules.strongest(stationed, count - 1))
 	return rules.strongest(mobile)
+
+func _choose_tier(rules) -> bool:
+	var player: Dictionary = rules.players[rules.active]
+	if rules.round_number >= 2 and player.units.size() >= 3 and player.water >= rules.upgrade_cost() + 2:
+		if rules.upgrade_shop(): return true
+	rules.choose_shop_tier(mini(int(player.unlocked_tier), maxi(1, int(player.water))))
+	return false
+
+# One purchase per call: the card that most raises the estimate, or none.
+func _smart_shop(rules) -> void:
+	if rules.shop_tier == 0 and _choose_tier(rules): return
+	var seat: int = rules.active
+	var best_value := Eval.value(rules, seat)
+	var best := {}
+	for move in Moves.legal(rules):
+		if move.kind != "buy": continue
+		var copy = rules.clone()
+		Moves.apply(copy, move)
+		var value := Eval.value(copy, seat)
+		if value > best_value:
+			best_value = value
+			best = move
+	if best.is_empty() or not Moves.apply(rules, best): rules.finish_order()
+
+# The march (or staying put) that leaves the best estimate, with any battle
+# fought out quickly using plain lineups.
+func _smart_move(rules) -> void:
+	var seat: int = rules.active
+	var best := {"kind": "finish"}
+	var stay = rules.clone()
+	stay.finish_order()
+	var best_value := Eval.value(stay, seat)
+	for move in Moves.legal(rules):
+		if move.kind != "march": continue
+		var copy = rules.clone()
+		if not Moves.apply(copy, move): continue
+		if copy.phase == "formation":
+			var state: Dictionary = copy.enter_battle([formation(copy, 0), formation(copy, 1)], true)
+			copy.finish_battle(state.battle)
+		var value := Eval.value(copy, seat)
+		if value > best_value:
+			best_value = value
+			best = move
+	if not Moves.apply(rules, best): rules.finish_order()
