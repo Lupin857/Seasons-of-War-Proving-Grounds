@@ -206,6 +206,9 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 				panel.add_child(actions)
 				_move_controls(actions)
 			"shop": _shop_tray()
+			"draft": _draft_sheet()
+			"ready": _ready_sheet()
+			"dealer": _dealer_sheet()
 	if not prepare_motion: _continue_map()
 
 func _score_text(values: Array) -> String:
@@ -229,7 +232,7 @@ func _decision_panel(hand: Rect2) -> void :
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(row)
-	var heading := "Planning" if rules.phase == "planning" else "Resolve orders"
+	var heading := "Planning" if rules.phase == "planning" else ("Opening draft" if rules.phase == "draft" else "Resolve orders")
 	var title := label(row, heading, 13 if compact else 16)
 	title.add_theme_color_override("font_color", Hud.BRASS)
 	if rules.phase == "planning":
@@ -253,12 +256,19 @@ func _instruction() -> String:
 	if rules.phase == "planning":
 		var progress := "%d/%d orders placed" % [_orders_placed(), Rules.ORDERS_PER_ROUND]
 		return progress + "  ·  " + ("Drag an order onto a destination." if rules.active == 0 else "Rival is planning…")
-	if rules.active == 1: return "Rival is resolving an order…"
+	if rules.active == 1: return "Rival is drafting…" if rules.phase == "draft" else "Rival is resolving an order…"
 	match rules.phase:
+		"draft": return "Pick a Tier 1 unit."
 		"resolve": return "Choose an exposed order to resolve."
 		"move": return "Drag units to %s, then confirm." % rules.location_name(rules.order.at)
-		"produce_move": return "Pack Beasts · Move a unit between locations you control."
-		"shop": return "Choose a tier or the Support deck." if rules.shop_tier == 0 else "Drag a purchase onto %s." % rules.location_name(rules.order.at)
+		"ready": return "Ready defeated units at your base."
+		"dealer": return "Scrap Dealer · Buy the gear or pass."
+		"produce_move":
+			var parts := []
+			if not rules.pipe_moves.is_empty(): parts.append("Pipewalker · Step to an adjacent location")
+			if rules.produce_moves > 0: parts.append("Pack Beasts · %d move%s between locations you control" % [rules.produce_moves, "" if rules.produce_moves == 1 else "s"])
+			return "  ·  ".join(parts)
+		"shop": return "Choose a unit tier. The Support row is open in every Shop." if rules.shop_tier == 0 else "Drag a purchase onto %s." % rules.location_name(rules.order.at)
 	return ""
 
 func _location(location: int, rect: Rect2) -> void :
@@ -280,6 +290,13 @@ func _location(location: int, rect: Rect2) -> void :
 			else: _inspect_battlefield(location))
 		open_field.accessibility_name = field.name
 		open_field.tooltip_text = field.name + "\n" + field.effect
+		if location == Rules.CENTER:
+			open_field.tooltip_text += "\nCenter: +%d VP for its holder." % Rules.CENTER_BONUS
+			var bonus := label(content, "Center +%d VP" % Rules.CENTER_BONUS, 11 if field_rect.size.x < 120 else 13)
+			bonus.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bonus.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_ink(bonus)
+			_at_rect(content, bonus, Rect2(field_rect.position.x, field_rect.position.y - 18, field_rect.size.x, 18))
 		_location_receiver(open_field, location)
 	else:
 		var heading_rect := Rect2(rect.position + Vector2(4, 3), Vector2(rect.size.x - 8, 29))
@@ -308,7 +325,9 @@ func _location(location: int, rect: Rect2) -> void :
 	_orders(location)
 
 func _base_heading(seat: int, water: int) -> String:
-	return "%s  ·  %d water" % [rules.location_name(Rules.BASES[seat]), water]
+	var drifters := int(rules.players[seat].get("drifters", 0))
+	var hand := "  ·  %d Drifter%s" % [drifters, "" if drifters == 1 else "s"] if drifters > 0 else ""
+	return "%s  ·  %d water%s" % [rules.location_name(Rules.BASES[seat]), water, hand]
 
 func _show_location_cue(cue: Dictionary) -> void :
 	var site: Rect2 = location_rects[cue.at]
@@ -889,7 +908,8 @@ func _inspect_battlefield(location: int) -> void:
 	var field: Dictionary = rules.fields[location]
 	var owner: int = rules.control(location)
 	var control_text := "Unoccupied" if owner < 0 else "%s hold%s this battlefield" % [Rules.SEATS[owner], "" if owner == 0 else "s"]
-	var details := "%d VP · %s\n%s" % [field.vp, control_text, field.effect]
+	var center := " (center +%d)" % Rules.CENTER_BONUS if location == Rules.CENTER else ""
+	var details := "%d VP%s · %s\n%s" % [rules.field_points(location), center, control_text, field.effect]
 	_open_inspector(field.name, details, field.art, field_cards[location].mesh, -1, 1.0 / FIELD_RATIO)
 
 func _shop_tray() -> void :
@@ -1240,6 +1260,57 @@ func _resolve_recovery(keep: Array = []) -> void :
 	var previous := unit_visuals.duplicate()
 	if rules.next_round(keep): _present_unit_changes(previous)
 
+# Opening draft: pick one of the face-up Tier 1 cards (snake order).
+func _draft_sheet() -> void:
+	var sheet := _overlay("Opening draft")
+	var mine := Rules.DRAFT_ORDER.slice(rules.draft_pick).filter(func(seat): return (rules.first if seat == 0 else 1 - rules.first) == 0).size()
+	label(sheet, "Pick a Tier 1 unit for your base. Order: first player, other, other, first. You have %d pick%s left." % [mine, "" if mine == 1 else "s"], 15)
+	for index in rules.draft.size():
+		var card: Dictionary = rules.cards[rules.draft[index]]
+		var pick := button(sheet, "%s · Power %s · %s" % [card.name, str(card.get("power_text", int(card.power))), card.text], func():
+			var previous := unit_visuals.duplicate()
+			if rules.draft_unit(index): _present_unit_changes(previous))
+		pick.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pick.custom_minimum_size.x = 420
+
+# Mobilize on your base: ready some defeated units now.
+func _ready_sheet() -> void:
+	var room: int = rules.ready_room()
+	var sheet := _overlay("Ready defeated units")
+	label(sheet, "Return up to %d defeated unit%s to your base now. The rest return free next round." % [room, "" if room == 1 else "s"], 15)
+	var chosen := []
+	var confirm := Button.new()
+	for unit in rules.players[0].recover:
+		var check := CheckButton.new()
+		check.text = unit.name + ((" · " + unit.gear) if not unit.gear.is_empty() else "")
+		sheet.add_child(check)
+		check.toggled.connect(func(on):
+			if on: chosen.append(unit.id)
+			else: chosen.erase(unit.id)
+			confirm.disabled = chosen.is_empty() or chosen.size() > room
+			confirm.text = "Ready %d" % chosen.size())
+	confirm.text = "Ready 0"
+	confirm.disabled = true
+	confirm.pressed.connect(func():
+		var previous := unit_visuals.duplicate()
+		if rules.ready_units(chosen): _present_unit_changes(previous))
+	sheet.add_child(confirm)
+	Hud.apply(confirm, "primary", true)
+	button(sheet, "Skip", _finish_order)
+
+# Scrap Dealer found a gear: buy it for its price or pass.
+func _dealer_sheet() -> void:
+	var card: Dictionary = rules.cards[rules.dealer]
+	var cost := int(card.cost)
+	var sheet := _overlay("Scrap Dealer found %s" % card.name)
+	label(sheet, card.text, 15)
+	var buy := button(sheet, "Buy · %d water" % cost, func():
+		if rules.dealer_choice(true): render())
+	Hud.apply(buy, "primary", true)
+	buy.disabled = int(rules.players[0].water) < cost
+	button(sheet, "Pass", func():
+		if rules.dealer_choice(false): render())
+
 func _choose_units(title: String, units: Array, detail: String, done: Callable, cancel: = Callable()) -> void :
 	var sheet := _overlay(title)
 	label(sheet, detail, 15)
@@ -1272,7 +1343,7 @@ func _formation() -> void :
 	var bonus := rules.battle_bonuses(0)
 	var draft := Draft.new()
 	draft.configure_map(rules.combat, rules.battle.armies[0],
-		{"arm": player.arm + bonus.arm, "sh": player.sh + bonus.sh}, player.gear)
+		{"arm": player.arm + bonus.arm, "sh": player.sh + bonus.sh, "rec": int(player.get("drifters", 0))}, player.gear)
 	var screen := Editor.new()
 	content.add_child(screen)
 	screen.present(draft, "Battle at " + rules.location_name(rules.battle.at), "Your lineup", "Fight", false, "", map_glossary)

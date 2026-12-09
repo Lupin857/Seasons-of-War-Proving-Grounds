@@ -125,7 +125,15 @@ exactly like the one on screen.
   only as a baseline. It never makes the rival's real choices.
 - **Estimate:** a logistic model of score need, race to the target, army strength, expected water, shop tier and
   tokens, fitted by `tools/map_fit_eval.gd` from simulated games. Mid-round, held battlefields count as points
-  about to score (as the rules award them at round end). Refit after rule or AI changes.
+  about to score (as the rules award them at round end, center bonus included). Refit after rule or AI changes.
+  **Not yet refit for the Dec 2026 rules** (no income, Produce for 2, opening draft, Support row, center bonus):
+  the features follow the new rules (expected water is two Produce orders a round; hand Drifters count as army
+  strength) but the weights are still the ones fitted under the old rules.
+- **New choices (Dec 2026):** the opening draft, readying defeated units with a Mobilize on your base, Scrap
+  Dealer's gear and Pipewalker steps are ordinary moves in `map_moves.gd`, so the search judges them like any other.
+  The imagined player drafts and buys the Dealer's gear when that raises the estimate, readies as many as fit, and
+  places a Mobilize on its base when two or more units wait to recover. Lineups add every hand Drifter at the back
+  and give Master Swordsman up to two spare gear (`Moves.lineup_entry`).
 - **Strength = thinking budget** (`LEVELS`): Novice, Hasty, Steady, Careful, Thorough, Meticulous differ in samples
   per option and guesses at your lineup. Every level currently plays out to the end of the current round: in
   Dec 2026 tests, looking a round further was too noisy to help at affordable budgets (2–30 at equal budget). Open
@@ -136,6 +144,6 @@ exactly like the one on screen.
 - **Bulk games:** `godot --headless --script tools/map_sim.gd -- --a careful --b hasty --games 100 --seed 1 --out
   res.jsonl` (`heuristic`, `imagined` and custom budgets like `h1s12g3` also work; `--features rows.jsonl` writes
   training rows for the estimate).
-- **Tests:** `tests/map_rival_test.gd` (copies, quick vs full battles, hidden info, determinism, screen = simulator),
+- **Tests:** `tests/map_cards_test.gd` (Dec 2026 rules and card effects), `tests/map_rival_test.gd` (copies, quick vs full battles, hidden info, determinism, screen = simulator),
   `tests/map_rival_screen_test.gd` (a full match through the map screen) and `tests/map_golden_test.gd` (re-record
   with `-- record` after an intended change and say so in the commit).

@@ -1,13 +1,13 @@
 [
   {
     "playouts": [
-      1659,
-      408
+      576,
+      114
     ],
-    "rounds": 5,
+    "rounds": 2,
     "scores": [
       7,
-      6
+      1
     ],
     "seats": [
       "hasty",
@@ -18,13 +18,13 @@
   },
   {
     "playouts": [
-      316,
+      149,
       0
     ],
-    "rounds": 3,
+    "rounds": 2,
     "scores": [
       6,
-      5
+      1
     ],
     "seats": [
       "novice",
@@ -36,11 +36,11 @@
   {
     "playouts": [
       0,
-      217
+      375
     ],
     "rounds": 4,
     "scores": [
-      3,
+      6,
       10
     ],
     "seats": [

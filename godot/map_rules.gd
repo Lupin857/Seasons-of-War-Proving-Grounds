@@ -8,9 +8,24 @@ const BASES := [3, 4]
 const ACTIONS := ["Shop", "Mobilize", "Produce"]
 const ORDERS_PER_ROUND := 4
 const SEATS := ["You", "Rival"]
-# The tierless support-and-gear deck, chosen like a tier (shop_tier 4).
+# The tierless support-and-gear deck (supplies[SUPPORT_DECK - 1]). It is never
+# drawn as a Shop deck: SUPPORT_ROW of its cards lie face up and are offered in
+# every Shop; a bought card is replaced at once, and at round end the unbought
+# row goes to the bottom of the deck and a fresh row is dealt.
 const SUPPORT_DECK := 4
-const DECKS := [1, 2, 3, SUPPORT_DECK]
+const SUPPORT_ROW := 4
+# Unit decks a Shop can draw from.
+const DECKS := [1, 2, 3]
+# No income: water comes from Produce (PRODUCE_WATER plus Produce effects).
+const START_WATER := 2
+const PRODUCE_WATER := 2
+# Opening draft: DRAFT_SIZE Tier 1 cards face up, picked in snake order
+# (first player, other, other, first). Players start with no other units.
+const DRAFT_SIZE := 4
+const DRAFT_ORDER := [0, 1, 1, 0]
+# The center battlefield (location 1) scores one extra point for its holder.
+const CENTER := 1
+const CENTER_BONUS := 1
 # The Moisture Harvester has its own unlimited pile, open in every Shop.
 const HARVESTER := "Moisture Harvester"
 # Each match deals this many battlefields at random from the catalog's six.
@@ -28,6 +43,16 @@ var shop_purchases := 0
 var shop_sold := false
 var shop_fallback := false
 var produce_moves := 0
+# Pipewalkers that may still step to an adjacent location this Produce.
+var pipe_moves := []
+# Scrap Dealer: the gear found on the current dig, and digs still to make.
+var dealer := ""
+var dealer_left := 0
+# Opening draft: cards still on offer and how many picks were made.
+var draft := []
+var draft_pick := 0
+# The face-up Support row.
+var support_row := []
 var offers := []
 var shop_tier := 0
 var round_number := 0
@@ -69,10 +94,46 @@ func _init(goal: = 10, seed_value: = 0, blank: = false):
 			deck[other] = name
 	_deal_fields()
 	for seat in 2:
-		players.append({"water": 0, "units": [], "recover": [], "support": [],
-			"gear": [], "discard": [], "arm": 0, "sh": 0, "orders": {}, "unlocked_tier": 1})
-		for unit in 2: add_unit(seat, "Drifter", BASES[seat])
-	_begin_round()
+		players.append({"water": START_WATER, "units": [], "recover": [], "support": [],
+			"gear": [], "discard": [], "arm": 0, "sh": 0, "drifters": 0, "orders": {}, "unlocked_tier": 1})
+	_deal_support_row()
+	for pick in mini(DRAFT_SIZE, supplies[0].size()): draft.append(supplies[0].pop_front())
+	phase = "draft"
+	active = first
+	if draft.is_empty(): _begin_round()
+
+# One opening pick for the active seat; the next picker follows DRAFT_ORDER.
+func draft_unit(index: int) -> bool:
+	if phase != "draft" or index < 0 or index >= draft.size(): return false
+	var name: String = draft.pop_at(index)
+	add_unit(active, name, BASES[active])
+	note = "%s drafted %s." % [SEATS[active], name]
+	draft_pick += 1
+	if draft.is_empty() or draft_pick >= DRAFT_ORDER.size():
+		supplies[0].append_array(draft)
+		draft.clear()
+		_begin_round()
+	else: active = first if DRAFT_ORDER[draft_pick] == 0 else 1 - first
+	return true
+
+func _deal_support_row() -> void:
+	var deck: Array = supplies[SUPPORT_DECK - 1]
+	while support_row.size() < SUPPORT_ROW and not deck.is_empty(): support_row.append(deck.pop_front())
+
+# Round end: the unbought row goes under the Support deck and a new row is dealt.
+func _rotate_support_row() -> void:
+	supplies[SUPPORT_DECK - 1].append_array(support_row)
+	support_row.clear()
+	_deal_support_row()
+
+# Points a held battlefield scores at round end.
+func field_points(location: int) -> int:
+	return int(fields[location].vp) + (CENTER_BONUS if location == CENTER else 0)
+
+func holds_field(seat: int, field_name: String) -> bool:
+	for location in fields.size():
+		if fields[location].name == field_name and control(location) == seat: return true
+	return false
 
 func _load_shared() -> void:
 	if _shared.is_empty():
@@ -142,12 +203,15 @@ func clone():
 	copy.stacks = stacks.duplicate(true)
 	copy.supplies = supplies.duplicate(true)
 	copy.offers = offers.duplicate()
+	copy.support_row = support_row.duplicate()
+	copy.draft = draft.duplicate()
+	copy.pipe_moves = pipe_moves.duplicate()
 	copy.order = order.duplicate(true)
 	copy.scores = scores.duplicate()
 	copy.round_points = round_points.duplicate(true)
 	copy.revealed_orders = revealed_orders.duplicate(true)
 	for key in ["shop_purchases", "shop_sold", "shop_fallback", "produce_moves", "shop_tier", "round_number",
-			"first", "active", "phase", "winner", "buys", "note", "next_id"]:
+			"first", "active", "phase", "winner", "buys", "note", "next_id", "dealer", "dealer_left", "draft_pick"]:
 		copy.set(key, get(key))
 	copy.rng.seed = rng.seed
 	copy.rng.state = rng.state
@@ -161,7 +225,7 @@ func clone():
 
 func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	next_id += 1
-	var unit := {"id": next_id, "name": name, "at": at, "gear": ""}
+	var unit := {"id": next_id, "name": name, "at": at, "gear": "", "extra": []}
 	players[seat].units.append(unit)
 	return unit
 
@@ -182,12 +246,12 @@ func inspection_glossary() -> Dictionary:
 	var glossary: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
 	glossary.entries["c:Field"].text = cards["Moisture Harvester"].text
 	glossary.entries["c:Recruit"].text = "A 1-Power token. Defeated Drifters are removed permanently."
-	glossary.entries["Income"].text = "Water you receive at the start of each round. Unspent water carries over."
+	glossary.entries["Income"].text = "There is no income: water comes from Produce. Unspent water carries over."
 	glossary.entries["City"].name = "Holdings"
 	glossary.entries["City"].text = "Supports and spare Gear are kept at your base. You can hold up to five supports."
 	glossary.entries["Token"].text = "A card or marker granted by an effect. Drifter tokens occupy a normal unit slot."
-	glossary.entries["Mobilize"].text = "Moves units from your base or a neighboring battlefield. Moving into enemy units starts a fight."
-	glossary.entries["Shop"].text = "Draw from one unlocked tier. A Shop at a lost forward position falls back to base with one buy."
+	glossary.entries["Mobilize"].text = "Moves units from your base or a neighboring battlefield. Moving into enemy units starts a fight. On your base, it readies your defeated units now instead of next round."
+	glossary.entries["Shop"].text = "Draw from one unlocked unit tier; the four face-up Support cards and the Moisture Harvester pile are always on offer too. A Shop at a lost forward position falls back to base with one buy."
 	glossary.entries["Produce"] = {"name": "Produce", "text": "Resolve your Produce effects, including cards at base and any battlefield you control that grants water."}
 	glossary.entries["On My Death"] = {"name": "On My Defeat", "text": "Triggers when this unit is defeated in battle."}
 	for title in cards:
@@ -200,7 +264,7 @@ func legal_order(seat: int, action: String, location: int) -> bool:
 	if action not in ACTIONS or location < 0 or location >= stacks.size(): return false
 	if action == "Produce": return location == BASES[seat]
 	if action == "Shop": return location == BASES[seat] or allows_shop(location)
-	return location < 3
+	return location < 3 or location == BASES[seat]
 
 func place(action: String, location: int) -> bool:
 	if phase != "planning" or not legal_order(active, action, location): return false
@@ -234,9 +298,7 @@ func reveal(location: int) -> bool:
 	match order.action:
 		"Produce":
 			note = "%s produced %d water." % [SEATS[active], _produce(active)]
-			produce_moves = players[active].support.count("Pack Beasts")
-			if produce_moves > 0: phase = "produce_move"
-			else: finish_order()
+			_produce_choices()
 		"Shop":
 			var lost := location < 3 and control(location) != active
 			if lost: order.at = BASES[active]
@@ -250,34 +312,102 @@ func reveal(location: int) -> bool:
 			note = "Forward Shop lost. One buy at base." if lost else ""
 		"Mobilize":
 			note = ""
-			phase = "move"
+			phase = "ready" if location == BASES[active] else "move"
+			if phase == "ready" and ready_room() == 0: finish_order()
 	return true
 
 func _produce(seat: int) -> int:
 	var player: Dictionary = players[seat]
-	var gain: int = 1 + player.support.count("Moisture Harvester") + water_fields(seat).size()
-	if "Moisture Harvester" in player.support:
-		for unit in player.units:
-			if unit.name == "Dew Collector": gain += 1
-	player.arm += player.support.count("Smithy") + player.support.count("Training Yard")
+	var gain: int = PRODUCE_WATER + player.support.count("Moisture Harvester") + water_fields(seat).size()
+	var units := {}
+	for unit in player.units: units[unit.name] = int(units.get(unit.name, 0)) + 1
+	if "Moisture Harvester" in player.support: gain += int(units.get("Dew Collector", 0))
+	player.arm += player.support.count("Smithy") + player.support.count("Training Yard") + int(units.get("Drill Instructor", 0))
 	player.sh += player.support.count("Dowser's Bathhouse")
+	player.drifters += player.support.count("Drifter Camp") + player.support.count("Training Yard") + int(units.get("Recruiter", 0))
+	if holds_field(seat, "Sump Tenement District"): player.drifters += 1
 	gain += player.support.count("Wind Farm") * 2
 	for card in player.support.duplicate():
-		if card in ["Drifter Camp", "Training Yard"] and at(seat, BASES[seat]).size() < CAP:
-			add_unit(seat, "Drifter", BASES[seat])
 		if card == "Altar of Sublimation" and _sacrifice_highest(seat): gain += 4
 	player.water += gain
 	return gain
 
+# After a Produce: Scrap Dealer digs, then Pipewalker and Pack Beasts moves.
+func _produce_choices() -> void:
+	var player: Dictionary = players[active]
+	dealer_left = player.units.filter(func(unit): return unit.name == "Scrap Dealer").size()
+	pipe_moves = player.units.filter(func(unit): return unit.name == "Pipewalker").map(func(unit): return unit.id)
+	produce_moves = 2 * player.support.count("Pack Beasts")
+	_next_produce_choice()
+
+func _next_produce_choice() -> void:
+	while dealer_left > 0:
+		dealer_left -= 1
+		if _dig_for_gear():
+			phase = "dealer"
+			return
+	if not pipe_moves.is_empty() or produce_moves > 0: phase = "produce_move"
+	else: finish_order()
+
+# Scrap Dealer: reveal Support cards until a gear; the others go under the deck.
+func _dig_for_gear() -> bool:
+	var deck: Array = supplies[SUPPORT_DECK - 1]
+	var passed := []
+	dealer = ""
+	while not deck.is_empty():
+		var name: String = deck.pop_front()
+		if cards[name].kind == "gear":
+			dealer = name
+			break
+		passed.append(name)
+	deck.append_array(passed)
+	if not dealer.is_empty(): note = "Scrap Dealer found %s." % dealer
+	return not dealer.is_empty()
+
+# Buy (or pass on) the gear Scrap Dealer found. A passed gear goes under the deck.
+func dealer_choice(take: bool) -> bool:
+	if phase != "dealer": return false
+	var player: Dictionary = players[active]
+	var cost := int(cards[dealer].cost)
+	if take:
+		if player.water < cost: return false
+		player.water -= cost
+		player.gear.append(dealer)
+		note = "%s bought %s from the Scrap Dealer." % [SEATS[active], dealer]
+	else: supplies[SUPPORT_DECK - 1].append(dealer)
+	dealer = ""
+	_next_produce_choice()
+	return true
+
+# Mobilize on your own base: ready defeated units now, up to the base's room.
+func ready_room() -> int:
+	return mini(players[active].recover.size(), maxi(0, CAP - at(active, BASES[active]).size()))
+
+func ready_units(ids: Array) -> bool:
+	if phase != "ready" or ids.is_empty() or ids.size() > ready_room(): return false
+	var player: Dictionary = players[active]
+	var chosen: Array = player.recover.filter(func(unit): return unit.id in ids)
+	if chosen.size() != ids.size(): return false
+	for unit in chosen:
+		player.recover.erase(unit)
+		unit.at = BASES[active]
+		player.units.append(unit)
+	note = "%s readied %d unit%s." % [SEATS[active], chosen.size(), "" if chosen.size() == 1 else "s"]
+	finish_order()
+	return true
+
 # Unit tiers open as they are unlocked; the Support deck is always open.
 func shop_access(tier: int) -> bool:
-	return tier == SUPPORT_DECK or (tier >= 1 and tier <= int(players[active].unlocked_tier))
+	return tier >= 1 and tier <= int(players[active].unlocked_tier) and tier in DECKS
 
 func deck_name(tier: int) -> String:
 	return "Support" if tier == SUPPORT_DECK else "Tier %d" % tier
 
 func upgrade_cost() -> int:
-	return UPGRADE_COSTS.get(int(players[active].unlocked_tier) + 1, 0)
+	var cost: int = UPGRADE_COSTS.get(int(players[active].unlocked_tier) + 1, 0)
+	# Trading Post: the first purchase of a Shop, upgrades included, costs 1 less (minimum 1).
+	if cost > 1 and holds_field(active, "Trading Post"): cost -= 1
+	return cost
 
 func can_upgrade_shop() -> bool:
 	var cost := upgrade_cost()
@@ -302,14 +432,16 @@ func choose_shop_tier(tier: int) -> bool:
 func shop_offers() -> Array:
 	if shop_tier == 0: return []
 	var result := offers.duplicate()
-	if "Ration Line" in players[active].support: result.append("Drifter")
+	result.append_array(support_row)
 	# The Moisture Harvester pile is always the last offer.
 	result.append(HARVESTER)
 	return result
 
 func shop_price(name: String) -> int:
 	var discount: int = players[active].support.count("The Fence") if shop_purchases == 0 else 0
-	return maxi(0, int(cards[name].cost) - discount)
+	var price := maxi(0, int(cards[name].cost) - discount)
+	if shop_purchases == 0 and price > 1 and holds_field(active, "Trading Post"): price -= 1
+	return price
 
 func buy(index: int, replace_id: = -1) -> bool:
 	if phase != "shop" or buys <= 0: return false
@@ -332,14 +464,21 @@ func buy(index: int, replace_id: = -1) -> bool:
 				if replace_id < 0 or replace_id >= player.support.size(): return false
 				player.discard.append(player.support.pop_at(replace_id))
 			player.support.append(card.name)
-			if card.name == "Dowser's Blessing":
-				player.arm += 1
-				player.sh += 1
 		"gear": player.gear.append(card.name)
 	player.water -= cost
 	shop_purchases += 1
 	buys -= 1
+	# "When you buy another card": supports owned before this purchase.
+	var owned_before: Array = player.support.duplicate()
+	if card.kind == "support": owned_before.erase(card.name)
+	player.drifters += owned_before.count("Ration Line")
+	player.arm += owned_before.count("Scrapyard")
 	if index < offers.size(): offers.remove_at(index)
+	elif index < offers.size() + support_row.size():
+		var spot := index - offers.size()
+		var deck: Array = supplies[SUPPORT_DECK - 1]
+		if deck.is_empty(): support_row.remove_at(spot)
+		else: support_row[spot] = deck.pop_front()
 	note = "%s bought %s." % [SEATS[active], card.name]
 	return true
 
@@ -395,12 +534,18 @@ func _remove(seat: int, unit: Dictionary, defeated: bool) -> void :
 	else:
 		if unit.name != "Drifter": player.discard.append(unit.name)
 		if not unit.gear.is_empty(): player.gear.append(unit.gear)
+		player.gear.append_array(unit.extra)
+		unit.gear = ""
+		unit.extra = []
 
 func finish_order() -> void :
 	if phase == "shop":
 		if shop_tier > 0: supplies[shop_tier - 1].append_array(offers)
 		offers.clear()
 	produce_moves = 0
+	pipe_moves.clear()
+	dealer = ""
+	dealer_left = 0
 	phase = "resolve"
 	order = {}
 	active = 1 - active
@@ -427,12 +572,21 @@ func enter_battle(formations: Array, quick: = false) -> Dictionary:
 		var bonus := battle_bonuses(seat)
 		for unit in battle.armies[seat]:
 			if not unit.gear.is_empty(): pool.append(unit.gear)
+			pool.append_array(unit.extra)
 		var spent := {"arm": 0, "sh": 0}
 		for entry in formations[seat]:
+			for token in spent: spent[token] += entry.get(token, 0)
+			if int(entry.get("map_id", -1)) < 0:
+				# A Drifter from hand joins this battle.
+				player.drifters = maxi(0, int(player.drifters) - 1)
+				pool.erase(entry.get("gear", ""))
+				for extra in entry.get("extra", []): pool.erase(extra)
+				continue
 			var unit: Dictionary = battle.armies[seat].filter( func(candidate): return candidate.id == entry.map_id)[0]
 			unit.gear = entry.get("gear", "")
+			unit.extra = entry.get("extra", []).duplicate()
 			pool.erase(unit.gear)
-			for token in spent: spent[token] += entry.get(token, 0)
+			for extra in unit.extra: pool.erase(extra)
 		player.gear = pool
 		for token in spent: player[token] -= maxi(0, spent[token] - bonus[token])
 	var resolver := Battle.new()
@@ -446,27 +600,34 @@ func finish_battle(result: Dictionary) -> void :
 	var field: int = battle.at
 	var attacker: int = battle.attacker
 	for seat in 2:
+		var player: Dictionary = players[seat]
 		var survivor_ids: Array = result.map_survivors[seat].map( func(unit): return unit.map_id)
-		var retained_gear := []
-		for survivor in result.map_survivors[seat]:
-			if not survivor.gear.is_empty(): retained_gear.append(survivor.gear)
-		var inherited := retained_gear.duplicate()
+		# Every army unit ends with the gear the battle left on it (Heirloom Blade
+		# may have moved; Fencer may have discarded some).
+		var final := {}
+		for record in result.map_survivors[seat] + result.get("map_defeated", [[], []])[seat]:
+			if record.map_id >= 0: final[record.map_id] = record
 		for unit in battle.armies[seat]:
-			if unit.id in survivor_ids: inherited.erase(unit.gear)
-		for unit in battle.armies[seat]:
-			if unit.id not in survivor_ids:
-				if unit.gear == "Heirloom Blade" and unit.gear in inherited:
-					inherited.erase(unit.gear)
-					unit.gear = ""
-				_remove(seat, unit, true)
-			else:
-				for survivor in result.map_survivors[seat]:
-					if survivor.map_id == unit.id: unit.gear = survivor.gear
-				if seat == attacker and result.winner == attacker: unit.at = field
+			if final.has(unit.id):
+				unit.gear = final[unit.id].gear
+				unit.extra = final[unit.id].get("extra", []).duplicate()
+			if unit.id not in survivor_ids: _remove(seat, unit, true)
+			elif seat == attacker and result.winner == attacker: unit.at = field
+		for record in result.get("map_defeated", [[], []])[seat]:
+			if record.map_id < 0:
+				if not record.gear.is_empty(): player.gear.append(record.gear)
+				player.gear.append_array(record.get("extra", []))
 		for survivor in result.map_survivors[seat]:
-			if survivor.map_id < 0 and result.winner == seat and at(seat, field).size() < CAP:
+			if survivor.map_id >= 0: continue
+			if result.winner == seat and at(seat, field).size() < CAP:
 				var token := add_unit(seat, "Drifter", field)
 				token.gear = survivor.gear
+				token.extra = survivor.get("extra", []).duplicate()
+			else:
+				if not survivor.gear.is_empty(): player.gear.append(survivor.gear)
+				player.gear.append_array(survivor.get("extra", []))
+		player.discard.append_array(result.get("map_discarded", [[], []])[seat])
+		player.water += int(result.get("bounty", [0, 0])[seat])
 	note = result.reason
 	battle.clear()
 	finish_order()
@@ -475,7 +636,7 @@ func _score_round() -> void :
 	round_points.clear()
 	for location in fields.size():
 		var seat := control(location)
-		var points := int(fields[location].vp) if seat >= 0 else 0
+		var points := field_points(location) if seat >= 0 else 0
 		round_points.append({"at": location, "seat": seat, "points": points})
 		if seat >= 0: scores[seat] += points
 	if scores[0] != scores[1] and maxi(scores[0], scores[1]) >= target:
@@ -500,6 +661,7 @@ func next_round(keep: Array = []) -> bool:
 				unit.at = BASES[seat]
 				players[seat].units.append(unit)
 	first = 1 - first
+	_rotate_support_row()
 	_begin_round()
 	return true
 
@@ -510,12 +672,7 @@ func _begin_round() -> void :
 	phase = "planning"
 	note = ""
 	for seat in 2:
-		var player: Dictionary = players[seat]
-		var income := 3
-		for unit in player.units:
-			if unit.name == "Sellsword": income -= 1
-		player.water += maxi(0, income)
-		player.orders = {"Shop": 2, "Mobilize": 2, "Produce": 2}
+		players[seat].orders = {"Shop": 2, "Mobilize": 2, "Produce": 2}
 
 func strongest(units: Array, limit: = CAP) -> Array:
 	var ranked := units.duplicate()
@@ -523,20 +680,38 @@ func strongest(units: Array, limit: = CAP) -> Array:
 	return ranked.slice(0, limit)
 
 func strength(unit: Dictionary) -> int:
-	return int(cards[unit.name].power) + (int(cards[unit.gear].power) if cards.has(unit.gear) else 0)
+	var total := int(cards[unit.name].power) + (int(cards[unit.gear].power) if cards.has(unit.gear) else 0)
+	for extra in unit.get("extra", []): total += int(cards[extra].power)
+	return total
+
+# Battlefields touch their neighbors; your base touches every battlefield.
+func adjacent(seat: int, from: int, to: int) -> bool:
+	if from == to: return false
+	if from >= 3 or to >= 3: return (from == BASES[seat] or to == BASES[seat]) and mini(from, to) < 3
+	return absi(from - to) == 1
+
+# A Pipewalker step (adjacent, onto your ground or an empty battlefield) or a
+# Pack Beasts move (between locations you control).
+func _pipe_step(unit: Dictionary, destination: int) -> bool:
+	if unit.id not in pipe_moves or not adjacent(active, unit.at, destination): return false
+	return control(destination) in [-1, active]
 
 func can_produce_shift(unit_id: int, destination: int) -> bool:
 	if phase != "produce_move" or destination < 0 or destination >= stacks.size(): return false
-	if control(destination) != active or at(active, destination).size() >= CAP: return false
-	return players[active].units.any( func(unit): return unit.id == unit_id and unit.at != destination)
+	if at(active, destination).size() >= CAP: return false
+	for unit in players[active].units:
+		if unit.id == unit_id and unit.at != destination:
+			return _pipe_step(unit, destination) or (produce_moves > 0 and control(destination) == active)
+	return false
 
 func produce_shift(unit_id: int, destination: int) -> bool:
 	if not can_produce_shift(unit_id, destination): return false
 	for unit in players[active].units:
 		if unit.id == unit_id:
+			if _pipe_step(unit, destination): pipe_moves.erase(unit.id)
+			else: produce_moves -= 1
 			unit.at = destination
-			produce_moves -= 1
-			if produce_moves == 0: finish_order()
+			if produce_moves == 0 and pipe_moves.is_empty(): finish_order()
 			return true
 	return false
 
