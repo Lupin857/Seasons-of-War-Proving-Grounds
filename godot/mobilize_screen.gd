@@ -313,6 +313,7 @@ func build_pile(side: int, w: float) -> void:
 			var unit: Dictionary=model.deck[at]
 			var tucks := []
 			if unit.has("gear"): tucks.append(unit.gear)
+			tucks.append_array(unit.get("extra",[]))
 			for kind in Draft.TOKENS:
 				for i in int(unit.get(kind,0)): tucks.append(kind)
 			for i in tucks.size():
@@ -408,7 +409,7 @@ func drop(target: Dictionary, at: Vector2, item: Dictionary, extent: Vector2) ->
 			var pos: = model.bench_order.find(target.name)
 			model.bench_order.insert(maxi(0, pos + int(at.x > extent.x * 0.5)), n)
 		elif item.type == "attachment": model.detach(n, index)
-		elif not model.map_battle: model.deck.remove_at(index)
+		elif _can_bench(index): model.deck.remove_at(index)
 		landing.index = -1
 		landing.side = 1
 	elif item.type == "attachment":
@@ -489,7 +490,7 @@ func inspect(item: Dictionary) -> void :
 				option(group, "Attach to %d · %s" % [i + 1, model.deck[i].name], func(): model.attach(n, i, index))
 	elif index < 0: option(group, "Add to deck", func(): model.add(n, 0))
 	else:
-		if not model.map_battle: option(group, "Move to bench", func(): model.deck.remove_at(index))
+		if _can_bench(index): option(group, "Move to bench", func(): model.deck.remove_at(index))
 		if index > 0: option(group, "Move toward front", func():
 			var unit = model.deck.pop_at(index)
 			model.deck.insert(index - 1, unit))
@@ -500,7 +501,8 @@ func inspect(item: Dictionary) -> void :
 		if u.arm or u.sh or u.tr or u.has("gear"):
 			option(group, "Take off tokens and gear", func():
 				for kind in Draft.TOKENS: u[kind] = 0
-				u.erase("gear"))
+				u.erase("gear")
+				u.erase("extra"))
 
 	var keywords: Array = glossary.cards.get(n, [])
 	if not keywords.is_empty():
@@ -740,9 +742,14 @@ func slot_for(target: Dictionary, at: Vector2, extent: Vector2) -> int:
 		if at.y<highest*.5: insert+=1
 	return clampi(insert,0,model.deck.size())
 
+# Map battles bench only Drifters from hand; committed units must fight.
+func _can_bench(index: int) -> bool:
+	if not model.map_battle: return true
+	return index >= 0 and index < model.deck.size() and not model.deck[index].has("map_id")
+
 func can_drop(target: Dictionary, at: Vector2, data, extent: Vector2) -> bool:
 	if not data is Dictionary or not data.has("side") or locked_for_animation: return false
-	if model.map_battle and target.side == 1 and data.side == 0 and data.type == "unit": return false
+	if target.side == 1 and data.side == 0 and data.type == "unit" and not _can_bench(int(data.get("index", -1))): return false
 	if not is_instance_valid(dragged_card): return true
 	var slot: = {"side": target.side, "index": slot_for(target, at, extent), "name": target.get("name", "")}
 	if current_slot == slot: return true

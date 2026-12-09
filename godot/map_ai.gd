@@ -47,7 +47,8 @@ func plan_order(rules) -> Dictionary:
 				want = action
 				break
 	var location: int = rules.BASES[seat]
-	if want == "Mobilize":
+	var base_ready: bool = player.recover.size() >= 2 and not orders.any(func(token): return token.at == rules.BASES[seat] and token.action == "Mobilize")
+	if want == "Mobilize" and not base_ready:
 		var best := - INF
 		for field in rules.fields.size():
 			var power := total(rules, _marching_units(rules, seat, field))
@@ -66,11 +67,45 @@ func plan_order(rules) -> Dictionary:
 
 func resolve(rules) -> void :
 	match rules.phase:
+		"draft": _draft(rules)
+		"ready": rules.ready_units(Moves.ready_options(rules, rules.active).back())
+		"dealer": _dealer(rules)
 		"planning": plan(rules)
 		"resolve": rules.reveal(reveal_at(rules))
 		"shop": _smart_shop(rules) if smart else _shop(rules)
 		"move": _smart_move(rules) if smart else _move(rules)
 		"produce_move": rules.finish_order()
+
+# Opening pick: the card that most raises the estimate (smart), else the strongest.
+func _draft(rules) -> void:
+	var seat: int = rules.active
+	var best := 0
+	var best_value := -INF
+	for index in rules.draft.size():
+		var value: float
+		if smart:
+			var copy = rules.clone()
+			copy.draft_unit(index)
+			value = Eval.value(copy, seat)
+		else: value = float(rules.cards[rules.draft[index]].power)
+		if value > best_value:
+			best_value = value
+			best = index
+	rules.draft_unit(best)
+
+# Scrap Dealer's gear: bought when it raises the estimate (smart) or with an army.
+func _dealer(rules) -> void:
+	var seat: int = rules.active
+	if int(rules.cards[rules.dealer].cost) > int(rules.players[seat].water):
+		rules.dealer_choice(false)
+		return
+	if smart:
+		var copy = rules.clone()
+		copy.dealer_choice(true)
+		var skip = rules.clone()
+		skip.dealer_choice(false)
+		rules.dealer_choice(Eval.value(copy, seat) > Eval.value(skip, seat))
+	else: rules.dealer_choice(rules.players[seat].units.size() >= 3)
 
 func reveal_at(rules) -> int:
 	var eligible: Array = rules.exposed(rules.active)
@@ -100,7 +135,6 @@ func _shop(rules) -> void :
 			"unit":
 				var roster: Array = rules.at(seat, rules.order.at)
 				value = 2 + card.power * 1.1 - card.cost * 0.5
-				if card.name == "Sellsword": value -= 2.4
 				if roster.size() >= rules.CAP:
 					var weak: Dictionary = rules.strongest(roster).back()
 					if card.power <= rules.strength(weak): continue
@@ -143,13 +177,12 @@ func formation(rules, seat: int) -> Array:
 	var gear: Array = player.gear.duplicate()
 	var result := []
 	for unit in units:
-		var entry := {"name": unit.name, "map_id": unit.id, "arm": 0, "sh": 0}
-		if not unit.gear.is_empty(): entry.gear = unit.gear
-		elif not gear.is_empty(): entry.gear = gear.pop_front()
-		if result.is_empty() and entry.get("gear", "") != "Zweihander":
+		var entry := Moves.lineup_entry(unit, gear)
+		if result.is_empty() and entry.get("gear", "") != "Zweihander" and not entry.get("extra", []).has("Zweihander"):
 			entry.arm = player.arm + bonus.arm
 			entry.sh = player.sh + bonus.sh
 		result.append(entry)
+	for drifter in int(player.get("drifters", 0)): result.append({"name": "Drifter", "arm": 0, "sh": 0})
 	return result
 
 func total(rules, units: Array) -> int:
@@ -170,10 +203,8 @@ func _choose_tier(rules) -> bool:
 	var player: Dictionary = rules.players[rules.active]
 	if rules.round_number >= 2 and player.units.size() >= 3 and player.water >= rules.upgrade_cost() + 2:
 		if rules.upgrade_shop(): return true
-	# Imagined-player habit only: build a little support once it has an army.
-	if player.support.size() < 2 and player.units.size() >= 3 and player.water >= 2:
-		rules.choose_shop_tier(rules.SUPPORT_DECK)
-	else: rules.choose_shop_tier(mini(int(player.unlocked_tier), maxi(1, int(player.water))))
+	# The Support row is offered in every Shop, so any unit tier will do.
+	rules.choose_shop_tier(mini(int(player.unlocked_tier), maxi(1, int(player.water))))
 	return false
 
 # One purchase per call: the card that most raises the estimate, or none.

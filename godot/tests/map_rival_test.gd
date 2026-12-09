@@ -32,11 +32,15 @@ static func snapshot(rules) -> String:
 	var state := {}
 	for key in ["players", "stacks", "supplies", "offers", "order", "scores", "round_points", "revealed_orders",
 			"shop_purchases", "shop_sold", "shop_fallback", "produce_moves", "shop_tier", "round_number",
-			"first", "active", "phase", "winner", "buys", "note", "next_id"]:
+			"first", "active", "phase", "winner", "buys", "note", "next_id", "support_row", "draft", "draft_pick",
+			"pipe_moves", "dealer", "dealer_left"]:
 		state[key] = rules.get(key)
 	state.battle = {} if rules.battle.is_empty() else {"at": rules.battle.at, "attacker": rules.battle.attacker,
 		"armies": rules.battle.armies}
 	return JSON.stringify(state)
+
+static func rules_fields_total() -> int:
+	return Rules.new(10, 1).data.fields.size()
 
 # Battlefields are dealt at random (repeatably for a seed), and their effects
 # follow the battlefield wherever it lands.
@@ -54,7 +58,7 @@ func _battlefields() -> void:
 		check(str(rules.clone().fields) == str(rules.fields), "copies keep the battlefields")
 		for name in names: seen[name] = true
 		orders[str(names)] = true
-	check(seen.size() == 6, "every battlefield gets dealt (%d seen)" % seen.size())
+	check(seen.size() == rules_fields_total(), "every battlefield gets dealt (%d seen)" % seen.size())
 	check(orders.size() > 20, "deals vary between matches")
 	var rules = Rules.new(10, 3)
 	rules.use_fields(["Namak River", "Pipe Spigot", "Hidden Reservoir"])
@@ -64,10 +68,10 @@ func _battlefields() -> void:
 	check(rules.water_fields(0) == [1] and rules.water_fields(1).is_empty(), "the held Pipe Spigot gives water from any slot")
 	var before: int = rules.players[0].water
 	rules._produce(0)
-	check(rules.players[0].water - before == 2, "Produce counts the Pipe Spigot (1 + 1)")
+	check(rules.players[0].water - before == 3, "Produce counts the Pipe Spigot (2 + 1)")
 	rules.add_unit(0, "Drifter", 2)
 	rules._score_round()
-	check(rules.scores[0] == 3, "Hidden Reservoir scores 2 VP")
+	check(rules.scores[0] == 4, "Hidden Reservoir scores 2 VP and the center Pipe Spigot 1 + 1")
 	_shop_decks()
 
 # Units fill the three tier decks; support and gear share one tierless deck,
@@ -80,16 +84,16 @@ func _shop_decks() -> void:
 	check(not support.is_empty() and support.all(func(name): return rules.cards[name].kind in ["support", "gear"]), "Support deck holds only support and gear")
 	check(not support.has(Rules.HARVESTER), "Moisture Harvester stays in its own pile")
 	var counts := {}
-	for deck in rules.supplies:
+	for deck in rules.supplies + [rules.support_row, rules.draft]:
 		for name in deck: counts[name] = counts.get(name, 0) + 1
-	check(counts.values().all(func(count): return count == 2), "two copies of every shop card")
+	check(counts.keys().all(func(name): return counts[name] == int(rules.cards[name].copies)), "every shop card has its sheet's copies")
 	rules.phase = "shop"
 	rules.active = 0
-	check(rules.shop_access(Rules.SUPPORT_DECK) and not rules.shop_access(2), "Support deck open at the start, Tier 2 locked")
+	check(not rules.shop_access(Rules.SUPPORT_DECK) and rules.shop_access(1) and not rules.shop_access(2), "Tier 1 open at the start, Tier 2 locked, Support never drawn")
 	rules.order = {"seat": 0, "action": "Shop", "at": Rules.BASES[0]}
 	rules.buys = 2
-	check(rules.choose_shop_tier(Rules.SUPPORT_DECK) and rules.offers.size() == 5 and rules.offers.all(func(name): return rules.cards[name].kind != "unit"),
-		"drawing the Support deck offers 5 support or gear cards")
+	check(rules.choose_shop_tier(1) and rules.offers.size() == 5 and rules.offers.all(func(name): return rules.cards[name].kind == "unit"),
+		"drawing Tier 1 offers 5 units")
 
 # Plays heuristic matches. At every step a copy must behave exactly like the
 # original, and every battle must end the same in quick and full mode.

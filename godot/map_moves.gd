@@ -2,8 +2,9 @@ extends RefCounted
 # Every decision in Map vs. Rival as a plain move, shared by the game screen,
 # the rival's search and the headless simulator, so all three play by the same
 # code. A move is a Dictionary with a "kind":
-#   place {action, at} · reveal {at} · upgrade · tier {tier} · buy {index, replace}
-#   sell {id} · march {ids} · shift {id, at} · finish
+#   draft {index} · place {action, at} · reveal {at} · upgrade · tier {tier}
+#   buy {index, replace} · sell {id} · march {ids} · ready {ids} · shift {id, at}
+#   dealer {take} · finish
 
 const START_ORDERS := {"Shop": 2, "Mobilize": 2, "Produce": 2}
 
@@ -14,6 +15,18 @@ static func legal(rules) -> Array:
 	var player: Dictionary = rules.players[seat]
 	var result := []
 	match rules.phase:
+		"draft":
+			var picked := {}
+			for index in rules.draft.size():
+				if picked.has(rules.draft[index]): continue
+				picked[rules.draft[index]] = true
+				result.append({"kind": "draft", "index": index})
+		"ready":
+			for ids in ready_options(rules, seat): result.append({"kind": "ready", "ids": ids})
+			result.append({"kind": "finish"})
+		"dealer":
+			if int(rules.cards[rules.dealer].cost) <= int(player.water): result.append({"kind": "dealer", "take": true})
+			result.append({"kind": "dealer", "take": false})
 		"planning":
 			for action in rules.ACTIONS:
 				if int(player.orders[action]) <= 0: continue
@@ -107,8 +120,21 @@ static func march_options(rules, seat: int, destination: int) -> Array:
 			result.append(ids)
 	return result
 
+# Defeated units worth readying at base: the strongest one, two, ... that fit.
+static func ready_options(rules, seat: int) -> Array:
+	var pool: Array = rules.strongest(rules.players[seat].recover, 99)
+	var result := []
+	for count in range(1, rules.ready_room() + 1):
+		var ids: Array = pool.slice(0, count).map(func(unit): return unit.id)
+		ids.sort()
+		result.append(ids)
+	return result
+
 static func apply(rules, move: Dictionary) -> bool:
 	match move.kind:
+		"draft": return rules.draft_unit(move.index)
+		"ready": return rules.ready_units(move.ids)
+		"dealer": return rules.dealer_choice(move.take)
 		"place": return rules.place(move.action, move.at)
 		"reveal": return rules.reveal(move.at)
 		"upgrade": return rules.upgrade_shop()
@@ -171,10 +197,10 @@ static func _lineup(rules, order: Array, player: Dictionary, tokens: Dictionary,
 	var gear: Array = player.gear.duplicate()
 	var result := []
 	for unit in order:
-		var entry := {"name": unit.name, "map_id": unit.id, "arm": 0, "sh": 0}
-		if not unit.gear.is_empty(): entry.gear = unit.gear
-		elif not gear.is_empty(): entry.gear = gear.pop_front()
+		var entry := lineup_entry(unit, gear)
 		result.append(entry)
+	# Drifters from hand join at the back.
+	for drifter in int(player.get("drifters", 0)): result.append({"name": "Drifter", "arm": 0, "sh": 0})
 	if placement == "none" or result.is_empty(): return result
 	var target := 0
 	if placement == "strongest":
@@ -185,11 +211,23 @@ static func _lineup(rules, order: Array, player: Dictionary, tokens: Dictionary,
 				best = power
 				target = index
 	# The Zweihander can't carry tokens; they go to the next unit instead.
-	while target < result.size() and result[target].get("gear", "") == "Zweihander": target += 1
+	while target < result.size() and (result[target].get("gear", "") == "Zweihander" or result[target].get("extra", []).has("Zweihander")): target += 1
 	if target < result.size():
 		result[target].arm = tokens.arm
 		result[target].sh = tokens.sh
 	return result
+
+# A unit's lineup entry: its own gear, else the next spare gear; Master
+# Swordsman also takes up to two more spares.
+static func lineup_entry(unit: Dictionary, spare: Array) -> Dictionary:
+	var entry := {"name": unit.name, "map_id": unit.id, "arm": 0, "sh": 0}
+	if not unit.gear.is_empty(): entry.gear = unit.gear
+	elif not spare.is_empty(): entry.gear = spare.pop_front()
+	var extra: Array = unit.get("extra", []).duplicate()
+	if unit.name == "Master Swordsman":
+		while extra.size() < 2 and not spare.is_empty(): extra.append(spare.pop_front())
+	if not extra.is_empty(): entry.extra = extra
+	return entry
 
 # What a seat can know: the other side's face-down orders and hand are
 # resampled from the public record, and every unrevealed supply deck is shuffled.

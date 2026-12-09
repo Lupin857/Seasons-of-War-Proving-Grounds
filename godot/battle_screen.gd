@@ -392,6 +392,7 @@ func _slot(seat: int, zone: int, rect: Rect2, side: Dictionary) -> void:
 			for key in TOKENS:
 				if int(unit.get(key,0)) > 0 or (key=="sh" and blocked>0): layers.append(TOKENS[key])
 			if unit.get("gear",""): layers.append(unit.gear)
+			layers.append_array(unit.get("extra",[]))
 		for i in mini(3,layers.size()):
 			var tuck := _printed_card(layers[i],rect.size)
 			if tuck.get_child_count():
@@ -495,6 +496,8 @@ func _inspect(unit: Dictionary, seat: int) -> void :
 	_paragraph(body, str(info.get("text", "")))
 	var stats: = ["Level %d" % unit.get("lvl", 1), "%d/%d HP" % [maxi(0, int(unit.pow) - int(unit.dmg)), unit.pow]]
 	if unit.get("gear", ""): stats.append(str(unit.gear))
+	for extra in unit.get("extra", []): stats.append(str(extra))
+	if unit.get("silenced", false): stats.append("Silenced")
 	for key in TOKENS:
 		if int(unit.get(key, 0)) > 0: stats.append("%d %s" % [unit[key], TOKENS[key]])
 	if unit.get("sw", false): stats.append("Second Wind")

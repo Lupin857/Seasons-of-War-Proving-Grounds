@@ -108,3 +108,35 @@ Outpost. The War Drums battle miracle is retired (War Drums is gear).
 3. **Lance:** code gives +1 power; Brian described +2. Check the Sheets.
 4. **Names:** Novice Soldier vs. Observant Novice (Studious Squire's display name); White Knight still mapped though
    removed.
+
+## Map vs. Rival (Godot)
+
+The setup, round and Shop rules are summarized in `godot/README.md`. Card text comes from the Tiered Shops sheets
+(`godot/map_catalog.json`). How the engine reads the Dec 2026 cards (rulings to confirm with Brian):
+
+- **Hand Drifters** (Recruiter, Drifter Camp, Ration Line, Training Yard, Sump Tenement District) can be added to
+  any battle's lineup. Defeated ones are gone; survivors of a won battle stay on that battlefield as units. Training
+  Yard's sheet text says "to your deck"; it adds to your hand like Drifter Camp.
+- **Pipewalker** (Produce) steps once to an adjacent location you hold or an empty battlefield (base touches every
+  battlefield, battlefields touch their neighbors). It never starts a battle.
+- **Scrap Dealer** reveals Support cards until a gear; the passed cards, and a gear you don't buy, go under the deck.
+  Shop triggers (Ration Line, Scrapyard, Trading Post, The Fence) don't apply to this purchase.
+- **Trading Post** takes 1 off the first purchase of each Shop (minimum 1), upgrades included, after The Fence.
+- **Sellsword** earns 1 water for each enemy unit it deals the defeating damage to (Lethal included).
+- **Charge comparisons** (Sump Underdog, Challenger, Dread-Mount) use powers from the start of the charge step, so
+  both seats compare the same numbers. Dread-Mount marks weaker enemy charging and revealed units; they are defeated
+  at the casualty step like Lethal.
+- **Fencer** strips the enemy charging unit's Might and gear for both seats at once, before other Charge abilities.
+  The gear is discarded from the match.
+- **Namaki Interceptor** silences the enemy charging and revealed units for the rest of the battle, from the moment
+  it is revealed (so their same-step Charge and Reveal abilities don't fire). Gear keeps working on a silenced unit.
+- **Outrider Drifter** swaps into the charge zone; the old charging unit becomes the revealed unit without
+  triggering its Reveal again.
+- **Tactician** sends your revealed unit to the back after its attack; the new top unit is then revealed.
+- **Marksman** attacks after the charging units' attacks, as its own hit.
+- **Skeleton** has 0 power until an ally is defeated, so it is defeated at once if it reaches play with no
+  defeated allies and no Might.
+- **War Banner** (sheet text) adds 2 power only to the allied charging unit directly ahead of its wearer.
+- **Dowser's Blessing** re-triggers the wearer's printed Charge or Reveal ability; **Katana** and **Buckler** grant
+  their abilities as written. Both Katana and Dowser's Blessing are gear (the sheet types them as Support).
+- **Master Swordsman** carries up to three gear; Might and Shields still can't go on it if one is a Zweihander.

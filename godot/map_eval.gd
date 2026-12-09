@@ -27,7 +27,7 @@ static func features(rules, seat: int) -> Array:
 static func _rounds_left(rules, seat: int) -> float:
 	var rate := 0.0
 	for location in rules.fields.size():
-		if rules.control(location) == seat: rate += float(rules.fields[location].vp)
+		if rules.control(location) == seat: rate += float(rules.field_points(location))
 	return clampf(maxf(0.0, float(rules.target - rules.scores[seat]) - _pending(rules, rate)) / maxf(rate, 0.5), 1.0, 8.0)
 
 # Mid-round, the fields a side holds now score at round end, as the rules do.
@@ -36,22 +36,20 @@ static func _pending(rules, rate: float) -> float:
 	return 0.0 if rules.phase == "score" else rate
 
 # left: rounds the match is expected to last; water a side can expect by then
-# is what it holds plus its round income and two Produce orders per round.
+# is what it holds plus two Produce orders per round (there is no income).
 static func _side(rules, seat: int, left: float) -> Array:
 	var player: Dictionary = rules.players[seat]
 	var rate := 0.0
 	for location in rules.fields.size():
-		if rules.control(location) == seat: rate += float(rules.fields[location].vp)
+		if rules.control(location) == seat: rate += float(rules.field_points(location))
 	var need := maxf(0.0, float(rules.target - rules.scores[seat]) - _pending(rules, rate))
 	var strength := 0.0
 	var units: Array = player.units + player.recover
 	for unit in units: strength += rules.strength(unit)
-	var produce: float = 1.0 + player.support.count("Moisture Harvester") + 2.0 * player.support.count("Wind Farm")
+	strength += float(player.get("drifters", 0))
+	var produce: float = float(rules.PRODUCE_WATER) + player.support.count("Moisture Harvester") + 2.0 * player.support.count("Wind Farm")
 	produce += rules.water_fields(seat).size()
-	var income := 3.0
-	for unit in player.units:
-		if unit.name == "Sellsword": income -= 1.0
-	var future: float = float(player.water) + (maxf(0.0, income) + 2.0 * produce) * left
+	var future: float = float(player.water) + 2.0 * produce * left
 	# Need and race enter with flipped sign: less still to score is better.
 	return [-need, -minf(10.0, need / maxf(rate, 0.5)), strength, future,
 		float(player.unlocked_tier), float(player.arm + player.sh)]
