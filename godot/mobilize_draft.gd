@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Gear = preload("res://map/equipment.gd")
 const TOKENS: = {"arm": "Might", "sh": "Shield", "tr": "Training"}
 const SUPPORTS: = {"rec": "Drifter Camp", "arm": "Smithy", "sh": "Dowser's Bathhouse", "tr": "Training Yard"}
 const WEAPONS: = ["Zweihander", "Battle Axe", "Heirloom Blade", "Lance"]
@@ -27,9 +28,9 @@ func configure_map(catalog: Dictionary, units: Array, tokens: Dictionary, gear: 
 	for item in gear: player.owned[item] = int(player.owned.get(item, 0)) + 1
 	for unit in units:
 		var entry: = {"name": unit.name, "map_id": unit.id, "copies": 1, "arm": 0, "sh": 0, "tr": 0}
-		if not unit.gear.is_empty():
-			entry.gear = unit.gear
-			player.owned[unit.gear] = int(player.owned.get(unit.gear, 0)) + 1
+		if not Gear.items(unit).is_empty():
+			Gear.assign(entry, Gear.items(unit))
+			for item in Gear.items(unit): player.owned[item] = int(player.owned.get(item, 0)) + 1
 		deck.append(entry)
 
 func configure(catalog: Dictionary, owner: Dictionary, assignment: String, saved: Dictionary) -> void:
@@ -116,7 +117,7 @@ func level(u: Dictionary) -> int:
 
 func power(u: Dictionary) -> int:
 	var gear: String = u.get("gear","")
-	var bonus := int(cards[gear].lv[0]) if gear in WEAPONS else 0
+	var bonus := Gear.bonus(u, cards) if map_battle else (int(cards[gear].lv[0]) if gear in WEAPONS else 0)
 	return int(cards[u.name].p[level(u)-1])+int(u.get("arm",0))+bonus
 
 func available(n: String) -> int:
@@ -125,7 +126,8 @@ func available(n: String) -> int:
 	if n == "Drifter": return limit("rec") - used("rec")
 	if cards[n].has("bat"): return player.miracles.count(n) - count_name(n)
 	if cards[n].get("gear", false):
-		var placed: = deck.filter( func(u): return u.get("gear", "") == n).size()
+		var placed := 0
+		for unit in deck: placed += Gear.items(unit).count(n)
 		return int(player.owned.get(n, 0)) - placed - int(player.get("raid_spent", {}).get("gear", {}).get(n, 0))
 	return int(hand.has(n) and count_name(n) == 0)
 
@@ -168,9 +170,9 @@ func attachment_error(n: String, to: int, source: int = -1) -> String:
 	if source < 0 and available(n) <= 0: return "None left on the bench."
 	if n in TOKENS:
 		if n == "tr" and level(target) >= cards[target.name].p.size(): return "%s is at max level." % target.name
-		if n != "tr" and target.get("gear", "") == "Zweihander": return "A Zweihander cannot carry Might or Shields."
+		if n != "tr" and "Zweihander" in Gear.items(target): return "A Zweihander cannot carry Might or Shields."
 	else:
-		if target.has("gear"):
+		if target.has("gear") and (not map_battle or Gear.items(target).size() >= Gear.capacity(target)):
 			if not map_battle or source < 0: return "Remove this unit's gear first."
 			var donor: Dictionary = deck[source]
 			if target.gear == "Zweihander" and (donor.arm or donor.sh): return "Remove Might and Shields before equipping a Zweihander."
@@ -182,8 +184,16 @@ func attach(n: String, to: int, source: int = -1) -> bool:
 	var reason: = attachment_error(n, to, source)
 	if not reason.is_empty(): return fail(reason)
 	var target: Dictionary = deck[to]
+	if map_battle and n not in TOKENS and Gear.items(target).size() < Gear.capacity(target):
+		if source >= 0 and not detach(n, source): return false
+		Gear.assign(target, Gear.items(target) + [n])
+		error = ""
+		return true
 	if n not in TOKENS and target.has("gear"):
-		deck[source].gear = target.gear
+		var items := Gear.items(deck[source])
+		if n not in items: return false
+		items[items.find(n)] = target.gear
+		Gear.assign(deck[source], items)
 		target.gear = n
 		error = ""
 		return true
@@ -196,7 +206,11 @@ func attach(n: String, to: int, source: int = -1) -> bool:
 func detach(n: String, at: int) -> bool:
 	var u: Dictionary = deck[at]
 	if n in TOKENS and u.get(n,0)>0: u[n]-=1
-	elif u.get("gear","")==n: u.erase("gear")
+	elif n in Gear.items(u):
+		var remaining := Gear.items(u)
+		remaining.erase(n)
+		Gear.assign(u, remaining)
+		if remaining.is_empty(): u.erase("gear")
 	else: return false
 	error = ""
 	return true

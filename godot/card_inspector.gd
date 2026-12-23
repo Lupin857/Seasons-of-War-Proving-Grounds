@@ -195,13 +195,16 @@ func _resized():
 	if not ready_to_layout or closing: return
 	_layout()
 	if not dragging:
-		_start_tween()
+		_stop_tween()
 		face.polygon = reading
 		color = DIM
 		side.modulate.a = 1
 
-func _start_tween():
+func _stop_tween():
 	if tween and tween.is_valid(): tween.kill()
+
+func _start_tween():
+	_stop_tween()
 	tween = GameMotion.tween(self)
 	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
@@ -308,7 +311,7 @@ func _input(event: InputEvent):
 	if not release and (dragging or point.distance_to(start) > 8):
 		if not dragging:
 			dragging = true
-			_start_tween()
+			_stop_tween()
 			_targets(true)
 		var progress = smoothstep(7.0, 115.0, point.distance_to(start))
 		var physical_width = clampf(home[0].distance_to(home[1]), 74, 154)

@@ -312,7 +312,7 @@ func build_pile(side: int, w: float) -> void:
 		if at>=0:
 			var unit: Dictionary=model.deck[at]
 			var tucks := []
-			if unit.has("gear"): tucks.append(unit.gear)
+			tucks.append_array(Draft.Gear.items(unit))
 			for kind in Draft.TOKENS:
 				for i in int(unit.get(kind,0)): tucks.append(kind)
 			for i in tucks.size():

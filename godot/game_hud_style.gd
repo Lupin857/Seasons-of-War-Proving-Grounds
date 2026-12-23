@@ -7,6 +7,8 @@ const BRASS: = Color("#e5bc77")
 const OXIDE: = Color("#1d2723")
 const RULE: = Color("#9e855d")
 const SYMBOLS: = {
+	"water": "<path d='M12 2C10 6 5 11 5 15a7 7 0 0 0 14 0c0-4-5-9-7-13Z'/><path d='M8.5 15a3.5 3.5 0 0 0 3.5 3.5'/>",
+	"holdings": "<rect x='8' y='5' width='12' height='16' rx='2'/><path d='M15 2H5a2 2 0 0 0-2 2v12'/><path d='m14 10 2 3-2 3-2-3Z'/>",
 	"back": "<path d='m14 5-7 7 7 7'/>",
 	"zoom": "<circle cx='10' cy='10' r='5.5'/><path d='m14 14 5 5'/>",
 	"next": "<path d='m9 5 7 7-7 7'/>",

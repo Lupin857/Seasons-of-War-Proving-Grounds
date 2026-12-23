@@ -578,7 +578,7 @@ func _casualties():
 	for p in 2:
 		for u in _in_play(p):
 			if not _dead(u) and (u.brawl or u.balm):
-				if u.brawl: _unit_note(u,u)
+				if u.brawl or (map_mode and _key(u) == "Brawler"): _unit_note(u,u)
 				else: _note("Healing Balm",p,u,u)
 				u.dmg = 0 if u.brawl else maxi(0,u.dmg-u.balm)
 				lines.append("%s heals after surviving an attack." % _title(u))

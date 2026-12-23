@@ -12,6 +12,21 @@ Scroll toward a card or pinch to zoom the camera up to 5×. Middle-click, Home, 
 
 After both players pass, Mobilize opens with owned units in purchase order for the first formation. Arrange the fighting order, assign gear and tokens, and lock in to battle. Later rounds restore your formation. Standard offers a choice of three, four, or five points to win. In two-player games, pass the device privately for each formation. In Raid, both players mobilize again for the counterattack before play returns to the Shop. Battle playback includes individual steps, automatic playback, and a final result. Local saves resume the current phase. The game menu has a Reduce motion setting.
 
+## Map Lab
+
+The private [Windows playtest](../docs/playtesting.md) adds F8 screenshot feedback and F7 text chat to this scene. Its export uses Forward+ and keeps local reports outside the release packages.
+
+Choose **Map Lab** from the startup menu, press F6 on `map_lab/map_lab.tscn`, or run `godot --path godot -- --map-lab` from the repository root. The lab opens the regular Map game with a reproducible round-two position and two of your four orders already placed. The game screen, inspector, drag handlers, opponent, market, formation, battle and scoring all run normally.
+
+![Map Lab planning view](../docs/map-lab.webp)
+
+* Drag an order onto a valid destination, or inspect an order and choose its destination. Click a location to inspect it. Click your own face-down army to fan out its cards. Hover over a pile or order for its count. Use the cards icon beside the water counter for Holdings. A gold rim marks an order you can resolve.
+* Bases connect to Pipe Spigot and Namak River. Mobilize from an outer battlefield to reach The Ribs. Pack Beasts follows the same routes.
+* Use **Game** to reset the three-unit or five-unit position, start a fresh Map match, or leave the match. The lab preset only changes starting state.
+* The desktop layout uses the tabletop. Compact windows and the shopping phase use the regular compact or market layout. The desktop and web builds include the original parchment, walnut tabletop, red rival mat and blue player mat in `art/map/table`. Dropping replacement textures on the desktop board saves their paths locally.
+
+The Map catalog uses the December 22 deck in `art/map/dec22`. Permanent Moisture Harvesters, tokens and standard orders retain their existing prints. Other game modes use their own balance. Run `godot --headless --script tests/map_lab_test.gd` and `godot --headless --script tests/map_abilities_test.gd` from this directory to check the preset and changed ability timing.
+
 ## Table Lab
 
 Open the game menu and select Table Lab. In the web export you can also add `?lab=1` to the game URL. Switch between Shop, Mobilize, and Battle, reroll a layout or reuse its seed, and set the roster size and equipment. Replay the Shop deal or purchase, or replay the entrance of the current phase. The Phase motion tab adjusts animation timing and toggles animations, Battle ink, ability notes, and sound. Tilt has separate settings for facing the camera, banking left and right, tilting into depth, and pitching forward and back. Lighting and shadow sliders apply immediately. Replay a flight to see changes to its timing and path.

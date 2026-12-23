@@ -57,6 +57,8 @@ var map_screen: Control
 var choosing_mode: = false
 var saved_match_available: = false
 
+@export var start_map_lab := false
+
 func _ready() -> void :
 	GameMotion.load_preference()
 	original_scale_mode = get_window().content_scale_mode
@@ -95,6 +97,10 @@ func _ready() -> void :
 			await _open_lab()
 			return
 	_choose_mode()
+	# The lab returns to this scene. Consume the startup shortcut only once.
+	if start_map_lab or (OS.get_cmdline_user_args().has("--map-lab") and not get_tree().has_meta("map_lab_started")):
+		get_tree().set_meta("map_lab_started", true)
+		_open_map_lab.call_deferred()
 
 func _choose_mode() -> void :
 	choosing_mode = true
@@ -106,6 +112,11 @@ func _choose_mode() -> void :
 			_leave_mode_picker()
 			_open_saved_phase())
 	_match_setup(true)
+	_button(content, "Map Lab", _open_map_lab)
+
+func _open_map_lab() -> void:
+	if not choosing_mode: return
+	_start_map(10, true, preload("res://map_lab/positions.gd").create(false))
 
 func _leave_mode_picker() -> void :
 	choosing_mode = false
@@ -980,7 +991,7 @@ func _input(event: InputEvent) -> void :
 		_close()
 		get_viewport().set_input_as_handled()
 
-func _start_map(target: int, return_to_picker: = false) -> void :
+func _start_map(target: int, return_to_picker: = false, position_rules = null) -> void :
 	choosing_mode = false
 	_close()
 	hud.hide()
@@ -991,7 +1002,7 @@ func _start_map(target: int, return_to_picker: = false) -> void :
 	var layer: = CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(map)
-	map.open(target, table)
+	map.open(target, table, position_rules)
 	map.exited.connect( func():
 		map_screen = null
 		layer.queue_free()

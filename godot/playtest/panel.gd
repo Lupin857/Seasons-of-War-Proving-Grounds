@@ -1,0 +1,260 @@
+extends CanvasLayer
+
+const HUD = preload("res://game_hud_style.gd")
+const Reports = preload("res://playtest/reports.gd")
+var reports := Reports.new()
+var trigger: Button
+var backdrop := ColorRect.new()
+var preview := TextureRect.new()
+var pin := Label.new()
+var attach := CheckBox.new()
+var details := Label.new()
+var log_view := RichTextLabel.new()
+var draft := TextEdit.new()
+var status := Label.new()
+var send: Button
+var save: Button
+var frame: Image
+var view := {}
+var was_paused := false
+var previous_focus: Control
+var in_capture := false
+var pending := ""
+var timer := 0.0
+
+func _button(parent: Node, title: String, action: Callable, role := "secondary") -> Button:
+	var btn := Button.new()
+	btn.text = title
+	HUD.apply(btn, role, true)
+	btn.pressed.connect(action)
+	parent.add_child(btn)
+	return btn
+
+func _text(parent: Control, label: Label, title: String, px := 15, tint := Color("#c8ccc7")) -> void:
+	label.text = title
+	label.add_theme_font_size_override("font_size",px)
+	label.add_theme_color_override("font_color",tint)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	parent.add_child(label)
+
+func _ready() -> void:
+	trigger = _button(self, "F8  ·  Codex", open.bind(true), "surface")
+	trigger.tooltip_text = "F8 captures the game. F7 opens chat without an image."
+	trigger.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	trigger.offset_left = -145
+	trigger.offset_right = -12
+	trigger.offset_top = 52
+	trigger.offset_bottom = 86
+	backdrop.color = Color("#070e13c9")
+	add_child(backdrop)
+	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	backdrop.hide()
+	var panel := PanelContainer.new()
+	var style := HUD.band(24,20)
+	style.bg_color = Color("#152020")
+	style.set_corner_radius_all(12)
+	style.set_border_width_all(1)
+	panel.add_theme_stylebox_override("panel",style)
+	backdrop.add_child(panel)
+	panel.anchor_left = 0.045
+	panel.anchor_right = 0.955
+	panel.anchor_top = 0.07
+	panel.anchor_bottom = 0.93
+	var body := VBoxContainer.new()
+	body.add_theme_constant_override("separation",14)
+	panel.add_child(body)
+	var head := HBoxContainer.new()
+	body.add_child(head)
+	_text(head, Label.new(), "OASIS   /   Playtest",24,HUD.BRASS)
+	_button(head,"Reports",_folder)
+	_button(head,"Resume   Esc",close,"surface")
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation",24)
+	columns.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.add_child(columns)
+	var left := VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	left.size_flags_stretch_ratio = 1.45
+	columns.add_child(left)
+	_text(left, details, "",16,HUD.CREAM)
+	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	preview.mouse_filter = Control.MOUSE_FILTER_STOP
+	preview.mouse_default_cursor_shape = Control.CURSOR_CROSS
+	preview.gui_input.connect(_point)
+	left.add_child(preview)
+	pin.text = "+"
+	pin.add_theme_font_size_override("font_size",32)
+	pin.add_theme_color_override("font_color",Color("#ffe193"))
+	pin.add_theme_color_override("font_outline_color",Color("#1b0b07"))
+	pin.add_theme_constant_override("outline_size",7)
+	pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.add_child(pin)
+	preview.resized.connect(_place_pin)
+	attach.text = "Include game screenshot"
+	left.add_child(attach)
+	_text(left, Label.new(),"Click the preview to mark a spot. Right-click clears it. Check for private cards before sending.",14)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation",10)
+	columns.add_child(right)
+	_text(right,Label.new(),"Codex   /   Read-only chat",20,HUD.CREAM)
+	_text(right,Label.new(),"Send shares your note, round, phase, score, build and recent chat with Codex. Save keeps it on this PC.",14)
+	log_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	log_view.selection_enabled = true
+	log_view.scroll_following = true
+	log_view.add_theme_font_size_override("normal_font_size",16)
+	log_view.add_theme_stylebox_override("normal",HUD.band(12,10))
+	right.add_child(log_view)
+	_add("Playtest notes","What happened, and what did you expect? You can resume while waiting for a reply.")
+	draft.placeholder_text = "Describe what you noticed…"
+	draft.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	draft.custom_minimum_size.y = 98
+	draft.add_theme_font_size_override("font_size",16)
+	right.add_child(draft)
+	var actions := HBoxContainer.new()
+	right.add_child(actions)
+	save = _button(actions,"Save note",submit.bind(false),"surface")
+	send = _button(actions,"Send to Codex",submit.bind(true),"primary")
+	send.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_text(right,status,"",14,HUD.BRASS)
+	status.custom_minimum_size.y = 48
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.keycode in [KEY_F7,KEY_F8]:
+		get_viewport().set_input_as_handled()
+		if backdrop.visible: close()
+		else: open(event.keycode == KEY_F8)
+	elif backdrop.visible and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		close()
+	elif backdrop.visible and event.keycode == KEY_ENTER and event.ctrl_pressed:
+		get_viewport().set_input_as_handled()
+		submit(true)
+
+func open(with_image: bool) -> void:
+	if in_capture or backdrop.visible: return
+	if get_viewport().gui_is_dragging():
+		trigger.text = "Drop first"
+		return
+	in_capture = true
+	previous_focus = get_viewport().gui_get_focus_owner()
+	was_paused = get_tree().paused
+	get_tree().paused = true
+	trigger.hide()
+	if not reports.waiting:
+		view = reports.describe(get_parent().map_screen,get_window().size)
+		frame = null
+		preview.texture = null
+		if with_image:
+			await RenderingServer.frame_post_draw
+			frame = get_viewport().get_texture().get_image()
+			if frame != null and not frame.is_empty():
+				preview.texture = ImageTexture.create_from_image(frame)
+			else: frame = null
+		attach.button_pressed = frame != null
+		status.text = "Waiting for Codex…" if reports.waiting else ("Capture failed. Text only." if with_image and not frame else "Ctrl + Enter sends. Esc resumes play.")
+	if reports.waiting and not with_image:
+		attach.button_pressed = false
+		frame = null
+	preview.visible = frame != null
+	attach.visible = frame != null
+	preview.get_parent().visible = frame != null
+	details.text = "Round %s   /   %s   ·   %s × %s" % [view.get("round","–"),str(view.phase).capitalize(),view.pixels[0],view.pixels[1]]
+	backdrop.show()
+	_place_pin()
+	if not reports.waiting: draft.grab_focus()
+	in_capture = false
+
+func close() -> void:
+	if not backdrop.visible: return
+	draft.release_focus()
+	backdrop.hide()
+	trigger.text = "Codex  ···" if reports.waiting else "F8  ·  Codex"
+	trigger.show()
+	get_tree().paused = was_paused
+	if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree(): previous_focus.grab_focus()
+
+func _image_rect() -> Rect2:
+	var pixels := Vector2(frame.get_size())
+	var fit := pixels * minf(preview.size.x/pixels.x,preview.size.y/pixels.y)
+	return Rect2((preview.size-fit)*0.5,fit)
+
+func _point(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or not event.pressed or reports.waiting or not frame: return
+	var rect := _image_rect()
+	if event.button_index == MOUSE_BUTTON_RIGHT: view.erase("pin_percent_from_top_left")
+	elif event.button_index == MOUSE_BUTTON_LEFT and rect.has_point(event.position):
+		var p: Vector2 = (event.position-rect.position)/rect.size
+		view.pin_percent_from_top_left = [snappedf(p.x*100,0.1), snappedf(p.y*100,0.1)]
+		attach.button_pressed = true
+	_place_pin()
+
+func _place_pin() -> void:
+	pin.visible = frame != null and view.has("pin_percent_from_top_left")
+	if pin.visible:
+		var rect := _image_rect()
+		var xy: Array = view.pin_percent_from_top_left
+		pin.position = rect.position + rect.size * Vector2(xy[0],xy[1])/100.0 - pin.size/2
+
+func _folder() -> void:
+	if DirAccess.make_dir_recursive_absolute(reports.archive) == OK: OS.shell_open(reports.archive)
+
+func _add(speaker: String, message: String) -> void:
+	log_view.push_color(HUD.BRASS if speaker != "You" else Color("#96cdd5"))
+	log_view.add_text(speaker+"\n")
+	log_view.pop()
+	log_view.add_text(message+"\n\n")
+
+func _busy(value: bool) -> void:
+	send.disabled = value
+	save.disabled = value
+	draft.editable = not value
+	attach.disabled = value
+
+func submit(to_codex: bool) -> void:
+	if reports.waiting or not backdrop.visible: return
+	var message := draft.text.strip_edges()
+	if message.is_empty() or message.length() > 4000:
+		status.text = "Write a note of 1 to 4,000 characters."
+		return
+	var context := view.duplicate(true)
+	if not attach.button_pressed: context.erase("pin_percent_from_top_left")
+	var error := reports.record(message,context,frame if attach.button_pressed else null,to_codex)
+	if not error.is_empty():
+		status.text = error
+		return
+	_add("You" if to_codex else "Local note",message)
+	draft.clear()
+	if not to_codex:
+		status.text = "Saved locally. Nothing sent."
+		return
+	pending = message
+	status.text = "Saved. Waiting for Codex…"
+	_busy(true)
+
+func _process(delta: float) -> void:
+	if trigger.text == "Drop first" and not get_viewport().gui_is_dragging(): trigger.text = "F8  ·  Codex"
+	if not reports.waiting: return
+	timer -= delta
+	if timer > 0: return
+	timer = 0.25
+	var result := reports.poll()
+	if result.is_empty(): return
+	_busy(false)
+	if result.has("reply"):
+		reports.recent.append({"player":pending,"codex":result.reply})
+		if reports.recent.size()>6: reports.recent.pop_front()
+		_add("Codex",result.reply)
+		status.text = "Reply received. Ctrl + Enter to follow up."
+		trigger.text = "Reply  ·  F7"
+	else:
+		draft.text = pending
+		status.text = "Stored on this PC. "+str(result.error)
+		trigger.text = "Retry  ·  F7"
+		_add("No reply",status.text)
+	if backdrop.visible: draft.grab_focus()
+	pending = ""

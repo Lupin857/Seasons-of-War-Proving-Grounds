@@ -3,6 +3,10 @@ extends Node3D
 const Stock = preload("res://card_stock.gd")
 const Motion = preload("res://game_motion.gd")
 
+# The Map layout uses pixels for input. Only the center is projected back
+# to the table. Every stock card has a single size in world coordinates.
+var stock_span := Vector2.ZERO
+var stock_footprint := Vector2.ZERO
 var table: Node3D
 var root := Node3D.new()
 
@@ -12,6 +16,7 @@ func setup(bazaar: Node3D) -> void :
 	add_child(root)
 
 func reset() -> void :
+	stock_span = Vector2.ZERO
 	table.end_map_drag()
 	remove_child(root)
 	root.queue_free()
@@ -20,7 +25,7 @@ func reset() -> void :
 
 func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHITE, from_offset: = Vector2.ZERO, card_root: Node3D = null) -> MeshInstance3D:
 	var card: MeshInstance3D = table._card(card_root if card_root else root, art, Vector3.ZERO)
-	var pose := plane_rect(footprint, height)
+	var pose := _card_pose(footprint, height)
 	card.position = pose.origin
 	card.scale = Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
 	if tint != Color.WHITE: tint_face(card, 0, tint)
@@ -29,6 +34,13 @@ func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHI
 		card.position = table._project(footprint.get_center() + from_offset, height)
 		Motion.tween(card).tween_property(card, "position", destination, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return card
+
+func _card_pose(rect: Rect2, height: float) -> Dictionary:
+	if stock_span != Vector2.ZERO and rect.size.is_equal_approx(stock_footprint):
+		var center: Vector3 = table._project(rect.get_center(), preload("res://map_lab/layout.gd").PAPER_Y)
+		center.y = height
+		return {"origin":center, "span":stock_span}
+	return plane_rect(rect, height)
 
 func plane_rect(rect: Rect2, height: float) -> Dictionary:
 	var origin: Vector3 = table._project(rect.get_center(), height)
@@ -78,6 +90,6 @@ func turn_card(card: MeshInstance3D, facing: Quaternion, lift: = 0.0) -> void :
 	await turn.finished
 
 func fly_card(motion: Tween, card: MeshInstance3D, destination: Rect2, height: float, seconds: float, arc: float, delay: = 0.0, rotation_to: = Vector3.ZERO, land := true) -> void :
-	var pose := plane_rect(destination, height)
+	var pose := _card_pose(destination, height)
 	var scale_to := Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
 	table._fly(motion, card, pose.origin, seconds, arc, rotation_to, delay, true, scale_to, land)
