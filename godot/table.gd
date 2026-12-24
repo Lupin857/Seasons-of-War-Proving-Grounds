@@ -79,6 +79,8 @@ var sand_surface: MeshInstance3D
 var map_drag_card: MeshInstance3D
 var map_drag_clearance := 0.0
 var map_drag_target := Vector2.INF
+var _map_hand_height := 0.0
+var _map_drag_rest := Transform3D.IDENTITY
 var _drag_offset := Vector2.ZERO
 var web_document
 var web_window
@@ -1087,6 +1089,7 @@ func _restore_idle_market_poses() -> void:
 			card.global_transform = rest
 
 func _held_orientation() -> Basis:
+	var held_scale := pickup_scale
 	var drift: = Quaternion.from_euler(Vector3(
 		deg_to_rad( - lean.y * float(tuning.travel_pitch)),
 		deg_to_rad( - lean.x * float(tuning.side_tip)),
@@ -1094,11 +1097,23 @@ func _held_orientation() -> Basis:
 	if map_view:
 		var grip := (Vector2(anchor.x, anchor.z) * 2.0 / FACE_SIZE).limit_length()
 		var twist := grip.cross(lean) * float(Feel.values.grip) - lean.x * 0.32
-		var tilt := Vector3(-lean.y, twist, lean.x).limit_length()
-		drift = Quaternion.from_euler(tilt * deg_to_rad(float(Feel.values.drag_tilt)))
+		var travel := Vector3(-lean.y, twist, lean.x)
+		var limit := deg_to_rad(float(Feel.values.drag_tilt))
+		# Raise the gripped edge slightly even after the hand stops moving.
+		var bias := Vector3(-grip.y, 0.0, grip.x) * minf(limit * float(Feel.values.grip), deg_to_rad(3.0))
+		drift = Quaternion.from_euler((travel * limit + bias).limit_length(limit))
+		if _map_hand_height > 0.0:
+			# Tray and rack sheets compensate for tabletop perspective. Once
+			# airborne, measure one scale at camera depth and keep stock rigid.
+			var tip := mouse + _drag_offset
+			var center := _project(tip, maxf(home.y + lift, map_drag_clearance))
+			var depth := (cam.global_position - center).dot(cam.global_basis.z)
+			var height := cam.project_position(tip, depth).distance_to(cam.project_position(tip + Vector2.DOWN * _map_hand_height, depth))
+			var target := Vector3(height * (5.0 / 7.0) / FACE_SIZE.x, pickup_scale.y, height / FACE_SIZE.y)
+			held_scale = pickup_scale.lerp(target, smoothstep(0.0, 1.0, 1.0 - pickup_blend))
 	var rest: = Quaternion.from_euler(base_rotation)
 	var facing: = rest.slerp(_camera_face(), float(tuning.drag_facing))
-	return Basis((facing * drift).slerp(pickup_orientation, pickup_blend)).scaled_local(pickup_scale)
+	return Basis((facing * drift).slerp(pickup_orientation, pickup_blend)).scaled_local(held_scale)
 
 func _minimum_card_height(orientation: Basis, slot_bottom: float) -> float:
 	# Clear the whole rug while airborne, including when the face straddles
@@ -1125,6 +1140,7 @@ func _settle() -> Tween:
 	if not is_instance_valid(held): return null
 	var destination: = _rest_pose(held)
 	if map_view and dragged:
+		if held == map_drag_card: destination = _map_drag_rest
 		return _move_card_to(held, destination, float(Feel.values.return_ms) * 0.001, true)
 	var travel: = held.global_position.distance_to(destination.origin)
 	var duration: = clampf(0.21 + travel * 0.024, 0.21, 0.4)
@@ -1416,12 +1432,15 @@ func set_map_view(enabled: bool) -> void :
 		cam.make_current()
 		_reset_zoom()
 
-func begin_map_drag(card: MeshInstance3D, at: Vector2, clearance := 0.0) -> void :
+func begin_map_drag(card: MeshInstance3D, at: Vector2, clearance := 0.0, hand_height := 0.0) -> void :
 	end_map_drag()
 	map_drag_target = Vector2.INF
 	_drag_offset = Vector2.ZERO
 	map_drag_card = card
 	map_drag_clearance = clearance
+	_map_hand_height = hand_height
+	# Unslotted offers detach from their tray as it slides out of the way.
+	_map_drag_rest = _rest_pose(card)
 	_start_hold(map_drag_card, at, "")
 	# A fast first mouse event can cross the far edge before Godot starts drag.
 	anchor.x = clampf(anchor.x, -FACE_SIZE.x * 0.5, FACE_SIZE.x * 0.5)
@@ -1441,4 +1460,5 @@ func end_map_drag(return_home: = true) -> Tween:
 		held_name = ""
 	map_drag_card = null
 	map_drag_clearance = 0.0
+	_map_hand_height = 0.0
 	return motion

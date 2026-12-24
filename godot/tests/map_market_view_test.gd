@@ -40,6 +40,13 @@ func _run() -> void:
 		for draw in 2:
 			var button = screen.content.find_child("Draw1", true, false)
 			check(button != null and not button.disabled, "Same deck available on both draws")
+			if screen.on_map:
+				for cost in range(1,4):
+					var deck = screen.content.find_child("Draw%d" % cost, true, false)
+					var gems: Rect2 = screen.merchant._rect((cost-2)*210,-7,82,24)
+					check(not deck.get_rect().intersects(gems), "Price gems cannot activate the deck")
+					var top = screen.merchant.deck_tops[cost]
+					check(deck.get_global_rect().has_point(screen.table.cam.unproject_position(top.global_position)), "Deck face stays clickable")
 			if not button: break
 			var bar = button.get_parent()
 			check(bar.get_global_rect().end.x <= extent.x, "Draw controls fit %s" % extent)

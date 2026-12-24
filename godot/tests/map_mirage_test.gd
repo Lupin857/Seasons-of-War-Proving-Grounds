@@ -79,8 +79,8 @@ func _run() -> void:
 			tuning.pages.current_tab = 3
 			tuning._sliders.glow.value = 0.5
 			tuning.pages.current_tab = 4
-			tuning._sliders.drag_tilt.value = 8
-			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 8, "Live selection and motion controls")
+			tuning._sliders.drag_tilt.value = 24
+			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 24, "Live selection and motion controls")
 			tuning._reset()
 			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 12, "Motion reset is isolated")
 			tuning.pages.current_tab = 3

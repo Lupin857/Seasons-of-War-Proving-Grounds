@@ -13,6 +13,7 @@ const Hud = preload("res://game_hud_style.gd")
 const Fan = preload("res://shop_fan.gd")
 const Board = preload("res://map_board.gd")
 const HandMotion = preload("res://map/hand_motion.gd")
+const HeldFinish = preload("res://map/held_finish.gd")
 const SelectionFX = preload("res://map/selection_fx.gd")
 const OrderGuide = preload("res://map/order_guide.gd")
 const HoverPreview = preload("res://map/hover_preview.gd")
@@ -1041,7 +1042,9 @@ func _fly_units(flights: Array) -> void :
 		var flip: bool = on_map and start.has("name") and rules.state.cards[start.name].kind == "unit"
 		var face: String = rules.state.cards[start.name].art if flip else landing.art
 		var card := board.place_card(start.rect, face, float(start.get("height", 0.28)), tint)
-		if start.has("pose"): card.global_transform = start.pose
+		if start.has("pose"):
+			card.global_transform = start.pose
+			if on_map: board.lift_shadow(card, merchant.group if merchant.open else null, merchant.tray_shadow)
 		flying.append(card)
 		if flip:
 			var goal: Transform3D = landing.mesh.global_transform
@@ -1579,7 +1582,9 @@ func _drag(source: Control, payload: Dictionary, mesh: MeshInstance3D, location:
 			for hit in card_hits:
 				if is_instance_valid(hit) and is_instance_valid(hit.card) and hit.card != mesh and hit.card.is_visible_in_tree():
 					clearance = maxf(clearance, hit.card.global_position.y + Tabletop.L.TileStock.CARD_THICKNESS)
-		table.begin_map_drag(mesh, pointer, clearance)
+			board.lift_shadow(mesh, merchant.group if merchant.open else null, merchant.tray_shadow)
+		table.begin_map_drag(mesh, pointer, clearance, card_height * Tabletop.L.HAND_SCALE if on_map else 0.0)
+		if on_map: HeldFinish.set_held(mesh, true)
 		drag_mesh = mesh
 		if on_map and payload.kind == "unit" and rules.state.phase == "produce_move" and payload.id not in selected:
 			for at in location_rects:
@@ -1659,8 +1664,10 @@ func _update_order_hover() -> void :
 		guide.set_targeted(targeted)
 
 func _end_drag(return_home: = true) -> Tween:
+	if on_map and is_instance_valid(drag_mesh): HeldFinish.set_held(drag_mesh, false)
 	var motion: Tween
 	if is_instance_valid(table): motion = table.end_map_drag(return_home)
+	if return_home and on_map and is_instance_valid(drag_mesh): board.return_shadow(drag_mesh, motion)
 	if return_home and merchant.open and is_instance_valid(drag_mesh) and is_instance_valid(order_drop_surface):
 		merchant.cancel(self,drag_mesh,motion)
 	if return_home and not drag_action.is_empty() and is_instance_valid(drag_mesh):

@@ -35,8 +35,17 @@ func _run() -> void:
 	screen.drag_mesh = held
 	await create_timer(0.2).timeout
 	check(held_fx.visible and held_fx._strength > 1.0, "A held card stays lit and sheds sand")
+	var trail = held_fx._wake
+	check(is_instance_valid(trail) and trail.emitting, "Held card has a continuous trail")
+	await process_frame
+	var rest: Vector3 = held.global_position
+	held.global_position += Vector3.RIGHT * 0.5
+	await process_frame
+	check(trail.process_material.get_shader_parameter("emission") > 0.0, "Movement releases grains")
+	held.global_position = rest
 	screen.drag_mesh = null
 	await create_timer(0.2).timeout
+	check(is_instance_valid(trail) and not trail.emitting, "Released grains linger without emitting")
 	screen._choose_order(action, 0)
 	await create_timer(0.04).timeout
 	var fading = screen.hand_meshes[0][1].mesh.get_node_or_null("SelectionFX")
@@ -114,5 +123,7 @@ func _run() -> void:
 	for index in screen.shop_sources:
 		var source = screen.shop_sources[index]
 		check(source.mesh.has_node("SelectionFX") == screen.rules.can_start_purchase(0,index), "Only legal purchases glow")
+	await create_timer(2.1).timeout
+	check(not is_instance_valid(trail), "Spent trail is freed")
 	if failures == 0: print("PASS: selection eligibility, hidden orders and live shader controls")
 	quit(1 if failures else 0)

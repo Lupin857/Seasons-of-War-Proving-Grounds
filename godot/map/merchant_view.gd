@@ -244,7 +244,12 @@ func build(s) -> void:
 			draw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 			draw.accessibility_name = "%d Water units, %d remaining" % [cost,count]
 			draw.pressed.connect(s._draw_units.bind(cost))
-			s._at_rect(controls,draw,spot.grow(5).expand(spot.end+Vector2(0,36*unit)))
+			# Include the projected top and stack thickness, never the price gems.
+			var bounds := spot
+			if top:
+				for corner in s.table._face_quad(top.global_transform):
+					bounds = bounds.expand(corner)
+			s._at_rect(controls,draw,bounds)
 			if top:
 				if not draw.disabled: s.SelectionFX.new().attach(s,top,draw)
 				top.set_meta("deck_height",top.position.y)
@@ -319,6 +324,7 @@ func _offer(s,mesh: MeshInstance3D,index:int,rect:Rect2,fan:bool) -> void:
 		s.hand_meshes[0].append({"rect":rect,"mesh":mesh})
 		Hand.bind_card(hit,mesh,index)
 	else:
+		mesh.set_meta("tray_slot",mesh.transform)
 		s.hover_preview.register(hit,mesh,RATIO,card.art)
 	if s.rules.can_start_purchase(0,index):
 		s._drag(hit,{"kind":"purchase","index":index},mesh)
@@ -402,7 +408,19 @@ func start_purchase(s, card: MeshInstance3D, index:int) -> void:
 
 func cancel(s,card:MeshInstance3D,motion:Tween) -> void:
 	returning = false
-	_move(s,0,0.20)
+	var duration := 0.20
+	if card.has_meta("tray_slot"):
+		# Rejoin the tray only after landing. During the flight the table
+		# interpolates in world space while the tray slides in underneath.
+		duration = minf(duration,float(Hand.Feel.values.return_ms)*0.001)
+		var owner := group
+		var dock := func():
+			if not is_instance_valid(owner) or not is_instance_valid(card): return
+			if card.get_parent() != owner: card.reparent(owner)
+			card.transform = card.get_meta("tray_slot")
+		if motion and motion.is_valid(): motion.finished.connect(dock,CONNECT_ONE_SHOT)
+		else: dock.call()
+	_move(s,0,duration)
 	s.hover_preview.suspend_until_motion()
 	Hand.restore(s,card,motion)
 

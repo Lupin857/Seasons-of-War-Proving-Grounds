@@ -18,7 +18,7 @@ const CONTROLS := {
 	"spread":["Fan spread",0,0.65,0.01,"%"],
 	"cascade":["Neighbor delay",0,25,1," ms"],
 	"inertia":["Drag inertia",0,2,0.05,"x"],
-	"drag_tilt":["Drag tilt",0,12,0.1," deg"],
+	"drag_tilt":["Drag tilt",0,24,0.1," deg"],
 	"grip":["Grip influence",0,1,0.01,"%"],
 	"impact":["Landing impact",0,2,0.05,"x"],
 	"return_ms":["Return time",100,600,5," ms"],

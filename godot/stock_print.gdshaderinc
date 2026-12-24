@@ -1,6 +1,9 @@
 #include "res://caravan_tab.gdshaderinc"
 uniform sampler2D linen : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 global uniform float oasis_satin;
+// The cloth and ink are shared by identical cards. Only the lifted copy
+// sees the wider overhead softbox.
+instance uniform float held_satin = 0.0;
 uniform float caravan_fold=0.0;
 uniform sampler2D print_art : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 // Keep mip filtering while sampling the small lettering at table distance.
@@ -54,5 +57,14 @@ void fragment() {
 	// naturally shifts across either side of the stock during tilt and travel.
 	float across = dot(reflected, normalize(vec3(1.0, 0.0, -0.32))) - 0.067;
 	float sheen = exp(-145.0 * across * across) * smoothstep(0.4, 0.85, reflected.y);
+	if (held_satin > 0.0) {
+		// Bound the reflected light's travel to keep a satin band visible at
+		// both tilt extremes. The local linen normal breaks up its edges.
+		float travel = across * 3.4;
+		float center = 0.47 * travel * inversesqrt(1.0 + travel * travel);
+		float band = dot(UV - 0.5, vec2(1.0, 0.43)) - center;
+		float softbox = 0.12 + 1.04 * exp(-26.0 * band * band);
+		sheen = mix(sheen, softbox, held_satin);
+	}
 	EMISSION = vec3(1.0, 0.94, 0.83) * oasis_satin * sheen * (OUTPUT_IS_SRGB ? 0.042 : 0.014);
 }

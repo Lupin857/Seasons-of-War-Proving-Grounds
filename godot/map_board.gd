@@ -14,6 +14,70 @@ var table: Node3D
 var root := Node3D.new()
 var shadow_plane := PlaneMesh.new()
 
+# The tray can slide away below a picked card. Keep a second, clipped
+# projection on its floor while the original projection falls on the map.
+# Depth testing hides the part of the lower shadow underneath the brass.
+class TrayProjection extends MeshInstance3D:
+	var tray: MeshInstance3D
+	var half_span: Vector2
+
+	# Shared offers reparent from the sliding tray to the board on pickup.
+	func _enter_tree() -> void:
+		if not is_instance_valid(tray): return
+		var extent := tray.mesh.get_aabb().size
+		half_span = Vector2(extent.x, extent.z) * 0.5
+		RenderingServer.frame_pre_draw.connect(_align)
+		_align()
+
+	func _align() -> void:
+		if not is_instance_valid(tray) or not tray.is_inside_tree():
+			queue_free()
+			return
+		var at := tray.global_position
+		material_override.set_shader_parameter("tray_bounds", Vector4(at.x, at.z, half_span.x, half_span.y))
+
+	func _exit_tree() -> void:
+		if RenderingServer.frame_pre_draw.is_connected(_align):
+			RenderingServer.frame_pre_draw.disconnect(_align)
+
+func lift_shadow(card: MeshInstance3D, group: Node3D = null, tray_ink: ShaderMaterial = null) -> void:
+	var shadow := card.get_node_or_null("ContactShadow") as MeshInstance3D
+	if not shadow or shadow.has_meta("rest_state"): return
+	# Avoid a second, hard-edged sun shadow crossing the softer projection.
+	shadow.set_meta("rest_state", {"ink":shadow.material_override, "casting":card.cast_shadow})
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ink: ShaderMaterial = shadow_plane.material.duplicate()
+	ink.set_shader_parameter("airborne", true)
+	shadow.material_override = ink
+	if not is_instance_valid(group) or not tray_ink: return
+	var tray := group.get_node_or_null("MerchantTray") as MeshInstance3D
+	if not tray: return
+	var upper := TrayProjection.new()
+	upper.name = "TrayProjection"
+	upper.mesh = shadow_plane
+	upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	upper.extra_cull_margin = 3.0
+	upper.material_override = tray_ink.duplicate()
+	upper.material_override.set_shader_parameter("airborne", true)
+	upper.tray = tray
+	shadow.add_child(upper)
+
+func return_shadow(card: MeshInstance3D, motion: Tween) -> void:
+	var shadow := card.get_node_or_null("ContactShadow") as MeshInstance3D
+	if not shadow or not shadow.has_meta("rest_state"): return
+	var finish := func():
+		if not is_instance_valid(shadow) or not shadow.has_meta("rest_state"): return
+		var rest: Dictionary = shadow.get_meta("rest_state")
+		shadow.material_override = rest.ink
+		card.cast_shadow = rest.casting
+		shadow.remove_meta("rest_state")
+		var upper := shadow.get_node_or_null("TrayProjection")
+		if upper:
+			shadow.remove_child(upper)
+			upper.queue_free()
+	if motion and motion.is_valid(): motion.finished.connect(finish, CONNECT_ONE_SHOT)
+	else: finish.call()
+
 func setup(bazaar: Node3D) -> void :
 	table = bazaar
 	table.add_child(self)

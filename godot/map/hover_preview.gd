@@ -168,7 +168,9 @@ func _process(delta: float) -> void:
 		if screen.pointer.distance_squared_to(resume_from) < 4.0: return
 		resume_from = Vector2.INF
 	var viewport := get_viewport()
-	if not screen.is_visible_in_tree() or screen.placing_order or screen.resolving_motion or viewport.gui_is_dragging() or is_instance_valid(screen.drag_mesh):
+	# Pickup already dismissed the preview. Keep sampling wind while dragging.
+	if is_instance_valid(screen.drag_mesh): return
+	if not screen.is_visible_in_tree() or screen.placing_order or screen.resolving_motion or viewport.gui_is_dragging():
 		reset()
 		return
 	var hit := viewport.gui_get_hovered_control()
