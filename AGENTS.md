@@ -16,3 +16,11 @@ Run these from the repository root in Windows PowerShell.
 ## Collaboration
 
 Explain engineering decisions in terms of what the player sees, what changes in game state, and how to verify it. For delegated work, keep one integration owner and give each specialist a distinct scope. Collect findings, check the combined result and flag any untested behavior.
+
+### Coordination and review
+
+- Use the primary Codex session as lead engineer and project coordinator. Explain major design and architecture decisions to the game designer before implementing them.
+- Use specialist subagents for independent rendering, animation, gameplay, AI, balance, and testing work when appropriate. Run independent tasks in parallel. Give each agent explicit file or function ownership, acceptance checks, and shared interfaces.
+- The coordinator owns integration, resolves overlap, checks the combined build and tests, and presents actual in-game screenshots for visual changes. Report what was tested and any limitations.
+- Before drawing balance conclusions from AI play, verify Map search quality, hidden-information boundaries, and the exact rules version being tested.
+- Do not merge branches or pull requests without explicit permission from the designer. This applies to the coordinator and all subagents.

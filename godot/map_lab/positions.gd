@@ -3,7 +3,7 @@ extends RefCounted
 const Rules = preload("res://map_rules.gd")
 
 static func create(crowded: bool) -> Rules:
-	var game := Rules.new(10, 42)
+	var game := Rules.new(10, 42, false)
 	var state := game.state
 	state.round_number = 2
 	state.scores = [1, 1]

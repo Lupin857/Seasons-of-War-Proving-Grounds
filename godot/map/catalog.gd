@@ -41,7 +41,7 @@ static func inspection_glossary(state: State) -> Dictionary:
 	var glossary: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))
 	glossary.entries["c:Field"].text = state.cards["Moisture Harvester"].text
 	glossary.entries["c:Recruit"].text = "A 1-Power token. Defeated Drifters are removed permanently."
-	glossary.entries["Income"].text = "Water you receive at the start of each round. Unspent water carries over."
+	glossary.entries["Income"].text = "Start with 2 Water. Unspent Water carries over without automatic round income. Produce, sales and card effects can grant Water."
 	glossary.entries["City"].name = "Holdings"
 	glossary.entries["City"].text = "Supports and spare Gear are kept at your base. You can hold up to five supports."
 	glossary.entries["Token"].text = "A card or marker granted by an effect. Drifter tokens occupy a normal unit slot."

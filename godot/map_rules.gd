@@ -18,13 +18,28 @@ const SEATS = Config.SEATS
 
 var state: State
 
-func _init(goal := 10, seed_value := 0):
+func _init(goal := 10, seed_value := 0, opening_draft := true):
 	state = State.new(goal, seed_value)
 	Catalog.load_cards(state)
-	for seat in 2:
-		for unit in 2:
-			state.board.add_unit(seat, "Drifter", BASES[seat])
-	Rounds.begin_round(state)
+	for player in state.players:
+		player.water = 2
+	if opening_draft:
+		state.phase = "draft"
+		for i in 4: state.draft.append(state.market.unit_decks[0].pop_front())
+	else:
+		# Isolated test positions and the layout lab start with known tokens.
+		for seat in 2:
+			for unit in 2: state.board.add_unit(seat, "Drifter", BASES[seat])
+		Rounds.begin_round(state)
+
+func pick_draft(seat: int, index: int) -> bool:
+	if state.phase != "draft" or seat != state.active: return false
+	if index < 0 or index >= state.draft.size(): return false
+	# A free starting unit is not a purchase. No Shop effects fire.
+	state.board.add_unit(seat, state.draft.pop_at(index), BASES[seat])
+	state.active = 1 - seat
+	if state.draft.is_empty(): Rounds.begin_round(state)
+	return true
 
 func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	return state.board.add_unit(seat, name, at)
@@ -94,8 +109,11 @@ func deploy_pipewalker(location: int) -> bool:
 	state.deployment.clear()
 	return true
 
-func sell(unit_id: int) -> bool:
-	return Shop.sell(state, unit_id)
+func sale_cost(unit_id: int) -> int:
+	return Shop.sale_cost(state, unit_id)
+
+func sell(unit_id: int, deck_cost := -1) -> bool:
+	return Shop.sell(state, unit_id, sale_cost(unit_id) if deck_cost == -1 else deck_cost)
 
 func origins(seat: int, destination: int) -> Array:
 	return Movement.origins(state, seat, destination)

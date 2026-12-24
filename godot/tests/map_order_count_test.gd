@@ -3,7 +3,7 @@ extends SceneTree
 const Rules = preload("res://map_rules.gd")
 
 func _initialize() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	var placements := [["Shop", 3], ["Shop", 4], ["Produce", 3], ["Produce", 4],
 		["Mobilize", 0], ["Mobilize", 1], ["Mobilize", 2], ["Mobilize", 2]]
 	for i in placements.size():

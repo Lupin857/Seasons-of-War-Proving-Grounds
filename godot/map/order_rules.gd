@@ -7,7 +7,7 @@ const State = preload("res://map/game_state.gd")
 
 static func legal_order(state: State, seat: int, action: String, location: int) -> bool:
 	if action not in Config.ACTIONS or location < 0 or location >= state.board.stacks.size(): return false
-	if action == "Produce": return location == Config.BASES[seat]
+	if action == "Produce": return location < state.board.fields.size() or location == Config.BASES[seat]
 	if action == "Shop": return location == Config.BASES[seat] or location in [0, 1]
 	return location < 3
 

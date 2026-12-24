@@ -5,4 +5,4 @@ if not exist "%~dp0.playtest\Oasis-Playtest.exe" (
     pause
     exit /b 1
 )
-start "Oasis - Map Playtest" /D "%~dp0" "%~dp0.playtest\Oasis-Playtest.exe" --rendering-method forward_plus
+start "Oasis - Map Playtest" /D "%~dp0" "%~dp0.playtest\Oasis-Playtest.exe" --rendering-method forward_plus --log-file "%~dp0.playtest\playtest.log"

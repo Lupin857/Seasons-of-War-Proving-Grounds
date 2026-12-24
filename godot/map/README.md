@@ -46,9 +46,17 @@ The preview can go stale. A player may hover for seconds before dropping. Both c
 - The board shares the player rosters. For a deployed unit, `unit.at` is authoritative. The board derives occupants by filtering live units. A recovering unit is outside the live roster, so its last location cannot confer control. Formation order is temporary combat data.
 - The screen owns pointer geometry, animation timing and input locks. The engine can run with no screen.
 
+## Opening and Map AI
+
+Each player starts with 2 Water. Players alternate free picks from four units drawn from the 1-cost deck. Each takes two units to Base. Drafting replaces the starting Drifters and skips purchase effects. Round boundaries carry Water forward without passive income. Produce, card effects and sales still pay out. The lab uses a prepared position. Choose **Game → New Map match** to test the opening.
+
+[Map AI](../map_ai.gd) compares actions in [sampled worlds](ai_world.gd) that hide private information. [Search](ai_search.gd) simulates the strongest candidates using the match rules and [policy](ai_policy.gd). Treat win estimates as comparative scores until calibrated. Run [draft](../tests/map_draft_test.gd) and [search](../tests/map_ai_search_test.gd) tests before comparing openings with [seat-swapped matches](../tests/map_opening_smoke.gd).
+
 ## Recruitment and the shared market
 
-[Market](market.gd) owns the shuffled decks, public row and temporary hand. [Shop rules](shop_rules.gd) checks prices, space, replacements and payment. [Shop view](shop_view.gd) renders the current offers. Both AI and human players call the same draw and buy commands.
+[Market](market.gd) owns the shuffled decks, public row and temporary hand. [Shop rules](shop_rules.gd) checks prices, space, replacements and payment. [Merchant view](merchant_view.gd) presents the desktop tray and hand. [Shop view](shop_view.gd) provides compact controls. Both AI and human players call the same draw and buy commands.
+
+During Shop, drag an eligible Base or recovery unit to its matching cost deck. A valid sale returns the unit to the bottom and awards 1 Water. Cancelled or wrong-deck drops leave the match unchanged. See the [sale tests](../tests/map_sale_test.gd). Adjust desktop motion in **F6 → Shop**.
 
 ```mermaid
 flowchart TD
@@ -74,7 +82,7 @@ flowchart TD
 
 On your turn, open **Holdings → Reorder** during planning, order selection or shopping. Select a card, then its new slot. The other cards slide over. Each move takes effect immediately and costs nothing. New purchases join the right end. Gear stays separate.
 
-Produce grants base and field water first. Each support resolves left to right, then deployed units resolve in roster order. Conditions use the current state. An Altar that discards a Wind Farm before its slot prevents the farm from paying. If the farm already paid, its owner keeps the water. Duplicate copies have distinct slots. Pack Beasts grants a movement choice after the row finishes.
+Produce can be placed on any shared battlefield or your own base. Its location determines stack priority. Production is the same at every location. Produce grants base and field water first. Each support resolves left to right, then deployed units resolve in roster order. Conditions use the current state. An Altar that discards a Wind Farm before its slot prevents the farm from paying. If the farm already paid, its owner keeps the water. Duplicate copies have distinct slots. Pack Beasts grants a movement choice after the row finishes.
 
 For a new ability, add an entry under `abilities` in [the catalog](../map_catalog.json). Use `PRODUCE`, `UNIT_SOLD` for the seller's support row, or `SELF_BOUGHT` for the purchase itself. The optional `requires_support` checks the owner's current supports. Effects execute in array order. See Training Yard for multiple effects and Dew Collector for a condition. The last event's successful card effects are recorded in `state.effect_log`. Base income is separate. Passive price changes and combat timing remain in their respective rule modules.
 

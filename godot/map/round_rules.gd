@@ -47,5 +47,4 @@ static func begin_round(state: State) -> void:
 	state.note = ""
 	for seat in 2:
 		var player: Dictionary = state.players[seat]
-		Player.gain_water(player, 3)
 		player.orders = {"Shop": 2, "Mobilize": 2, "Produce": 2}

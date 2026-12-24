@@ -14,7 +14,7 @@ func resolve(game: Rules, action: String, at := 3) -> void:
 	check(game.reveal(at), "Resolve " + action)
 
 func test_produce() -> void:
-	var game := Rules.new(10, 42)
+	var game := Rules.new(10, 42, false)
 	var player: Dictionary = game.state.players[0]
 	player.support = ["Smithy", "Wind Farm", "Training Yard", "Pack Beasts", "Moisture Harvester"]
 	check(game.reorder_support(0, 1, 0), "Rearrange supports before resolving")
@@ -23,7 +23,7 @@ func test_produce() -> void:
 	game.add_unit(0, "Dew Collector", 0)
 	resolve(game, "Produce")
 	check(player.arm == 0 and game.at(0, 3).size() == 2, "Battle bonuses do not trigger on Produce")
-	check(player.water == 8, "Base, Pipe Spigot, Wind Farm and Harvester pay, Dew Collector only triggers on purchase")
+	check(player.water == 7, "Base, Pipe Spigot, Wind Farm and Harvester pay, Dew Collector only triggers on purchase")
 	check(game.state.phase == "produce_move" and game.state.produce_moves == 2, "Pack Beasts grants two moves")
 	check(not game.reorder_support(0, 1, 2), "Resolution has already started")
 	var units := game.at(0, 3)
@@ -32,7 +32,7 @@ func test_produce() -> void:
 	check(game.produce_shift(units[1].id, 0) and game.state.phase == "score", "Finish the Produce order")
 
 func test_battle() -> void:
-	var game := Rules.new(10, 13)
+	var game := Rules.new(10, 13, false)
 	var player: Dictionary = game.state.players[0]
 	player.support = ["Smithy", "Smithy", "Drifter Camp", "Training Yard", "Dowser's Bathhouse"]
 	var lead := game.add_unit(0, "Drill Instructor", 0)
@@ -44,7 +44,7 @@ func test_battle() -> void:
 	check(player.arm == 0 and player.sh == 0 and game.at(0, 0).size() == 1, "Formation bonuses do not change stored tokens or starting roster")
 
 func test_shop() -> void:
-	var game := Rules.new(10, 14)
+	var game := Rules.new(10, 14, false)
 	var player: Dictionary = game.state.players[0]
 	player.support = ["Scrapyard", "The Bazaar", "Scrapyard", "Ration Line", "Wind Farm"]
 	var market = game.state.market
@@ -52,21 +52,22 @@ func test_shop() -> void:
 	market.stock.push_front("Lance")
 	market.stock.push_front("Smithy")
 	resolve(game, "Shop")
-	check(game.sell(player.units[0].id) and player.water == 5 and player.arm == 0, "Only Bazaar triggers on sale")
+	var seller := game.add_unit(0, "Slinger", 3)
+	check(game.sell(seller.id) and player.water == 4 and player.arm == 0, "Only Bazaar triggers on sale")
 	check(game.draw_units(0, 1) and game.draw_units(0, 1), "Draw all four")
-	check(game.buy(0) and player.water == 5 and player.arm == 2, "Recruiter triggers Ration Line and both Scrapyards")
+	check(game.buy(0) and player.water == 4 and player.arm == 2, "Recruiter triggers Ration Line and both Scrapyards")
 	check(market.offer_source == "Recruiter" and game.shop_offers().size() == 3 and game.shop_price("Slinger") == 1, "One full-price choice per deck")
 	check(game.buy(0) and market.unit_buys == 1 and market.market_buys == 1, "Recruiter leaves the other buys available")
 	check(game.buy(1) and market.offer_source == "Scrap Dealer" and game.shop_offers() == ["Lance"], "Scrap Dealer finds the first gear")
 	check(game.shop_price("Lance") == 0 and game.buy(0) and player.gear == ["Lance"] and market.stock.back() == "Smithy", "Gear is free and skipped cards go to the bottom")
-	var second := Rules.new(10, 20)
+	var second := Rules.new(10, 20, false)
 	second.state.players[0].support = ["Wind Farm", "Pack Beasts"]
 	second.state.market.unit_decks[0].push_front("Pipewalker")
 	second.state.market.unit_decks[0].push_front("Dew Collector")
 	resolve(second, "Shop")
 	second.draw_units(0, 1)
 	second.draw_units(0, 1)
-	check(second.buy(0) and second.state.players[0].water == 5 and second.state.produce_moves == 0, "Dew Collector gains only the water value of Produce")
+	check(second.buy(0) and second.state.players[0].water == 4 and second.state.produce_moves == 0, "Dew Collector gains only the water value of Produce")
 	check(second.buy(0) and not second.deploy_pipewalker(2) and second.deploy_pipewalker(0), "Pipewalker cannot deploy to the river")
 
 func _initialize() -> void:

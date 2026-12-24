@@ -30,7 +30,7 @@ func _initialize() -> void:
 	quit(1 if failures else 0)
 
 func test_draws(first: int, second: int) -> void:
-	var game := Rules.new(10, 247)
+	var game := Rules.new(10, 247, false)
 	var s := game.state
 	var market := s.market
 	open_shop(game)
@@ -51,7 +51,7 @@ func test_draws(first: int, second: int) -> void:
 	check(market.unit_decks == expected and market.hand.is_empty(), "Unused units bottom in draw order")
 
 func test_market() -> void:
-	var game := Rules.new(10, 18)
+	var game := Rules.new(10, 18, false)
 	var s := game.state
 	var market := s.market
 	var original := market.row.duplicate()
@@ -83,14 +83,14 @@ func test_market() -> void:
 	check(game.next_round() and market.row == stock.slice(1, 5), "Do not rotate twice")
 
 func test_limits() -> void:
-	var game := Rules.new(10, 27)
+	var game := Rules.new(10, 27, false)
 	open_shop(game, 0, 0)
 	game.draw_units(0, 1)
 	game.draw_units(0, 2)
 	check(game.buy(0) and not game.buy(0) and not game.buy(3), "Lost forward Shop allows one purchase total")
 
 func test_fence() -> void:
-	var game := Rules.new(10, 5)
+	var game := Rules.new(10, 5, false)
 	var market := game.state.market
 	var player: Dictionary = game.state.players[0]
 	player.support = ["The Fence", "The Fence", "Ration Line"]
@@ -108,7 +108,7 @@ func test_fence() -> void:
 	check(game.shop_price(hand.front()) == 1, "Fence discount expires")
 
 func test_workshop() -> void:
-	var game := Rules.new(10, 7)
+	var game := Rules.new(10, 7, false)
 	var s := game.state
 	s.players[0].support = ["Mobile Workshop", "Pack Beasts"]
 	s.phase = "resolve"
@@ -120,7 +120,7 @@ func test_workshop() -> void:
 	check(s.market.row.size() == 4 and s.phase == "produce_move", "Refill then resume Pack Beasts")
 
 func test_capacity() -> void:
-	var game := Rules.new(10, 21)
+	var game := Rules.new(10, 21, false)
 	var s := game.state
 	open_shop(game)
 	for i in 3: game.add_unit(0, "Drifter", 3)
@@ -135,7 +135,7 @@ func test_capacity() -> void:
 	check(game.buy(permanent, 2) and s.market.market_buys == 0, "Support replacement succeeds")
 
 func test_short_supply() -> void:
-	var game := Rules.new(10, 49)
+	var game := Rules.new(10, 49, false)
 	var market := game.state.market
 	market.unit_decks = [["Slinger"], [], []]
 	open_shop(game)

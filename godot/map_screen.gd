@@ -12,7 +12,10 @@ const Playback = preload("res://battle_screen.gd")
 const Hud = preload("res://game_hud_style.gd")
 const Fan = preload("res://shop_fan.gd")
 const Board = preload("res://map_board.gd")
-const Inspector = preload("res://card_inspector.gd")
+const HandMotion = preload("res://map/hand_motion.gd")
+const SelectionFX = preload("res://map/selection_fx.gd")
+const OrderGuide = preload("res://map/order_guide.gd")
+const HoverPreview = preload("res://map/hover_preview.gd")
 const Motion = preload("res://game_motion.gd")
 const FIELD_RATIO := 10.0 / 7.0
 const UNIT_RATIO := preload("res://map_lab/layout.gd").CARD_RATIO
@@ -21,6 +24,11 @@ const COLORS := [Color("#6cb9fc"), Color("#f57871"), Color("#ebc56f"), Color("#8
 
 const Tabletop = preload("res://map/tabletop.gd")
 var tabletop := Tabletop.new()
+var map_environment: Environment
+var previous_environment: Environment
+var previous_sun_basis: Basis
+var previous_sun_color: Color
+var previous_sun_energy: float
 var on_map := false
 var fixture := false
 var rules: Rules
@@ -29,6 +37,7 @@ var content: Control
 var modal: Control
 var choice := ""
 var choice_index := -1
+var choice_guides: Array[OrderGuide] = []
 var selected := []
 var pending_ai := false
 var placing_order := false
@@ -40,8 +49,10 @@ var dock_rect := Rect2()
 var location_rects := {}
 var unit_areas := {}
 var unit_visuals := {}
+var merchant := preload("res://map/merchant_view.gd").new()
 var shop_sources := {}
 var order_tops := {}
+var order_meshes := {}
 var card_height := 100.0
 var score_label: Label
 var animated_score_round := -1
@@ -52,7 +63,7 @@ var order_drop_surface: Control
 var hovered_destination := -1
 var pointer := Vector2.ZERO
 var board_fan: Node3D
-var inspect: ColorRect
+var hover_preview: HoverPreview
 var field_cards := {}
 var rendered_size := Vector2.ZERO
 var focus_panel: Control
@@ -75,6 +86,25 @@ func open(goal: int, bazaar: Node3D = null, preset: Rules = null) -> void :
 		table = bazaar
 		board = Board.new()
 		board.setup(table)
+		hover_preview = HoverPreview.new()
+		add_child(hover_preview)
+		# Set daylight before rendering so contact and cast shadows agree.
+		if RenderingServer.get_current_rendering_method() == "forward_plus":
+			previous_sun_basis = table.sun.basis
+			previous_sun_color = table.sun.light_color
+			previous_sun_energy = table.sun.light_energy
+			table.sun.rotation_degrees = Vector3(-54, -145, 0)
+			table.sun.light_color = Color("#fff3e2")
+			table.sun.light_energy = 0.76
+			previous_environment = table.cam.environment
+			var source: Environment = previous_environment if previous_environment else table.get_node("WorldEnvironment").environment
+			map_environment = source.duplicate()
+			map_environment.ambient_light_energy = 0.44
+			map_environment.tonemap_exposure = 1.76
+			map_environment.adjustment_enabled = true
+			map_environment.adjustment_contrast = 1.11
+			table.cam.environment = map_environment
+		hover_preview.setup(self)
 		resized.connect(_resize_board)
 		get_window().files_dropped.connect(_load_surfaces)
 	fixture = preset != null
@@ -86,9 +116,9 @@ func open(goal: int, bazaar: Node3D = null, preset: Rules = null) -> void :
 	render()
 
 func _load_surfaces(files: PackedStringArray) -> void:
-	if placing_order or resolving_motion or is_instance_valid(inspect) or is_instance_valid(modal) or not on_map: return
+	if placing_order or resolving_motion or is_instance_valid(modal) or not on_map: return
 	if tabletop.materials.accept(files).is_empty(): return
-	tabletop.surface = null
+	tabletop.paper_scale = Vector2.ZERO
 	render()
 
 func _resize_board() -> void :
@@ -96,11 +126,17 @@ func _resize_board() -> void :
 
 func _refresh_resized_board() -> void:
 	if not rules or placing_order or resolving_motion or not drag_action.is_empty(): return
-	if is_instance_valid(inspect) or is_instance_valid(modal) or rules.state.phase in ["formation", "battle"]: return
+	if is_instance_valid(modal) or rules.state.phase in ["formation", "battle"]: return
 	if rendered_size != get_viewport_rect().size: render()
 
 func _exit_tree() -> void :
 	if is_instance_valid(table):
+		if map_environment and is_instance_valid(table.cam) and table.cam.environment == map_environment:
+			table.cam.environment = previous_environment
+			if is_instance_valid(table.sun):
+				table.sun.basis = previous_sun_basis
+				table.sun.light_color = previous_sun_color
+				table.sun.light_energy = previous_sun_energy
 		table.end_map_drag(false)
 		table._show_hover(null)
 	if is_instance_valid(board): board.queue_free()
@@ -109,10 +145,11 @@ func _notification(what: int) -> void :
 	if what == NOTIFICATION_DRAG_END and is_instance_valid(table): _end_drag()
 
 func clear(preserve_fan: = false) -> void :
+	HandMotion.stop(self)
 	_end_drag(false)
 	table._show_hover(null)
 	_close_focus_panel()
-	_close_inspector()
+	hover_preview.reset()
 	if not preserve_fan and is_instance_valid(board_fan):
 		board_fan.close(false)
 		board_fan = null
@@ -125,6 +162,7 @@ func clear(preserve_fan: = false) -> void :
 		modal.queue_free()
 	modal = null
 	card_hits.clear()
+	choice_guides.clear()
 
 func render(prepare_motion: = false, preserve_fan: = false) -> void :
 	if placing_order or (resolving_motion and not prepare_motion): return
@@ -167,6 +205,7 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 	unit_visuals.clear()
 	shop_sources.clear()
 	order_tops.clear()
+	order_meshes.clear()
 	base_badges.clear()
 	field_cards.clear()
 	hand_meshes = [[], []]
@@ -174,10 +213,12 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 	location_rects[Rules.BASES[0]] = Rect2(near_hand.end.x + gap, hand_bottom, base_width, hand_height)
 	for location in 3:
 		location_rects[location] = Rect2(Vector2((viewport.x - field_span) * 0.5 + location * (cell + gap), field_top), Vector2(cell, field_height))
-	on_map = viewport.x >= 900 and viewport.y >= 500 and rules.state.phase != "shop"
+	on_map = viewport.x >= 900 and viewport.y >= 500
+	if not on_map or rules.state.phase != "shop": merchant.open = false
 	if on_map:
 		tabletop.begin(self)
-		near_hand = tabletop.rect(Tabletop.L.hand(1), Vector2(332, 134))
+		# Keep the status panel and controls clear of the player's centered fan.
+		near_hand = tabletop.rect(Vector2(1344, 755), Vector2(332, 134))
 		dock_rect = tabletop.rect(Vector2(1295, 771), Vector2(490, 132))
 	var top_bar := HBoxContainer.new()
 	_at_rect(content, top_bar, Rect2(margin, 4 if on_map else 9, viewport.x - 2 * margin, 41))
@@ -213,9 +254,12 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 		var rival_width := centered_width * 0.70
 		far_hand = Rect2((viewport.x - rival_width) * 0.5, far_hand.position.y, rival_width, far_hand.size.y)
 		near_hand = Rect2(left_edge, near_hand.position.y, centered_width, near_hand.size.y)
-	if on_map and rules.state.phase == "planning":
-		_order_hand(0, near_hand)
-		far_hand = Rect2((viewport.x - near_hand.size.x) * 0.5, -card_height * 0.71, near_hand.size.x, card_height)
+	if rules.state.phase == "draft":
+		title.text = "Opening draft"
+		merchant.draft(self)
+	elif on_map and rules.state.phase == "planning":
+		_order_hand(0, near_hand, card_height * Tabletop.L.HAND_SCALE)
+		far_hand = Rect2((viewport.x - near_hand.size.x) * 0.5, -card_height * 0.82, near_hand.size.x, card_height)
 		_order_hand(1, far_hand)
 	elif rules.state.phase == "planning":
 		var player_card_height := card_height
@@ -224,7 +268,10 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 		_order_hand(1, far_hand, rival_card_height)
 		_order_hand(0, near_hand, player_card_height)
 	_decision_panel(near_hand)
-	if not order_cue.is_empty(): _show_location_cue(order_cue)
+	if on_map and rules.state.phase == "shop":
+		order_cue = {}
+		merchant.build(self)
+	elif not order_cue.is_empty(): _show_location_cue(order_cue)
 	if rules.state.active == 0:
 		match rules.state.phase:
 			"move", "produce_move":
@@ -244,7 +291,8 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 				var actions := VBoxContainer.new()
 				panel.add_child(actions)
 				_move_controls(actions)
-			"shop": ShopView.build(self)
+			"shop":
+				if not on_map: ShopView.build(self)
 	if not prepare_motion: _continue_map()
 
 func _score_text(values: Array) -> String:
@@ -256,7 +304,7 @@ func _orders_placed() -> int:
 	return Rules.ACTIONS.size() * 2 - left
 
 func _decision_panel(hand: Rect2) -> void :
-	if rules.state.phase in ["move", "produce_move", "shop", "score"]: return
+	if rules.state.phase in ["move", "produce_move", "shop", "score", "draft"]: return
 	var compact := size.x < 700
 	var width := minf(hand.size.x, 460.0)
 	var panel := PanelContainer.new()
@@ -325,14 +373,13 @@ func _location(location: int, rect: Rect2) -> void :
 	if location < 3:
 		var field: Dictionary = rules.state.board.fields[location]
 		var field_rect := _field_footprint(location)
-		var card := board.place_card(field_rect, field.art, Tabletop.L.CONTACT_Y if on_map else 0.09)
+		var card := board.place_battlefield(field_rect, field.art) if on_map else board.place_card(field_rect, field.art, 0.09)
 		field_cards[location] = {"mesh": card, "rect": field_rect}
 		var open_field := _physical_hit(content, field_rect, card, func():
 			if rules.state.active == 0 and rules.state.phase == "planning" and not choice.is_empty(): _location_click(location)
-			elif rules.state.active == 0 and (rules.state.phase == "produce_move" and not selected.is_empty() or rules.state.phase == "resolve" and location in rules.exposed(0)): _location_click(location)
-			else: _inspect_battlefield(location))
+			elif rules.state.active == 0 and (rules.state.phase == "produce_move" and not selected.is_empty() or rules.state.phase == "resolve" and location in rules.exposed(0)): _location_click(location))
 		open_field.accessibility_name = field.name
-		open_field.tooltip_text = field.name + "\n" + field.effect
+		hover_preview.register(open_field, card, FIELD_RATIO)
 		_location_receiver(open_field, location)
 	elif on_map:
 		tabletop.base(self, owner)
@@ -345,11 +392,9 @@ func _location(location: int, rect: Rect2) -> void :
 		_location_receiver(head, location)
 		var holdings := _plate_button(content, "Holdings", Rect2(rect.position.x + 4, rect.end.y - 25, minf(78, rect.size.x - 8), 22), _holdings.bind(owner))
 		holdings.add_theme_font_size_override("font_size", 11)
-	if highlight:
-		var tint := Polygon2D.new()
-		tint.polygon = _order_target_quad(location)
-		tint.color = Color("#f3dfa526")
-		content.add_child(tint)
+	if highlight and not (on_map and rules.state.phase == "shop"):
+		var guide := _make_guide(content, location, true)
+		if rules.state.phase == "planning": choice_guides.append(guide)
 	var units := rules.at(0, location) + rules.at(1, location)
 	var ready_units := units.size()
 	if location >= 3: units += rules.state.players[owner].recover
@@ -403,31 +448,44 @@ func _field_unit_area(location: int) -> Rect2:
 	var cell: Rect2 = location_rects[location]
 	return Rect2(cell.position.x + 5, _field_footprint(location).end.y + 27, cell.size.x - 10, card_height)
 
-func _order_height(index: int) -> float:
-	return Tabletop.L.layer(index) if on_map else 0.42 + index * 0.035
+func _order_height(location: int, index: int) -> float:
+	if not on_map: return 0.42 + index * 0.035
+	return Tabletop.L.layer(index) + (Tabletop.L.TileStock.FIELD_THICKNESS + 0.001 if location < 3 else Tabletop.L.MAT_THICKNESS)
+
+func _order_angle(location: int, index: int) -> float:
+	return tabletop.stack_angle(location, _depth_from_top(location, index)) if on_map else 0.0
+
+func _depth_from_top(location: int, index: int) -> int:
+	return maxi(0, rules.state.board.stacks[location].size() - 1 - index)
 
 func _orders(location: int) -> void :
 	var stack: Array = rules.state.board.stacks[location]
 	if stack.is_empty(): return
+	order_meshes[location] = []
 	var top_index := stack.size() - 1
 	var top: Dictionary = stack.back()
 	var available: bool = top.seat == 0 and rules.state.active == 0 and rules.state.phase == "resolve"
 	for index in stack.size():
 		var order_token: Dictionary = stack[index]
 		var at := _order_slot(location, index)
-		var height := _order_height(index)
+		var height := _order_height(location, index)
 		var mesh := board.place_card(at, "oasis-back", height, COLORS[order_token.seat])
+		mesh.rotation.y = _order_angle(location, index)
+		order_meshes[location].append(mesh)
 		var hit := _physical_hit(content, at, mesh, _location_click.bind(location) if index == top_index else func(): pass)
 		hit.tooltip_text = "%s's facedown order" % Rules.SEATS[order_token.seat]
 		_location_receiver(hit, location)
+		if order_token.seat == 0:
+			hover_preview.register(hit, mesh, UNIT_RATIO, rules.state.order_art[order_token.action])
 		if index == top_index:
 			order_tops[location] = {"mesh": mesh, "rect": at, "height": height}
 			hit.tooltip_text = "%s on top · %d %s" % [Rules.SEATS[top.seat], stack.size(), "order" if stack.size() == 1 else "orders"]
 			if available:
 				hit.tooltip_text = "Resolve order at " + rules.location_name(location)
-				if on_map: tabletop.highlight_order(self, mesh)
+				if on_map: SelectionFX.new().attach(self,mesh,hit)
 				else: board.outline(at.grow(2), Hud.BRASS)
 			hit.accessibility_name = hit.tooltip_text
+		if order_token.seat == 0: hit.tooltip_text = ""
 
 func _units(units: Array, ready_count: int, rect: Rect2, location: int) -> void :
 	if units.is_empty(): return
@@ -448,7 +506,9 @@ func _units(units: Array, ready_count: int, rect: Rect2, location: int) -> void 
 		var face := "oasis-back"
 		var mesh := board.place_card(rest, face, height, Color.WHITE, Vector2.ZERO, group)
 		if on_map and location < 3 and not staged.has(unit.id):
-			mesh.rotation.y = deg_to_rad((index - (units.size()-1)*0.5) * -6.5)
+			mesh.rotation.y = deg_to_rad((index - (units.size()-1)*0.5) * -4.0)
+		if on_map and location >= 3 and layer > 0 and not staged.has(unit.id):
+			mesh.rotation.y = deg_to_rad(1.8 if layer % 2 else -1.2)
 		var item := _physical_hit(content, rest, mesh, _unit_click.bind(unit, location))
 		var overlays: Array[Control] = [item]
 		var pile_name := ("Fresh units" if ready else "Defeated units") if location >= 3 else ("Rival army" if owner else "Inspect army")
@@ -458,7 +518,10 @@ func _units(units: Array, ready_count: int, rect: Rect2, location: int) -> void 
 			"home_rect": home_slot, "home_height": home_height}
 		var selling := rules.state.phase == "shop" and rules.state.market.can_sell() and location == Rules.BASES[0]
 		_hover_card(item, mesh)
-		if owner == 0: _drag(item, {"kind": "sale" if selling else "unit", "id": unit.id}, mesh, location)
+		if owner == 0 and (unit in rules.state.players[0].units or unit in rules.state.players[0].recover):
+			hover_preview.register(item, mesh, UNIT_RATIO, card.art)
+			item.tooltip_text = ""
+			_drag(item, {"kind": "sale" if selling else "unit", "id": unit.id}, mesh, location)
 
 func _unit_slots(area: Rect2, count: int) -> Array:
 	var width := minf(area.size.x, minf(area.size.y, card_height) * UNIT_RATIO)
@@ -475,7 +538,7 @@ func _fit_card(rect: Rect2, aspect: float) -> Rect2:
 	return Rect2(rect.get_center() - size_card * 0.5, size_card)
 
 func _order_slot(location: int, index: int) -> Rect2:
-	if on_map: return tabletop.stack(location, index)
+	if on_map: return tabletop.stack(location, _depth_from_top(location, index))
 	var area: Rect2 = location_rects[location]
 	var width := clampf(minf(area.size.x * 0.2, area.size.y * 0.3), 27.0, 54.0)
 	var x := area.end.x - width - 7 - index * minf(5.0, width * 0.11)
@@ -518,6 +581,8 @@ func _hit(parent: Control, rect: Rect2, action: Callable) -> Button:
 func _physical_hit(parent: Control, rect: Rect2, mesh: MeshInstance3D, action: Callable) -> Button:
 	var item := PhysicalHit.new()
 	item.card = mesh
+	# A mouse click should not leave a rectangular focus ring over the art.
+	item.focus_mode = Control.FOCUS_ACCESSIBILITY
 	item.front_card = _front_card
 	item.flat = true
 	item.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -532,7 +597,8 @@ func _front_card(point: Vector2) -> Button:
 	for item in card_hits:
 		if not is_instance_valid(item) or not item.is_visible_in_tree() or not is_instance_valid(item.card) or not item.card.is_visible_in_tree(): continue
 		if item.card == drag_mesh: continue
-		var depth: float = table._card_hit_depth(item.card, point)
+		var pose: Transform3D = hover_preview.visible_pose(item.card) if item.has_meta("fan_card") else item.card.global_transform
+		var depth: float = table._pose_hit_depth(pose, point)
 		if item.card == table.hovered_card: depth = minf(depth, table._card_hit_depth(item.card, point, true))
 		if depth < closest:
 			front = item
@@ -543,7 +609,10 @@ func _can_drop(location: int, drag) -> bool:
 	if not drag is Dictionary or rules.state.active != 0 or placing_order or resolving_motion: return false
 	if drag.kind == "order":
 		return location == _order_drop_location(drag)
-	if drag.kind == "purchase": return rules.can_start_purchase(0, drag.index) and location == rules.state.order.at
+	if drag.kind == "purchase":
+		if not rules.can_start_purchase(0, drag.index): return false
+		var card: Dictionary = rules.state.cards[rules.shop_offers()[drag.index]]
+		return location == (3 if on_map and card.kind != "unit" else rules.state.order.at)
 	if drag.kind == "unit" and rules.state.phase == "produce_move": return rules.can_produce_shift(drag.id, location)
 	return drag.kind == "unit" and rules.state.phase == "move" and location == rules.state.order.at and _eligible(drag.id) and drag.id not in selected and selected.size() < rules.state.order.get("pack_limit", Rules.CAP)
 
@@ -606,14 +675,20 @@ func _reveal_order(location: int) -> void :
 		rest.mesh.hide()
 		var card := board.place_card(rest.rect, rules.state.order_art[token.action], rest.height)
 		board.tint_face(card, 1, COLORS[seat])
-		card.rotation.z = PI
+		card.rotation = Vector3(0, rest.mesh.rotation.y, PI)
+		if on_map: card.position.y -= Tabletop.L.TileStock.CARD_THICKNESS - Tabletop.L.Stock.CARD_THICKNESS
 		var enter := Motion.tween(self)
+		var shimmer: SelectionFX
+		if on_map:
+			shimmer = SelectionFX.new()
+			shimmer.attach(self, card, null)
 		board.fly_card(enter, card, shown, 0.95, 0.29, 0.62, 0.0, Vector3(0, 0, PI))
 		await enter.finished
+		if is_instance_valid(shimmer): shimmer.release_sand()
 		await board.turn_card(card, Quaternion.IDENTITY)
 		var dismiss := Motion.tween(self)
 		dismiss.tween_interval(1.0)
-		board.fly_card(dismiss, card, rest.rect, rest.height + 0.09, 0.27, 0.18)
+		board.fly_card(dismiss, card, rest.rect, rest.height + 0.09, 0.27, 0.18, 0.0, rest.mesh.rotation)
 		await dismiss.finished
 		blocker.queue_free()
 		card.queue_free()
@@ -670,7 +745,9 @@ func _place(action: String, location: int, hand_index: = -1) -> void :
 
 func _submit_order(action: String, location: int, seat: int, index := -1) -> void:
 	if placing_order or resolving_motion: return
-	if not rules.place_order(seat, action, location): return
+	if not rules.place_order(seat, action, location):
+		if seat == 0 and not choice.is_empty(): _cancel_order_choice()
+		return
 	# The new token is already on top. Playback never changes the match.
 	var depth: int = rules.state.board.stacks[location].size() - 1
 	_animate_order(action, location, seat, index, depth)
@@ -688,7 +765,13 @@ func _animate_order(action: String, location: int, seat: int, index: int, depth:
 	if is_instance_valid(card) and focused_field < 0:
 		table._show_hover(null)
 		table._stop_card_motion(card)
-		await board.fly_order(card, _order_slot(location, depth), _order_height(depth), seat == 0, COLORS[seat])
+		if on_map:
+			var previous: Array = order_meshes.get(location, [])
+			for i in previous.size():
+				var slide := Motion.tween(previous[i])
+				board.fly_card(slide, previous[i], _order_slot(location, i), _order_height(location, i),
+					0.22, 0.0, 0.0, Vector3(0, _order_angle(location, i), 0), false)
+		await board.fly_order(card, _order_slot(location, depth), _order_height(location, depth), seat == 0, COLORS[seat], _order_angle(location, depth))
 	if not is_inside_tree(): return
 	var remaining_poses: Array[Transform3D] = []
 	if rules.state.phase != "planning":
@@ -865,6 +948,9 @@ func _present_unit_changes(previous: Dictionary, purchase: Dictionary = {}, pres
 	if purchase.has("name") and rules.state.cards[purchase.name].kind != "unit" and purchase.has("rect"):
 		var area: Rect2 = location_rects[purchase.at]
 		var landing := Rect2(area.position.x + 12, area.end.y - 34, 28, 28 / UNIT_RATIO)
+		if on_map:
+			var supports: Array = rules.state.players[0].support
+			landing = merchant.gear_area if rules.state.cards[purchase.name].kind == "gear" else tabletop.card_rect(Tabletop.L.support(0,supports.size()-1,supports.size()))
 		flights.append({"start": purchase, "landing": {"rect": landing, "height": 0.24, "art": rules.state.cards[purchase.name].art}})
 	await _fly_units(flights)
 	for flight in flights: _set_unit_visible(flight.landing, true)
@@ -902,10 +988,15 @@ func _fly_units(flights: Array) -> void :
 		var start: Dictionary = flights[index].start
 		var landing: Dictionary = flights[index].landing
 		var tint := Color.WHITE if landing.get("ready", true) else RECOVERING_TINT
-		var card := board.place_card(start.rect, landing.art, float(start.get("height", 0.28)), tint)
+		var flip: bool = on_map and start.has("name") and rules.state.cards[start.name].kind == "unit"
+		var face: String = rules.state.cards[start.name].art if flip else landing.art
+		var card := board.place_card(start.rect, face, float(start.get("height", 0.28)), tint)
 		if start.has("pose"): card.global_transform = start.pose
 		flying.append(card)
-		if flights[index].get("slide", false):
+		if flip:
+			var goal: Transform3D = landing.mesh.global_transform
+			merchant.flight(motion,card,card.global_transform,goal,false)
+		elif flights[index].get("slide", false):
 			board.fly_card(motion, card, landing.rect, landing.height, 0.24, 0.04)
 		else:
 			board.fly_card(motion, card, landing.rect, landing.height, 0.49, 0.7, minf(traveling * 0.05, 0.3))
@@ -933,47 +1024,73 @@ func _order_hand(seat: int, rect: Rect2, height := 0.0) -> void :
 	var can_place := seat == 0 and rules.state.active == 0 and rules.state.phase == "planning"
 	var width := minf((height if height > 0.0 else card_height) * UNIT_RATIO, rect.size.x * 0.7)
 	var gap := clampf((rect.size.x / width - 1.2) / maxi(1, moves.size() - 1), 0.18, 0.7)
-	var spread: Dictionary = Fan.fan_row(moves.size(), width, gap, 4.0, 0.024, UNIT_RATIO)
-	var bounds: Rect2 = spread.bounds
-	var center := rect.get_center()
+	var local_fan := on_map and seat == 0
+	var spread := Fan.fan_row(moves.size(), width, 0.64 if local_fan else gap,
+		3.5 if local_fan else 4.0, 0.008 if local_fan else 0.024, UNIT_RATIO)
+	# A fixed pivot keeps the innermost titles level as the hand empties.
+	var center := Tabletop.L.hand_center(rendered_size, height) if local_fan else rect.get_center()
+	var pivot: Vector2 = Vector2.ZERO if local_fan else spread.bounds.get_center()
 	for index in moves.size():
 		var action: String = moves[index]
-		var offset: Vector2 = spread.centers[index] - bounds.get_center()
+		var offset: Vector2 = spread.centers[index] - pivot
 		if seat == 1: offset.y *= -1
 		var size_card := Vector2(width, width / UNIT_RATIO)
 		var footprint := Rect2(center + offset - size_card * 0.5, size_card)
 		var path: String = rules.state.order_art[action] if seat == 0 else "oasis-back"
-		var selected_order := seat == 0 and choice == action and choice_index == index
+		var selected_order := seat == 0 and choice == action and choice_index == index and not local_fan
 		var height_above_table := Tabletop.L.layer(index) if on_map else 0.14 + index * 0.054
+		if local_fan: height_above_table += 0.12
 		var card := board.place_card(footprint, path, height_above_table + (0.24 if selected_order else 0.0), Color.WHITE if seat == 0 else COLORS[1])
 		var angle: float = spread.angles[index] * (1 if seat == 0 else -1)
 		card.rotation.y = - angle
 		hand_meshes[seat].append({"action": action, "mesh": card, "rect": footprint})
 		if seat != 0: continue
-		var pick := _physical_hit(content, footprint, card, _inspect_order.bind(action, card, index))
-		pick.tooltip_text = "Inspect " + action
+		var pick := _physical_hit(content, footprint, card, _choose_order.bind(action, index))
 		pick.accessibility_name = action
-		_hover_card(pick, card)
+		if local_fan: HandMotion.bind_card(pick, card, index)
+		else: _hover_card(pick, card)
 		if can_place: _drag(pick, {"kind": "order", "action": action, "hand_index": index}, card)
+	if local_fan and choice_index >= 0 and choice_index < moves.size():
+		var chosen: MeshInstance3D = hand_meshes[0][choice_index].mesh
+		_retract_order_hand(chosen)
+		HandMotion.select_card(self, chosen)
 
-func _inspect_order(action: String, card: MeshInstance3D, index: int) -> void:
-	if placing_order or resolving_motion: return
-	var details := ""
-	match action:
-		"Shop": details = "Draw two units, then choose any deck again. Buy up to two units and one Support, Gear or Harvester. The market refills when you finish and rotates at round end."
-		"Mobilize": details = "Move units along one marked route. Your base connects to both outer battlefields. Entering an enemy battlefield starts a battle."
-		"Produce": details = "Gain water at your base. Supports resolve left to right, then units. Change the order in Holdings."
-	_open_inspector(action, details, rules.state.order_art[action], card, -1, 1.0 / UNIT_RATIO, action, index)
+func _retract_order_hand(played: Node3D) -> void:
+	if on_map: HandMotion.retract(self, played)
 
-func _inspect_battlefield(location: int) -> void:
-	var field: Dictionary = rules.state.board.fields[location]
-	var owner: int = rules.control(location)
-	var control_text := "Unoccupied" if owner < 0 else "%s hold%s this battlefield" % [Rules.SEATS[owner], "" if owner == 0 else "s"]
-	var details := "%d VP · %s\n%s" % [field.vp, control_text, field.effect]
-	_open_inspector(field.name, details, field.art, field_cards[location].mesh, -1, 1.0 / FIELD_RATIO)
+func _restore_order_hand(played: Node3D) -> void:
+	if not on_map: return
+	for entry in hand_meshes[0]:
+		var card: MeshInstance3D = entry.mesh
+		if card != played: HandMotion.return_card(self, card)
+
+func _clear_order_choice() -> void:
+	choice = ""
+	choice_index = -1
+	for guide in choice_guides: guide.queue_free()
+	choice_guides.clear()
+
+func _cancel_order_choice() -> void:
+	_clear_order_choice()
+	if on_map: _restore_order_hand(null)
+	else: render()
+
+func _choose_order(action: String, index: int) -> void:
+	if has_meta("returning_hand") or placing_order or resolving_motion or rules.state.active != 0 or rules.state.phase != "planning": return
+	if choice_index == index and choice == action:
+		_cancel_order_choice()
+		return
+	choice = action
+	choice_index = index
+	render()
+
+func _draft_pick(index: int) -> void:
+	if resolving_motion or rules.state.phase != "draft": return
+	if rules.pick_draft(rules.state.active,index): render()
 
 func _draw_units(cost: int) -> void:
-	if resolving_motion or is_instance_valid(modal) or is_instance_valid(inspect): return
+	if resolving_motion or is_instance_valid(modal): return
+	if on_map and rules.state.market.can_draw(cost): merchant.prepare_draw(self,cost)
 	if rules.draw_units(0, cost): render()
 
 func _skip_fence() -> void:
@@ -985,6 +1102,7 @@ func _public_market() -> void:
 
 func _show_fan(heading: String, names: Array, region: Rect2, group: Node3D, home: Vector3, sources: Array[Node3D] = []) -> void:
 	var fan := Fan.new()
+	fan.map_inspection = true
 	board.root.add_child(fan)
 	var art := names.map( func(name): return rules.state.cards[name].art)
 	fan.build(table, art, art, group, home, heading, "", region, sources)
@@ -996,9 +1114,10 @@ func _show_fan(heading: String, names: Array, region: Rect2, group: Node3D, home
 		var pose: Dictionary = fan.poses[index]
 		var footprint := Rect2(pose.center - pose.size * 0.5, pose.size)
 		var mesh: Node3D = fan.cards[index].node
-		var item := _physical_hit(parent, footprint, mesh, _open_inspector.bind(name, card.text, card.art, mesh))
-		item.tooltip_text = name
-		_hover_card(item, mesh)
+		var item := _physical_hit(parent, footprint, mesh, func(): pass)
+		item.tree_exiting.connect(func(): card_hits.erase(item), CONNECT_ONE_SHOT)
+		item.accessibility_name = card.name
+		HandMotion.bind_card(item, mesh, index, true)
 
 func _buy(index: int, replace_id: = -1) -> void :
 	if resolving_motion or not rules.can_start_purchase(0, index): return
@@ -1012,7 +1131,7 @@ func _buy(index: int, replace_id: = -1) -> void :
 	if rules.buy(index, replace_id):
 		_end_drag(false)
 		table._show_hover(null)
-		_close_inspector()
+		hover_preview.reset()
 		_present_unit_changes(previous, pickup)
 		return
 	var card: Dictionary = rules.state.cards[name]
@@ -1026,23 +1145,32 @@ func _buy(index: int, replace_id: = -1) -> void :
 			button(menu, "Replace " + old, _buy.bind(index, spot))
 	button(menu, "Back", render)
 
-func _sell(id: int, discard_rect: Rect2) -> void :
-	if resolving_motion: return
+func _sell(id: int, deck_rect: Rect2, cost: int) -> void :
+	if resolving_motion or rules.state.active != 0: return
 	var previous := unit_visuals.duplicate()
 	var origin: Dictionary = unit_visuals.get(id, {}).duplicate()
 	if is_instance_valid(origin.get("mesh")):
 		origin.pose = origin.mesh.global_transform
-	if not rules.sell(id): return
+	if not rules.sell(id,cost): return
 	_end_drag(false)
 	var departing := {}
-	if origin.has("rect"):
-		var destination := {"rect": discard_rect, "height": 0.18, "art": origin.art}
+	if merchant.open and is_instance_valid(origin.get("mesh")):
+		# A redraw would fold the tray before the outgoing card could reach it.
+		resolving_motion = true
+		await merchant.finish_sale(self,origin.mesh,deck_rect)
+		resolving_motion = false
+	elif origin.has("rect"):
+		var destination := {"rect": deck_rect, "height": 0.18, "art": origin.art}
 		departing = {"start": origin, "landing": destination}
 	await _present_unit_changes(previous, {}, is_instance_valid(board_fan), departing)
 
 func _finish_order() -> void :
 	if resolving_motion: return
 	if rules.state.phase == "move" and not selected.is_empty(): await _stage_move([])
+	if merchant.open and rules.state.phase == "shop":
+		resolving_motion = true
+		await merchant.leave(self)
+		resolving_motion = false
 	rules.finish_order()
 	render()
 
@@ -1091,6 +1219,8 @@ func _arrange_supports(selected := -1) -> void:
 	button(sheet, "Done", render)
 
 func _pile(heading: String, names: Array, sources: Array[Node3D] = []) -> void :
+	HandMotion.release_focus(self)
+	hover_preview.suspend_until_motion()
 	if is_instance_valid(board_fan):
 		board_fan.close(false)
 		board_fan = null
@@ -1114,11 +1244,14 @@ func _pile(heading: String, names: Array, sources: Array[Node3D] = []) -> void :
 	_show_fan(heading, names, Rect2(), null, home, sources)
 
 func _close_map_pile() -> void:
+	HandMotion.release_focus(self)
+	hover_preview.suspend_until_motion()
 	if is_instance_valid(board_fan):
 		if board_fan.closing: return
 		board_fan.close(true)
 		await board_fan.closed
 		board_fan = null
+		hover_preview.suspend_until_motion()
 	if is_instance_valid(modal):
 		remove_child(modal)
 		modal.queue_free()
@@ -1270,12 +1403,19 @@ func _playback(state: Dictionary, sources := {}) -> void :
 	screen.play_entrance(sources)
 
 func _schedule_ai() -> void :
-	if pending_ai or placing_order or resolving_motion or focused_field >= 0 or is_instance_valid(inspect) or is_instance_valid(modal): return
+	if pending_ai or placing_order or resolving_motion or focused_field >= 0 or is_instance_valid(modal): return
 	pending_ai = true
-	await get_tree().create_timer(0.37).timeout
+	await get_tree().create_timer(0.73 if merchant.open else 0.37).timeout
+	if rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal) or rules.state.phase in ["formation", "battle", "score"]:
+		pending_ai = false
+		return
+	var current := rules
+	await ai.think(rules,get_tree())
 	pending_ai = false
-	if rules.state.active != 1 or focused_field >= 0 or is_instance_valid(inspect) or is_instance_valid(modal) or rules.state.phase in ["formation", "battle", "score"]: return
-	if rules.state.phase == "planning":
+	if not is_inside_tree() or current != rules or rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal): return
+	if rules.state.phase == "draft":
+		_draft_pick(ai.pick_draft(rules))
+	elif rules.state.phase == "planning":
 		var next := ai.plan_order(rules)
 		_submit_order(next.action, next.at, 1)
 	elif rules.state.phase == "resolve":
@@ -1285,7 +1425,16 @@ func _schedule_ai() -> void :
 		var rival := location_rects[Rules.BASES[1]] as Rect2
 		var card_size := Vector2(card_height * UNIT_RATIO, card_height)
 		var source := Rect2(Vector2(rival.end.x + 10, rival.position.y + 24), card_size)
+		var old_count: int = rules.state.market.hand.size()
 		ai.resolve(rules)
+		if merchant.open and rules.state.phase == "shop" and rules.state.market.hand.size() > old_count:
+			var cost: int = rules.state.cards[rules.state.market.hand[old_count]].cost
+			merchant.prepare_draw(self,cost)
+			merchant.first_new = old_count
+		elif merchant.open and rules.state.phase != "shop":
+			resolving_motion = true
+			await merchant.leave(self)
+			resolving_motion = false
 		_present_unit_changes(previous, {"rect": source})
 
 func _new_map() -> void:
@@ -1342,31 +1491,58 @@ func _overlay(title: String, dock_to_bottom: = false) -> VBoxContainer:
 	label(sheet, title, 22)
 	return sheet
 
+func _aim_drop(location: int, data) -> bool:
+	var valid := _can_drop(location, data)
+	if on_map and is_instance_valid(drag_mesh):
+		table.map_drag_target = location_rects[location].get_center() if valid else Vector2.INF
+	return valid
+
 func _location_receiver(target: Control, location: int) -> void :
-	target.set_drag_forwarding(Callable(), func(_position, value): return _can_drop(location, value),
+	target.set_drag_forwarding(Callable(), func(_position, value): return _aim_drop(location, value),
 		func(_position, value): _drop(location, value))
 
-func _hover_card(source: Control, mesh: MeshInstance3D) -> void :
+func _hover_card(source: Control, mesh: MeshInstance3D, pop := 18.0) -> void :
 	if not mesh.has_meta("slot_pose"): mesh.set_meta("slot_pose", mesh.global_transform)
+	# Board cards retain their slot and stack order. Mirage tilts exposed prints.
+	if on_map: return
 	source.mouse_entered.connect( func():
-		if not placing_order and not resolving_motion and not is_instance_valid(inspect) and not get_viewport().gui_is_dragging():
-			table._show_hover(mesh, 18.0))
+		if not placing_order and not resolving_motion and not get_viewport().gui_is_dragging():
+			table._show_hover(mesh, pop))
 	source.mouse_exited.connect( func():
 		if table.hovered_card == mesh: table._show_hover(null))
 
 func _drag(source: Control, payload: Dictionary, mesh: MeshInstance3D, location: = -1) -> void :
+	if on_map and (_has_drop_target(payload) or (payload.kind == "unit" and payload.id in selected)):
+		SelectionFX.new().attach(self,mesh,source,payload)
 	var start := func(_position):
-		if placing_order or resolving_motion or mesh.has_meta("returning_to_slot") or (source is Button and source.disabled): return null
+		if placing_order or resolving_motion or has_meta("returning_hand") or mesh.has_meta("returning_to_slot") or (source is Button and source.disabled): return null
 		if not _has_drop_target(payload):
 			table.reject_card_drag(mesh)
 			return null
-		table.begin_map_drag(mesh, pointer)
+		hover_preview.reset()
+		# Identify the highest print once at pickup. While held, the low edge
+		# must clear even a full stack as the card follows a fast pointer.
+		var clearance := 0.0
+		if on_map:
+			for hit in card_hits:
+				if is_instance_valid(hit) and is_instance_valid(hit.card) and hit.card != mesh and hit.card.is_visible_in_tree():
+					clearance = maxf(clearance, hit.card.global_position.y + Tabletop.L.TileStock.CARD_THICKNESS)
+		table.begin_map_drag(mesh, pointer, clearance)
 		drag_mesh = mesh
-		if payload.kind == "order": _show_order_targets(payload.action)
+		if on_map and payload.kind == "unit" and rules.state.phase == "produce_move" and payload.id not in selected:
+			for at in location_rects:
+				if rules.can_produce_shift(payload.id, at):
+					drag_guides[at] = _make_guide(self, at, true)
+		if on_map and payload.kind == "purchase": merchant.start_purchase(self,mesh,payload.index)
+		if on_map and payload.kind == "sale": merchant.start_sale(self,payload.id)
+		if payload.kind == "order":
+			if on_map and not choice.is_empty(): _clear_order_choice()
+			_retract_order_hand(mesh)
+			_show_order_targets(payload.action)
 		source.set_drag_preview(Control.new())
 		return payload
 	if location < 0: source.set_drag_forwarding(start, Callable(), Callable())
-	else: source.set_drag_forwarding(start, func(_position, value): return _can_drop(location, value),
+	else: source.set_drag_forwarding(start, func(_position, value): return _aim_drop(location, value),
 		func(_position, value): _drop(location, value))
 
 func _has_drop_target(payload: Dictionary) -> bool:
@@ -1374,7 +1550,7 @@ func _has_drop_target(payload: Dictionary) -> bool:
 	match payload.kind:
 		"order": return location_rects.keys().any( func(at): return _legal_order_target(at, payload.action))
 		"purchase": return rules.can_start_purchase(0, payload.index)
-		"sale": return rules.state.phase == "shop"
+		"sale": return rules.sale_cost(payload.id) > 0
 		"unit":
 			if rules.state.phase == "produce_move":
 				return location_rects.keys().any( func(at): return rules.can_produce_shift(payload.id, at))
@@ -1391,17 +1567,17 @@ func _order_target_quad(location: int) -> PackedVector2Array:
 	var rect: Rect2 = location_rects[location]
 	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
 
+func _make_guide(parent: Control, location: int, follow_pointer: bool) -> OrderGuide:
+	var guide := OrderGuide.new()
+	parent.add_child(guide)
+	guide.setup(self, location, _order_target_quad(location), follow_pointer)
+	return guide
+
 func _show_order_targets(action: String) -> void :
 	drag_action = action
 	for location in location_rects:
 		if not _legal_order_target(location, action): continue
-		var tint := Polygon2D.new()
-		tint.polygon = _order_target_quad(location)
-		tint.color = Color("#f3dfa542")
-		tint.z_index = 2
-		add_child(tint)
-		drag_guides[location] = tint
-
+		drag_guides[location] = _make_guide(self, location, false)
 
 	order_drop_surface = Control.new()
 	add_child(order_drop_surface)
@@ -1424,14 +1600,20 @@ func _order_drop_location(value) -> int:
 
 func _update_order_hover() -> void :
 	hovered_destination = _order_drop_location({"kind": "order", "action": drag_action})
+	if on_map: table.map_drag_target = location_rects[hovered_destination].get_center() if hovered_destination >= 0 else Vector2.INF
 	for location in drag_guides:
-		var guide: Polygon2D = drag_guides[location]
+		var guide: OrderGuide = drag_guides[location]
 		var targeted: bool = hovered_destination == location
-		guide.color = Color("#fff0b780") if targeted else Color("#f3dfa542")
+		guide.set_targeted(targeted)
 
 func _end_drag(return_home: = true) -> Tween:
 	var motion: Tween
 	if is_instance_valid(table): motion = table.end_map_drag(return_home)
+	if return_home and merchant.open and is_instance_valid(drag_mesh) and is_instance_valid(order_drop_surface):
+		merchant.cancel(self,drag_mesh,motion)
+	if return_home and not drag_action.is_empty() and is_instance_valid(drag_mesh):
+		hover_preview.suspend_until_motion()
+		if on_map: HandMotion.restore(self, drag_mesh, motion)
 	drag_mesh = null
 	drag_action = ""
 	hovered_destination = -1
@@ -1467,56 +1649,19 @@ func button(parent: Control, words: String, action: Callable) -> Button:
 	node.pressed.connect(action)
 	return node
 
-func _open_inspector(title: String, description: String, art_path: String, source: Node3D, index: = -1, height_to_width: = 1.0 / UNIT_RATIO, order_action := "", order_index := -1) -> void :
-	if is_instance_valid(inspect): return
-	inspect = Inspector.new()
-	add_child(inspect)
-	var options := []
-	if index >= 0:
-		var price := rules.shop_price(title)
-		options.append({"id": str(index), "kind": "buy", "price": price, "label": "Buy " + title,
-			"enabled": rules.can_start_purchase(0, index)})
-		inspect.chosen.connect( func(id, _mesh, _position): _close_inspector();_buy(int(id)))
-	if not order_action.is_empty() and rules.state.active == 0:
-		options.append({"id": "order", "kind": "order", "label": "Choose destination", "enabled": true})
-		inspect.chosen.connect(func(_id, _mesh, _position):
-			inspect.set_meta("chosen_order", order_action)
-			inspect.close_animated())
-	var origin := {"use_provided_art": true, "height_to_width": height_to_width}
-	if is_instance_valid(source):
-		origin.node = source
-		origin.rest_pose = table._rest_pose(source)
-		origin.quad = table._face_quad(source.global_transform)
-	if index >= 0:
-		origin.drop_zone = func(point): return "own" if location_rects[rules.state.order.at].has_point(point) else ""
-	inspect.dismissed.connect( func():
-		var chosen_order: String = inspect.get_meta("chosen_order", "")
-		_close_inspector()
-		if not chosen_order.is_empty():
-			choice = chosen_order
-			choice_index = order_index
-			render()
-		elif rendered_size != get_viewport_rect().size and not is_instance_valid(modal): render()
-		elif rules.state.active == 1: _schedule_ai())
-	inspect.display(table, origin, title, description, art_path, options, [description] if not description.is_empty() else [], map_glossary)
-
-func _close_inspector() -> void :
-	if not is_instance_valid(inspect): return
-	inspect.release_source()
-	remove_child(inspect)
-	inspect.queue_free()
-	inspect = null
-
 func _input(event: InputEvent) -> void :
+	if event is InputEventMouse and hover_preview and hover_preview.tuning.contains_point(event.position) and not get_viewport().gui_is_dragging(): return
 	if event is InputEventMouse or event is InputEventScreenDrag or event is InputEventScreenTouch:
 		pointer = event.position
-		if is_instance_valid(table) and is_instance_valid(table.map_drag_card): table._track_drag(pointer)
+		if is_instance_valid(table) and is_instance_valid(table.map_drag_card):
+			table.map_drag_target = Vector2.INF
+			table._track_drag(pointer)
 		if not drag_action.is_empty(): _update_order_hover()
 	if get_viewport().gui_is_dragging() and is_instance_valid(drag_mesh) and event.is_action_pressed("ui_cancel"):
 		get_viewport().gui_cancel_drag()
 		get_viewport().set_input_as_handled()
 		return
-	if is_instance_valid(modal) and is_instance_valid(board_fan) and not board_fan.dock.has_area() and not is_instance_valid(inspect):
+	if is_instance_valid(modal) and is_instance_valid(board_fan) and not board_fan.dock.has_area():
 		if event.is_action_pressed("ui_cancel"):
 			_close_map_pile()
 			get_viewport().set_input_as_handled()
@@ -1524,7 +1669,11 @@ func _input(event: InputEvent) -> void :
 			board_fan.scroll(-72 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 72)
 			get_viewport().set_input_as_handled()
 		return
-	if placing_order or resolving_motion or not drag_action.is_empty() or is_instance_valid(inspect) or is_instance_valid(modal) or not rules: return
+	if placing_order or resolving_motion or not drag_action.is_empty() or is_instance_valid(modal) or not rules: return
+	if not choice.is_empty() and event.is_action_pressed("ui_cancel"):
+		_cancel_order_choice()
+		get_viewport().set_input_as_handled()
+		return
 	if rules.state.phase == "move" and not selected.is_empty() and event.is_action_pressed("ui_cancel"):
 		_stage_move([])
 		get_viewport().set_input_as_handled()
@@ -1537,7 +1686,7 @@ func _input(event: InputEvent) -> void :
 	if event.button_index == MOUSE_BUTTON_WHEEL_DOWN and focused_field >= 0:
 		_unfocus()
 		get_viewport().set_input_as_handled()
-	elif event.button_index == MOUSE_BUTTON_WHEEL_UP and focused_field < 0 and rules.state.phase in ["planning", "resolve", "move", "shop"]:
+	elif event.button_index == MOUSE_BUTTON_WHEEL_UP and not merchant.open and focused_field < 0 and rules.state.phase in ["planning", "resolve", "move", "shop"]:
 		for location in 3:
 			if location_rects.has(location) and location_rects[location].has_point(event.position):
 				_focus_field(location)
@@ -1583,6 +1732,6 @@ func _show_focus() -> void :
 	var corners: PackedVector2Array = table._face_quad(card.global_transform)
 	var hit_rect := Rect2(corners[0], Vector2.ZERO)
 	for point in corners: hit_rect = hit_rect.expand(point)
-	var read_card := _hit(focus_panel, hit_rect, _inspect_battlefield.bind(focused_field))
+	var read_card := _hit(focus_panel, hit_rect, func(): pass)
 	read_card.accessibility_name = "Inspect " + field.name
-	read_card.tooltip_text = "Inspect " + field.name
+	hover_preview.register(read_card, card, FIELD_RATIO)

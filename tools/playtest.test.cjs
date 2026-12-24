@@ -31,9 +31,12 @@ function mock(code, output) {
     return child;
   };
 }
-test('display the completed assistant message only',async()=>{
+test('store only a receipt and category for a completed delivery',async()=>{
   const stream='{"type":"item.completed","item":{"type":"agent_message","text":"Yes ✅"}}\n{"type":"turn.completed"}\n';
-  assert.deepEqual(await run('.',note,mock(0,stream)),{reply:'Yes ✅'});
+  assert.deepEqual(await run('.',note,mock(0,stream)),{received:true,category:'other'});
+  assert.deepEqual(await run('.',note,mock(0,stream.replace(/Yes [^"]+/, 'interaction'))),{received:true,category:'interaction'});
+  assert((await run('.',note,mock(0,stream.split('\n')[0]))).error);
+  assert(!request('.',{...note,recent:['old conversation']}).prompt.includes('old conversation'));
   assert((await run('.',note,mock(1,stream))).error);
   assert((await run('.',note,mock(0,'garbage'))).error);
 });

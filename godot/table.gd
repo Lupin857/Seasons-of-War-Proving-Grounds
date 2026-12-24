@@ -1,6 +1,7 @@
 extends "res://table_pieces.gd"
 
 const GameMotion = preload("res://game_motion.gd")
+const Feel = preload("res://map/feel.gd")
 
 signal fan_visibility_changed(open: bool)
 signal order_changed
@@ -76,6 +77,9 @@ var contacts: = preload("res://table_contacts.gd").new()
 var map_view: = false
 var sand_surface: MeshInstance3D
 var map_drag_card: MeshInstance3D
+var map_drag_clearance := 0.0
+var map_drag_target := Vector2.INF
+var _drag_offset := Vector2.ZERO
 var web_document
 var web_window
 var web_move_callback
@@ -721,7 +725,9 @@ func _card_under(node: Node3D, pos: Vector2, at_rest: bool = false) -> bool:
 	return _card_hit_depth(node,pos,at_rest) < INF
 
 func _card_hit_depth(node: Node3D, pos: Vector2, at_rest: bool = false) -> float:
-	var pose := _rest_pose(node) if at_rest else node.global_transform
+	return _pose_hit_depth(_rest_pose(node) if at_rest else node.global_transform, pos)
+
+func _pose_hit_depth(pose: Transform3D, pos: Vector2) -> float:
 	var inv := pose.affine_inverse()
 	var origin := inv * cam.project_ray_origin(pos)
 	var ray := inv.basis * cam.project_ray_normal(pos)
@@ -906,6 +912,8 @@ func _move_card_to(card: Node3D, destination: Transform3D, duration: float, floa
 	var start_scale: = card.global_basis.get_scale()
 	var end_scale: = destination.basis.get_scale()
 	var slot_bottom: = _rest_pose(card).origin.y - CARD_THICKNESS * 0.5
+	var returning := float_home and map_view
+	var crest := map_drag_clearance if returning else 0.0
 	var motion: = GameMotion.tween(self).bind_node(card)
 	card.set_meta("table_motion", motion)
 	if float_home: card.set_meta("returning_to_slot", true)
@@ -919,6 +927,11 @@ func _move_card_to(card: Node3D, destination: Transform3D, duration: float, floa
 			position.y = lerpf(start.y, destination.origin.y, smoothstep(0.25, 1.0, t))
 			turn = smoothstep(0.04, 0.91, t)
 		var orientation: = Basis(from.slerp(to, turn)).scaled_local(start_scale.lerp(end_scale, turn))
+		if returning:
+			# Travel over the stack first, then lower into the open hand slot.
+			var clearance := crest + _low_edge_depth(orientation) + 0.012
+			position.y = maxf(position.y, lerpf(clearance, destination.origin.y, smoothstep(0.70, 1.0, t)))
+			position.y += 0.26 * pow(sin(PI * t), 2.0)
 		if t < 1.0 and card.has_meta("table_surface"):
 			position.y = maxf(position.y, _minimum_card_height(orientation, slot_bottom))
 		card.global_transform = Transform3D(orientation, position)
@@ -1032,7 +1045,10 @@ func _process(delta: float) -> void :
 func _follow_held(delta: float) -> void :
 	var speed: = (mouse - last_pointer) / maxf(0.001, delta) / maxf(1.0, get_viewport().get_visible_rect().size.y)
 	var target: = speed.limit_length(1.0) if dragged else Vector2.ZERO
-	lean = lean.lerp(target, 1.0 - exp( - delta * tuning.response))
+	if map_view:
+		_follow_map_pointer(target, delta)
+	else:
+		lean = lean.lerp(target, 1.0 - exp( - delta * tuning.response))
 	last_pointer = mouse
 	if not map_view and dragged and held_name != "" and fan_seat == int(state.turn):
 		_preview_fan(mouse)
@@ -1042,6 +1058,24 @@ func _follow_held(delta: float) -> void :
 	var target_lift: = maxf(requested, _low_edge_depth(orientation) + 0.045)
 	lift = lerpf(lift, target_lift, 1.0 - exp( - delta * tuning.pickup))
 	_update_hold()
+
+func _follow_map_pointer(velocity: Vector2, delta: float) -> void:
+	# Filter the card's visual offset only. Rules and drop hits use the raw pointer.
+	var weight: float = Feel.values.inertia
+	var screen_height := get_viewport().get_visible_rect().size.y
+	var response := 1.0 - exp(-delta * 24.0 / maxf(0.25, weight))
+	lean = lean.lerp(velocity, response)
+	var offset := -lean * screen_height * 0.009 * weight
+	if map_drag_target.is_finite():
+		var pull := (map_drag_target - mouse).limit_length(screen_height * 0.095)
+		offset += pull * float(Feel.values.magnet)
+	_drag_offset = _drag_offset.lerp(offset, 1.0 - exp(-delta * 36.0))
+
+func _settle_landing(node: Node3D, progress: float) -> void:
+	if not map_view: return
+	# A tiny twist around the table normal dies out before the final pose.
+	var kick := sin(PI * progress) * float(Feel.values.impact)
+	node.basis = Basis(Vector3.UP, deg_to_rad(1.25) * kick) * node.basis
 
 func _restore_idle_market_poses() -> void:
 	if busy: return
@@ -1057,6 +1091,11 @@ func _held_orientation() -> Basis:
 		deg_to_rad( - lean.y * float(tuning.travel_pitch)),
 		deg_to_rad( - lean.x * float(tuning.side_tip)),
 		deg_to_rad( - lean.x * float(tuning.edge_tip))))
+	if map_view:
+		var grip := (Vector2(anchor.x, anchor.z) * 2.0 / FACE_SIZE).limit_length()
+		var twist := grip.cross(lean) * float(Feel.values.grip) - lean.x * 0.32
+		var tilt := Vector3(-lean.y, twist, lean.x).limit_length()
+		drift = Quaternion.from_euler(tilt * deg_to_rad(float(Feel.values.drag_tilt)))
 	var rest: = Quaternion.from_euler(base_rotation)
 	var facing: = rest.slerp(_camera_face(), float(tuning.drag_facing))
 	return Basis((facing * drift).slerp(pickup_orientation, pickup_blend)).scaled_local(pickup_scale)
@@ -1070,16 +1109,23 @@ func _minimum_card_height(orientation: Basis, slot_bottom: float) -> float:
 func _update_hold() -> void:
 	var orientation := _held_orientation()
 	var local_offset := orientation * anchor
-	var position := _project(mouse,home.y+lift+local_offset.y)-local_offset
-	if held.has_meta("table_surface"):
+	var tip := mouse + _drag_offset if map_view else mouse
+	var position := _project(tip,home.y+lift+local_offset.y)-local_offset
+	if held == map_drag_card and map_drag_clearance > 0 and dragged:
+		var floor_y := map_drag_clearance + _low_edge_depth(orientation) + 0.012
+		if floor_y > position.y:
+			position = _project(tip, floor_y + local_offset.y) - local_offset
+	elif held.has_meta("table_surface"):
 		var safe_height := _minimum_card_height(orientation,home.y-CARD_THICKNESS*.5)
 		if safe_height > position.y:
-			position = _project(mouse,safe_height+local_offset.y)-local_offset
+			position = _project(tip,safe_height+local_offset.y)-local_offset
 	held.global_transform = Transform3D(orientation,position)
 
 func _settle() -> Tween:
 	if not is_instance_valid(held): return null
 	var destination: = _rest_pose(held)
+	if map_view and dragged:
+		return _move_card_to(held, destination, float(Feel.values.return_ms) * 0.001, true)
 	var travel: = held.global_position.distance_to(destination.origin)
 	var duration: = clampf(0.21 + travel * 0.024, 0.21, 0.4)
 	if dragged:
@@ -1370,13 +1416,22 @@ func set_map_view(enabled: bool) -> void :
 		cam.make_current()
 		_reset_zoom()
 
-func begin_map_drag(card: MeshInstance3D, at: Vector2) -> void :
+func begin_map_drag(card: MeshInstance3D, at: Vector2, clearance := 0.0) -> void :
 	end_map_drag()
+	map_drag_target = Vector2.INF
+	_drag_offset = Vector2.ZERO
 	map_drag_card = card
+	map_drag_clearance = clearance
 	_start_hold(map_drag_card, at, "")
+	# A fast first mouse event can cross the far edge before Godot starts drag.
+	anchor.x = clampf(anchor.x, -FACE_SIZE.x * 0.5, FACE_SIZE.x * 0.5)
+	anchor.z = clampf(anchor.z, -FACE_SIZE.y * 0.5, FACE_SIZE.y * 0.5)
 	dragged = true
+	_update_hold()
 
 func end_map_drag(return_home: = true) -> Tween:
+	map_drag_target = Vector2.INF
+	_drag_offset = Vector2.ZERO
 	if not is_instance_valid(map_drag_card): return null
 	var motion: Tween
 	if held == map_drag_card:
@@ -1385,4 +1440,5 @@ func end_map_drag(return_home: = true) -> Tween:
 		held_id = ""
 		held_name = ""
 	map_drag_card = null
+	map_drag_clearance = 0.0
 	return motion

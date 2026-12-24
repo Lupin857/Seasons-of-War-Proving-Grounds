@@ -21,6 +21,7 @@ func _run() -> void:
 		root.add_child(app)
 		await process_frame
 		app._start_map(10)
+		for pick in 4: app.map_screen.rules.pick_draft(pick % 2, 0)
 		var screen = app.map_screen
 		screen.pending_ai = true
 		var rules = screen.rules

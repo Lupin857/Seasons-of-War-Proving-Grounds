@@ -51,16 +51,24 @@ static func buy(state: State, index: int, replace_id := -1) -> bool:
 	state.note = "%s bought %s." % [Config.SEATS[state.active], card.name]
 	return true
 
-static func sell(state: State, unit_id: int) -> bool:
-	if not state.deployment.is_empty() or state.phase != "shop" or not state.market.can_sell(): return false
+static func sale_cost(state: State, unit_id: int) -> int:
+	if not state.deployment.is_empty() or state.phase != "shop" or not state.market.can_sell(): return 0
+	for unit in state.board.at(state.active, Config.BASES[state.active]) + state.players[state.active].recover:
+		if unit.id == unit_id:
+			var cost := int(state.cards[unit.name].cost)
+			if cost in [1,2,3]: return cost
+	return 0
+
+static func sell(state: State, unit_id: int, deck_cost: int) -> bool:
+	if deck_cost <= 0 or sale_cost(state, unit_id) != deck_cost: return false
 	var player: Dictionary = state.players[state.active]
 	for unit in state.board.at(state.active, Config.BASES[state.active]) + player.recover:
-		if unit.id == unit_id:
-			state.board.remove_unit(state.active, unit, State.Board.Removal.DISCARD)
-			var before := int(player.water)
-			Player.gain_water(player, 1)
-			Effects.new(state, state.active, "UNIT_SOLD").resolve_supports()
-			var income := int(player.water) - before
-			state.note = "Sold %s for %d water." % [unit.name, income]
-			return true
+		if unit.id != unit_id: continue
+		state.board.remove_unit(state.active, unit, State.Board.Removal.SALE)
+		state.market.unit_decks[deck_cost-1].append(unit.name)
+		var before := int(player.water)
+		Player.gain_water(player, 1)
+		Effects.new(state, state.active, "UNIT_SOLD").resolve_supports()
+		state.note = "Sold %s for %d water." % [unit.name, int(player.water)-before]
+		return true
 	return false

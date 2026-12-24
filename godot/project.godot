@@ -27,3 +27,10 @@ renderer/rendering_method.oasis_playtest="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.09,0.075,0.052,1)
+
+[shader_globals]
+
+oasis_satin={
+"type": "float",
+"value": 1.0
+}

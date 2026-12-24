@@ -20,8 +20,8 @@ func check(condition: bool, message: String) -> void:
 		printerr("FAIL: ", message)
 
 func test_board_and_match_isolation() -> void:
-	var game := Rules.new(10, 1)
-	var other := Rules.new(10, 1)
+	var game := Rules.new(10, 1, false)
+	var other := Rules.new(10, 1, false)
 	var s := game.state
 	var unit: Dictionary = s.players[0].units[0]
 	s.phase = "move"
@@ -34,7 +34,7 @@ func test_board_and_match_isolation() -> void:
 
 func test_base_routes() -> void:
 	for seat in 2:
-		var game := Rules.new(10, 17)
+		var game := Rules.new(10, 17, false)
 		var home: int = Rules.BASES[seat]
 		var unit: Dictionary = game.at(seat, home)[0]
 		var s := game.state
@@ -54,7 +54,7 @@ func test_base_routes() -> void:
 		check(not game.can_produce_shift(center.id, home), "No return from center directly to base")
 
 func test_shop() -> void:
-	var game := Rules.new(10, 4)
+	var game := Rules.new(10, 4, false)
 	var s := game.state
 	s.phase = "resolve"
 	s.board.stacks[Rules.BASES[0]].append({"action": "Shop", "seat": 0, "at": Rules.BASES[0]})
@@ -79,7 +79,7 @@ func test_shop() -> void:
 	check(game.buy(4) and player.gear == ["Dowser's Blessing"] and player.arm == 0 and player.sh == 0, "Blessing is gear")
 
 func test_round() -> void:
-	var game := Rules.new(10, 8)
+	var game := Rules.new(10, 8, false)
 	var s := game.state
 	game.add_unit(0, "Slinger", 0)
 	s.phase = "resolve"
@@ -90,11 +90,12 @@ func test_round() -> void:
 	check(s.players[1].sh == 0, "Bathhouse only grants battle shields")
 	check(s.phase == "score" and s.scores == [int(s.board.fields[0].vp), 0], "Only held fields score")
 	check(game.next_round() and s.first == 1 and s.active == 1, "Initiative alternates")
-	check(s.players[0].water == 6 and s.players[1].water == 7, "Income and production carry forward")
+	check(s.players[0].water == 2 and s.players[1].water == 3, "Only produced water carries forward with starting reserves")
 
 func test_full_match(seed_value: int) -> void:
 	var game := Rules.new(10, seed_value)
 	var ai := AI.new()
+	ai.fast = true
 	var s := game.state
 	var battles := 0
 	for step in 1000:

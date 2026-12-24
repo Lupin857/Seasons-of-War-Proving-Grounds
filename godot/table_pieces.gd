@@ -126,4 +126,9 @@ func _fly(tween: Tween, node: Node3D, dest: Vector3, duration: float, arc: float
 		node.position = start.lerp(dest, travel)
 		node.position.y = lerpf(start.y, dest.y, k) + arc_weight * elevation
 		node.basis = Basis(start_rot.slerp(end_basis, facing)).scaled_local(start_scale.lerp(end_scale, travel) if scaled else Vector3.ONE)
+		if land and t > 0.78 and t < 1.0:
+			_settle_landing(node, (t - 0.78) / 0.22)
 		, 0.0, 1.0, travel_time).set_delay(start_delay)
+
+func _settle_landing(_node: Node3D, _progress: float) -> void:
+	pass

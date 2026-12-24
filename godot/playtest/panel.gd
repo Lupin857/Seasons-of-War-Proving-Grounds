@@ -12,14 +12,17 @@ var details := Label.new()
 var log_view := RichTextLabel.new()
 var draft := TextEdit.new()
 var status := Label.new()
-var send: Button
 var save: Button
 var frame: Image
 var view := {}
 var was_paused := false
 var previous_focus: Control
 var in_capture := false
+var note_count := 0
+var send: Button
 var pending := ""
+var pending_view := {}
+var pending_image := false
 var timer := 0.0
 
 func _button(parent: Node, title: String, action: Callable, role := "secondary") -> Button:
@@ -39,8 +42,8 @@ func _text(parent: Control, label: Label, title: String, px := 15, tint := Color
 	parent.add_child(label)
 
 func _ready() -> void:
-	trigger = _button(self, "F8  ·  Codex", open.bind(true), "surface")
-	trigger.tooltip_text = "F8 captures the game. F7 opens chat without an image."
+	trigger = _button(self, "F8  ·  Notes", open.bind(true), "surface")
+	trigger.tooltip_text = "F8 captures the game. F7 opens notes without an image."
 	trigger.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	trigger.offset_left = -145
 	trigger.offset_right = -12
@@ -100,15 +103,14 @@ func _ready() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	right.add_theme_constant_override("separation",10)
 	columns.add_child(right)
-	_text(right,Label.new(),"Codex   /   Read-only chat",20,HUD.CREAM)
-	_text(right,Label.new(),"Send shares your note, round, phase, score, build and recent chat with Codex. Save keeps it on this PC.",14)
+	_text(right,Label.new(),"Notes this session",20,HUD.CREAM)
+	_text(right,Label.new(),"Save on this PC or send the note, match details and optional image to Codex for cataloging.",14)
 	log_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	log_view.selection_enabled = true
 	log_view.scroll_following = true
 	log_view.add_theme_font_size_override("normal_font_size",16)
 	log_view.add_theme_stylebox_override("normal",HUD.band(12,10))
 	right.add_child(log_view)
-	_add("Playtest notes","What happened, and what did you expect? You can resume while waiting for a reply.")
 	draft.placeholder_text = "Describe what you noticed…"
 	draft.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	draft.custom_minimum_size.y = 98
@@ -123,6 +125,9 @@ func _ready() -> void:
 	status.custom_minimum_size.y = 48
 
 func _input(event: InputEvent) -> void:
+	if in_capture and (event is InputEventMouse or event is InputEventScreenTouch):
+		get_viewport().set_input_as_handled()
+		return
 	if not event is InputEventKey or not event.pressed or event.echo: return
 	if event.keycode in [KEY_F7,KEY_F8]:
 		get_viewport().set_input_as_handled()
@@ -137,43 +142,42 @@ func _input(event: InputEvent) -> void:
 
 func open(with_image: bool) -> void:
 	if in_capture or backdrop.visible: return
-	if get_viewport().gui_is_dragging():
-		trigger.text = "Drop first"
-		return
+	var dragging := get_viewport().gui_is_dragging()
 	in_capture = true
 	previous_focus = get_viewport().gui_get_focus_owner()
 	was_paused = get_tree().paused
 	get_tree().paused = true
 	trigger.hide()
-	if not reports.waiting:
-		view = reports.describe(get_parent().map_screen,get_window().size)
-		frame = null
-		preview.texture = null
-		if with_image:
-			await RenderingServer.frame_post_draw
-			frame = get_viewport().get_texture().get_image()
-			if frame != null and not frame.is_empty():
-				preview.texture = ImageTexture.create_from_image(frame)
-			else: frame = null
-		attach.button_pressed = frame != null
-		status.text = "Waiting for Codex…" if reports.waiting else ("Capture failed. Text only." if with_image and not frame else "Ctrl + Enter sends. Esc resumes play.")
-	if reports.waiting and not with_image:
-		attach.button_pressed = false
-		frame = null
+	view = reports.describe(get_parent().map_screen,get_window().size)
+	frame = null
+	preview.texture = null
+	if with_image:
+		await RenderingServer.frame_post_draw
+		frame = get_viewport().get_texture().get_image()
+		if frame != null and not frame.is_empty():
+			preview.texture = ImageTexture.create_from_image(frame)
+		else: frame = null
+	attach.button_pressed = frame != null
+	status.text = "Capture failed. Text only." if with_image and not frame else "Ctrl + Enter sends. Esc resumes play."
+	# Keep the drag mesh and guides alive until the screenshot has been read.
+	if dragging:
+		if get_viewport().gui_is_dragging(): get_viewport().gui_cancel_drag()
+		if frame: status.text = "Drag captured and cancelled. Esc resumes play."
 	preview.visible = frame != null
 	attach.visible = frame != null
 	preview.get_parent().visible = frame != null
 	details.text = "Round %s   /   %s   ·   %s × %s" % [view.get("round","–"),str(view.phase).capitalize(),view.pixels[0],view.pixels[1]]
 	backdrop.show()
 	_place_pin()
-	if not reports.waiting: draft.grab_focus()
+	if reports.waiting: status.text = "Sending to Codex..."
+	else: draft.grab_focus()
 	in_capture = false
 
 func close() -> void:
 	if not backdrop.visible: return
 	draft.release_focus()
 	backdrop.hide()
-	trigger.text = "Codex  ···" if reports.waiting else "F8  ·  Codex"
+	trigger.text = "Sending..." if reports.waiting else "F8  ·  Notes"
 	trigger.show()
 	get_tree().paused = was_paused
 	if is_instance_valid(previous_focus) and previous_focus.is_visible_in_tree(): previous_focus.grab_focus()
@@ -203,12 +207,6 @@ func _place_pin() -> void:
 func _folder() -> void:
 	if DirAccess.make_dir_recursive_absolute(reports.archive) == OK: OS.shell_open(reports.archive)
 
-func _add(speaker: String, message: String) -> void:
-	log_view.push_color(HUD.BRASS if speaker != "You" else Color("#96cdd5"))
-	log_view.add_text(speaker+"\n")
-	log_view.pop()
-	log_view.add_text(message+"\n\n")
-
 func _busy(value: bool) -> void:
 	send.disabled = value
 	save.disabled = value
@@ -216,7 +214,7 @@ func _busy(value: bool) -> void:
 	attach.disabled = value
 
 func submit(to_codex: bool) -> void:
-	if reports.waiting or not backdrop.visible: return
+	if not backdrop.visible or reports.waiting: return
 	var message := draft.text.strip_edges()
 	if message.is_empty() or message.length() > 4000:
 		status.text = "Write a note of 1 to 4,000 characters."
@@ -227,17 +225,28 @@ func submit(to_codex: bool) -> void:
 	if not error.is_empty():
 		status.text = error
 		return
-	_add("You" if to_codex else "Local note",message)
 	draft.clear()
 	if not to_codex:
-		status.text = "Saved locally. Nothing sent."
+		_catalog(message, context, attach.button_pressed, "Saved locally")
+		status.text = "Saved locally. Esc resumes play."
+		draft.grab_focus()
 		return
 	pending = message
-	status.text = "Saved. Waiting for Codex…"
+	pending_view = context
+	pending_image = attach.button_pressed
+	status.text = "Sending to Codex..."
 	_busy(true)
 
+func _catalog(message: String, context: Dictionary, image: bool, delivery: String) -> void:
+	note_count += 1
+	var title := "%d   /   %s   /   Round %s   /   %s" % [note_count, delivery, context.get("round","-"), str(context.phase).capitalize()]
+	if image: title += "   ·   Screenshot"
+	log_view.push_color(HUD.BRASS)
+	log_view.add_text(title + "\n")
+	log_view.pop()
+	log_view.add_text(message + "\n\n")
+
 func _process(delta: float) -> void:
-	if trigger.text == "Drop first" and not get_viewport().gui_is_dragging(): trigger.text = "F8  ·  Codex"
 	if not reports.waiting: return
 	timer -= delta
 	if timer > 0: return
@@ -245,16 +254,15 @@ func _process(delta: float) -> void:
 	var result := reports.poll()
 	if result.is_empty(): return
 	_busy(false)
-	if result.has("reply"):
-		reports.recent.append({"player":pending,"codex":result.reply})
-		if reports.recent.size()>6: reports.recent.pop_front()
-		_add("Codex",result.reply)
-		status.text = "Reply received. Ctrl + Enter to follow up."
-		trigger.text = "Reply  ·  F7"
+	if result.get("received") == true:
+		_catalog(pending, pending_view, pending_image, "Received")
+		status.text = "Received by Codex."
+		trigger.text = "Received   F7"
 	else:
 		draft.text = pending
-		status.text = "Stored on this PC. "+str(result.error)
-		trigger.text = "Retry  ·  F7"
-		_add("No reply",status.text)
+		status.text = "Saved locally. " + str(result.error)
+		trigger.text = "Retry   F7"
 	if backdrop.visible: draft.grab_focus()
 	pending = ""
+	pending_view = {}
+	pending_image = false

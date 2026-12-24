@@ -14,9 +14,9 @@ else for (const id of selected ? [selected] : ids.slice(0,20)) {
     const read=name=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
     const {action,image,message,view,time}=read('note.json');
     const result=fs.existsSync(path.join(dir,'reply.json')) ? read('reply.json') : {};
-    const status=action==='local'?'local':result.reply?'answered':result.error?'failed':'unconfirmed';
+    const status=action==='local'?'local':result.received?'received':result.reply?'answered':result.error?'failed':'unconfirmed';
     const frame=image?path.join(dir,'frame.png'):null;
     console.log(JSON.stringify(selected?{id,time,status,message,view,frame,...result}:
-      {id,time,status,phase:view.phase,round:view.round,image,summary:message.slice(0,140)}));
+      {id,time,status,category:result.category,phase:view.phase,round:view.round,image,summary:message.slice(0,140)}));
   } catch { console.warn('Incomplete report',id) }
 }

@@ -3,6 +3,7 @@ extends RefCounted
 const Board = preload("res://map/board_state.gd")
 const Player = preload("res://map/player_state.gd")
 
+var draft := []
 var order_art := {}
 var cards := {}
 var combat := {}

@@ -3,7 +3,6 @@ extends RefCounted
 # Public match metadata only. Never serialize rules.state or a deck.
 var repo := ""
 var archive := ""
-var recent: Array = []
 var last_dir := ""
 var waiting := false
 var started := 0
@@ -30,12 +29,12 @@ func describe(screen, pixels: Vector2i) -> Dictionary:
 	return result
 
 func record(message: String, view: Dictionary, frame: Image, send: bool) -> String:
-	if waiting: return "Wait for the current reply."
+	if waiting: return "Wait for delivery."
 	var id := "%d-%d-%d" % [int(Time.get_unix_time_from_system()*1000), OS.get_process_id(), Time.get_ticks_usec()]
 	last_dir = archive.path_join(id)
 	if DirAccess.make_dir_recursive_absolute(last_dir) != OK: return "Could not create the report folder."
 	if frame and frame.save_png(last_dir.path_join("frame.png")) != OK: return "Could not save the screenshot."
-	var note := {"message":message, "view":view, "image":frame != null, "recent":recent if send else [],
+	var note := {"message":message, "view":view, "image":frame != null, "recent":[],
 		"action":"send" if send else "local", "time":Time.get_datetime_string_from_system(true)}
 	var file := FileAccess.open(last_dir.path_join("note.json"),FileAccess.WRITE)
 	if not file: return "Could not save the note."
@@ -63,5 +62,7 @@ func poll() -> Dictionary:
 		return {"error":"Bridge timed out. Check Node.js and Codex."}
 	waiting = false
 	var result = JSON.parse_string(FileAccess.get_file_as_string(path))
-	if result is Dictionary and (result.has("reply") or result.has("error")): return result
-	return {"error":"Unreadable reply."}
+	if result is Dictionary:
+		if result.get("received") == true: return {"received":true}
+		if result.has("error"): return {"error":str(result.error)}
+	return {"error":"Missing delivery receipt."}

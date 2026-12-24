@@ -12,6 +12,11 @@ func check(value: bool, detail: String) -> void:
 		failures += 1
 		printerr("FAIL: " + detail)
 
+func stock_bounds(card: MeshInstance3D) -> AABB:
+	var bounds := AABB()
+	for point in card.mesh.get_faces(): bounds = bounds.expand(point)
+	return bounds
+
 func _run() -> void:
 	var app = Shop.instantiate()
 	root.add_child(app)
@@ -20,6 +25,7 @@ func _run() -> void:
 	root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_KEEP
 	root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
 	app._start_map(10)
+	for pick in 4: app.map_screen.rules.pick_draft(pick % 2, 0)
 	map = app.map_screen
 	map.pending_ai = true
 	Motion.preview["animations"] = false
@@ -40,33 +46,92 @@ func _run() -> void:
 		var your: Array = map.hand_meshes[0]
 		var rival: Array = map.hand_meshes[1]
 		check(your.size() == 6 and rival.size() == 6, "full hands remain modeled")
+		for hit in map.card_hits:
+			var shadow = hit.card.get_node_or_null("ContactShadow")
+			check(is_instance_valid(shadow) == map.on_map, "Only tabletop cards receive contact shadows")
+			if is_instance_valid(shadow):
+				check(shadow.mesh == map.board.shadow_plane, "All card sizes share the same shadow mesh")
+				check(shadow.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "Contact cannot cast a second shadow")
+		var supports := []
 		if extent.x >= 900:
 			var size: Vector2 = map.tabletop.card_size
 			var stock = preload("res://card_stock.gd")
-			var stock_scale: Vector3 = your[0].mesh.scale
+			var stock_scale: Vector3 = rival[0].mesh.scale
 			check(is_equal_approx(stock_scale.x, stock_scale.z), "Prints keep their physical aspect ratio")
 			for hit in map.card_hits:
 				var mesh: MeshInstance3D = hit.card
 				if map.field_cards.values().any(func(field): return field.mesh == mesh): continue
+				if your.any(func(order): return order.mesh == mesh): continue
+				if hit.accessibility_name in map.rules.state.players[0].support:
+					var layout = preload("res://map_lab/layout.gd")
+					check(is_equal_approx(mesh.position.y, layout.CONTACT_Y + layout.MAT_THICKNESS), "Support rests on cloth")
+					supports.append(map.table._face_quad(mesh.global_transform))
 				check(mesh.scale.is_equal_approx(stock_scale), "Stock size for %s at %s was %s instead of %s" % [hit.accessibility_name,extent,mesh.scale,stock_scale])
+			check(supports.size() == 5, "All five supports are present")
+			for i in range(1, supports.size()):
+				for edge in [0, 3]:
+					var previous: Vector2 = supports[i-1][1 if edge == 0 else 2]
+					check(supports[i][edge].x > previous.x + 3, "Cloth shows between supports")
+			for seat in 2:
+				var mat: Rect2 = map.location_rects[seat+3]
+				check(not mat.intersects(map.base_badges[seat].get_global_rect()), "Water is off the rug")
+				var margin: float = extent.y - mat.end.y if seat == 0 else mat.position.y
+				check(margin > 0 and margin < extent.y * 0.09, "Rugs leave space for the hands")
+				if seat == 0 and supports.size() == 5:
+					var middle := Rect2(supports[2][0], Vector2.ZERO)
+					for corner in supports[2]: middle = middle.expand(corner)
+					check(middle.get_center().distance_to(mat.get_center()) < 2.0, "Support row is centered on the cloth")
+					check(mat.encloses(middle), "Rug hems clear both ends of the card")
+				# Project both five-card formations even though only one side holds the site.
+				var slots: Array = map.tabletop.slots(1, seat, 5, 5)
+				for i in slots.size():
+					var mesh: MeshInstance3D = map.unit_visuals[map.rules.at(0, 1)[i].id].mesh
+					var pose := mesh.global_transform
+					pose.origin = map.board._card_pose(slots[i], pose.origin.y).origin
+					for corner in map.table._face_quad(pose):
+						var gap: float = mat.position.y - corner.y if seat == 0 else corner.y - mat.end.y
+						check(gap > 2, "Army clears rug at %s for seat %d by %.2f" % [extent, seat, gap])
+			var field_scale: Vector3 = map.field_cards[1].mesh.scale / stock_scale
+			check(absf(field_scale.x - 2.0) < 0.02 and absf(field_scale.z - 1.0) < 0.02, "A battlefield fits two cards")
 			for site in map.order_tops:
 				var entry: Dictionary = map.order_tops[site]
 				var depth: int = map.rules.state.board.stacks[site].size()
-				var expected: float = map.tabletop.origin.y + (depth - 0.5) * stock.CARD_THICKNESS + depth * 0.001
-				check(is_equal_approx(entry.mesh.position.y, expected), "Orders sit on the paper one card thickness apart")
+				var tile = preload("res://map/tile_stock.gd")
+				var expected: float = map.tabletop.origin.y + tile.FIELD_THICKNESS + 0.001 + depth * (tile.CARD_THICKNESS + 0.001) - tile.FACE_Y
+				check(is_equal_approx(entry.mesh.position.y, expected), "Orders rest on the tile")
+				var field_mesh: MeshInstance3D = map.field_cards[site].mesh
+				# Godot pads flat surface bounds. Measure the print planes directly.
+				var box := stock_bounds(field_mesh)
+				check(is_equal_approx(box.size.y, 0.052), "Battlefield has thin board stock")
+				var linen: Texture2D = field_mesh.get_surface_override_material(0).get_shader_parameter("linen")
+				check(linen != null and linen == field_mesh.get_surface_override_material(1).get_shader_parameter("linen"), "Both sides use shared linen")
+				check(is_equal_approx(field_mesh.position.y + box.position.y, map.tabletop.origin.y + 0.001), "Tile sits on paper")
+				var top := field_mesh.position.y + box.end.y
+				for piece in map.order_meshes[site]:
+					var body := stock_bounds(piece)
+					check(is_equal_approx(piece.position.y + body.position.y, top + 0.001), "Stack layers meet without clipping")
+					top = piece.position.y + body.end.y
 			for item in map.content.find_children("*", "Button", true, false):
 				check(not item.text.begins_with("Rival ·") and not item.text.begins_with("You ·"), "Order cards have no label plates")
 			check(map.on_map and map.tabletop.point(Vector2(800, 24)).y < 1 and map.tabletop.point(Vector2(800, 876)).y > extent.y - 1, "Parchment reaches the top and bottom")
-			for entry in your + rival:
-				check(entry.rect.size.is_equal_approx(size), "Hand orders share the unit size")
+			for entry in your:
+				check(entry.rect.size.y > size.y and entry.mesh.scale.x > stock_scale.x, "Planning hand is larger than stock")
 			for entry in map.unit_visuals.values():
 				check(entry.rect.size.is_equal_approx(size), "Deck and battlefield units share a size")
 			for location in 5:
-				check(map._order_slot(location, 3).size.is_equal_approx(size), "Placed orders keep the hand size")
+				check(map._order_slot(location, 3).size.is_equal_approx(size), "Placed orders settle to board size")
 			for entry in map._unit_slots(map._field_unit_area(0), 5):
 				check(entry.size.is_equal_approx(size), "Staged units keep their size")
-		for entry in your:
-			check(entry.rect.end.y < map.rendered_size.y, "player hands fit above the bottom edge")
+		if map.on_map:
+			var middle: float = (your.front().rect.get_center().x + your.back().rect.get_center().x) * 0.5
+			check(absf(middle - extent.x * 0.5) < 2.0, "Planning hand is centered on the player")
+			for entry in your:
+				var corners: PackedVector2Array = map.table._face_quad(entry.mesh.global_transform)
+				check(maxf(corners[0].y, corners[1].y) < extent.y - entry.rect.size.y * 0.10, "Each title is exposed")
+				check(maxf(corners[2].y, corners[3].y) <= extent.y, "Entire planning hand fits on screen")
+		else:
+			for entry in your:
+				check(entry.rect.end.y < map.rendered_size.y, "Compact hand fits above the bottom edge")
 		for entry in rival:
 			check(entry.rect.position.y < 0 and entry.rect.end.y > 0 and entry.rect.end.y < entry.rect.size.y * 0.52, "rival cards are cropped behind the top edge")
 		var controls := []

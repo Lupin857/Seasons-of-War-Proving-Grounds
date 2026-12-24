@@ -2,7 +2,7 @@ extends RefCounted
 
 const Config = preload("res://map/config.gd")
 
-enum Removal { DISCARD, OVERFLOW, BATTLE }
+enum Removal { DISCARD, OVERFLOW, BATTLE, SALE }
 
 var fields := []
 var stacks := [[], [], [], [], []]
@@ -39,11 +39,11 @@ func remove_unit(seat: int, unit: Dictionary, reason: Removal) -> void:
 	var player: Dictionary = players[seat]
 	player.units.erase(unit)
 	player.recover.erase(unit)
-	if reason != Removal.DISCARD and unit.name != "Drifter":
+	if reason not in [Removal.DISCARD, Removal.SALE] and unit.name != "Drifter":
 		if reason == Removal.BATTLE and "Infirmary Tent" in player.support and at(seat, Config.BASES[seat]).size() < Config.CAP:
 			unit.at = Config.BASES[seat]
 			player.units.append(unit)
 		else: player.recover.append(unit)
 	else:
-		if unit.name != "Drifter": player.discard.append(unit.name)
+		if reason != Removal.SALE and unit.name != "Drifter": player.discard.append(unit.name)
 		player.gear.append_array(preload("res://map/equipment.gd").items(unit))

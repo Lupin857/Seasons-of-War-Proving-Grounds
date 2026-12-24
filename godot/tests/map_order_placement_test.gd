@@ -6,6 +6,7 @@ const RIVAL_BASE := 4
 var failures := 0
 
 func _initialize() -> void:
+	test_produce_destinations()
 	test_mobilize_on_field()
 	test_mobilize_on_rival_base()
 	test_no_mobilize_left()
@@ -13,12 +14,26 @@ func _initialize() -> void:
 	test_out_of_turn_order()
 	test_preview_leaves_planning_unchanged()
 	if failures == 0:
-		print("PASS: all six Map order placement tests")
+		print("PASS: all seven Map order placement tests")
 	quit(1 if failures else 0)
+
+func test_produce_destinations() -> void:
+	for seat in 2:
+		for destination in [-1, 0, 1, 2, 3, 4, 5]:
+			var rules := Rules.new(10, 72173, false)
+			rules.state.active = seat
+			var expected: bool = destination in [0, 1, 2, Rules.BASES[seat]]
+			var before := planning_snapshot(rules)
+			check(rules.can_place_order(seat, "Produce", destination) == expected, "Produce preview %d at %d" % [seat, destination])
+			check(rules.place_order(seat, "Produce", destination) == expected, "Produce placement %d at %d" % [seat, destination])
+			if expected:
+				check(rules.state.board.stacks[destination].back().action == "Produce", "Produce lands on the chosen stack")
+			else:
+				check(planning_snapshot(rules) == before, "Rejected Produce preserves planning")
 
 func test_mobilize_on_field() -> void:
 	# Arrange a fresh match with a fixed seed.
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 
 	# Act once.
 	var accepted := rules.place_order(0, "Mobilize", PIPE_SPIGOT)
@@ -31,21 +46,21 @@ func test_mobilize_on_field() -> void:
 	check(rules.state.active == 1, "The rival should act next")
 
 func test_mobilize_on_rival_base() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	expect_rejection(rules, RIVAL_BASE, "Rival base")
 
 func test_no_mobilize_left() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	rules.state.players[0].orders.Mobilize = 0
 	expect_rejection(rules, PIPE_SPIGOT, "Empty Mobilize supply")
 
 func test_during_battle() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	rules.state.phase = "battle"
 	expect_rejection(rules, PIPE_SPIGOT, "Battle phase")
 
 func test_out_of_turn_order() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	rules.state.active = 1
 	var before := planning_snapshot(rules)
 	check(rules.can_place_order(1, "Mobilize", PIPE_SPIGOT), "The rival can make this move")
@@ -60,7 +75,7 @@ func test_out_of_turn_order() -> void:
 	check(planning_snapshot(rules) == before, "An out-of-turn request must leave planning unchanged")
 
 func test_preview_leaves_planning_unchanged() -> void:
-	var rules := Rules.new(10, 72173)
+	var rules := Rules.new(10, 72173, false)
 	var before := planning_snapshot(rules)
 	check(rules.can_place_order(0, "Mobilize", PIPE_SPIGOT), "Field should be a legal destination")
 	check(not rules.can_place_order(0, "Mobilize", RIVAL_BASE), "Rival base should be illegal")

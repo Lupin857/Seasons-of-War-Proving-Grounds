@@ -14,6 +14,9 @@ var data: Dictionary
 var span: Vector2
 
 static func make(parent: Node, what: String, size: Vector2, info: Dictionary, density: float) -> ViewportTexture:
+	return make_sheet(parent, what, size, info, density).get_texture()
+
+static func make_sheet(parent: Node, what: String, size: Vector2, info: Dictionary, density: float) -> SubViewport:
 	var sheet := SubViewport.new()
 	sheet.size = Vector2i((density * size).round())
 	sheet.disable_3d = true
@@ -24,7 +27,7 @@ static func make(parent: Node, what: String, size: Vector2, info: Dictionary, de
 	ink.span = size
 	ink.scale = Vector2(sheet.size) / size
 	ink.data = info
-	if what == "board":
+	if what in ["board", "mat"]:
 		var mask := ShaderMaterial.new()
 		mask.shader = Shader.new()
 		# Hide the white background at the torn and stitched edges in the renderer.
@@ -39,17 +42,26 @@ static func make(parent: Node, what: String, size: Vector2, info: Dictionary, de
 					float edge = min(min(UV.x, 1.0 - UV.x), min(UV.y, 1.0 - UV.y));
 					float cutoff = mix(0.70, 0.91, smoothstep(0.04, 0.08, edge));
 					COLOR.a *= 1.0 - smoothstep(cutoff, cutoff + 0.08, white);
+					// The white matte tapers through gray before reaching the
+					// torn paper. Keep the warm fibers even where they're bright.
+					// Mats use the wide (3:1 or wider) format in surfaces.gd.
+					if (TEXTURE_PIXEL_SIZE.y < 3.0 * TEXTURE_PIXEL_SIZE.x) {
+						float chroma = max(src.r, max(src.g, src.b)) - white;
+						float matte = smoothstep(0.25, 0.45, white) * (1.0 - smoothstep(0.04, 0.15, chroma));
+						COLOR.a *= 1.0 - matte * (1.0 - smoothstep(0.09, 0.14, edge));
+					}
 				}
 			}
 		"""
 		ink.material = mask
 	sheet.add_child(ink)
 	parent.add_child(sheet)
-	return sheet.get_texture()
+	return sheet
 
 func _draw() -> void:
 	match role:
 		"board": _board()
+		"mat": draw_texture_rect(data.cloth, Rect2(Vector2.ZERO, span), false)
 		"flag": _flag(data.seat)
 		"slot":
 			var edge := StyleBoxFlat.new()
@@ -64,16 +76,6 @@ func _words(value: String, at: Vector2, px: int, color: Color, width: float, fon
 		px -= 1
 	var baseline := at + Vector2(-width * 0.5, (font.get_ascent(px) - font.get_descent(px)) * 0.5)
 	draw_string(font, baseline, value, HORIZONTAL_ALIGNMENT_CENTER, width + 0.5, px, color)
-
-func _box(r: Rect2, color: Color, radius := 4, shadow := 0) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(radius)
-	if shadow:
-		style.shadow_size = shadow
-		style.shadow_offset = Vector2(1, shadow * 0.48)
-		style.shadow_color = Color("#230f02aa")
-	draw_style_box(style, r)
 
 func _stud(p: Vector2, radius := 4.0) -> void:
 	draw_circle(p + Vector2(0, 1), radius + 1, INK, true, -1, true)
@@ -92,17 +94,15 @@ func _route(a: Vector2, b: Vector2, bend: float) -> void:
 func _board() -> void:
 	draw_texture_rect(data.paper, Rect2(Vector2(0, -18), span + Vector2(0, 36)), false)
 	for index in 2:
-		_route(L.field(index) + Vector2(165, 0), L.field(index + 1) - Vector2(165, 0), 0)
+		var edge := Vector2(L.FIELD.x * 0.5 + 6, 0)
+		_route(L.field(index) + edge, L.field(index + 1) - edge, 0)
 	for seat in 2:
 		var side := 1 if seat == 0 else -1
 		var home := L.base(seat)
 		for site in Config.BASE_NEIGHBORS:
 			var dx: int = site - 1
 			_route(home + Vector2(dx * 300, -side * 67),
-				L.field(site) + Vector2(dx * 125, side * 96), dx * 78)
-		var mat := L.rect(home, L.MAT)
-		_box(mat.grow(-7), INK, 6, 14)
-		draw_texture_rect(data.mats[seat], mat, false)
+				L.field(site) + Vector2(dx * L.FIELD.x * 0.4, side * L.FIELD.y * 0.4), dx * 78)
 	_compass(Vector2(147, 443))
 
 func _compass(center: Vector2) -> void:

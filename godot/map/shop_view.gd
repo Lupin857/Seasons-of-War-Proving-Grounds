@@ -63,9 +63,9 @@ static func _group(screen, area: Rect2, title: String, start: int, count: int, s
 		var tint := Color.WHITE if legal or not market.ready() else Color("#aba59b")
 		var mesh: MeshInstance3D = screen.board.place_card(rect, card.art, 0.14, tint)
 		screen.shop_sources[index] = {"rect": rect, "mesh": mesh}
-		var hit = screen._physical_hit(screen.content, rect, mesh, screen._open_inspector.bind(card.name, card.text, card.art, mesh, index))
-		hit.tooltip_text = "%s · %d water" % [card.name, price]
-		hit.accessibility_name = hit.tooltip_text
+		var hit = screen._physical_hit(screen.content, rect, mesh, screen._buy.bind(index) if legal else func(): pass)
+		hit.accessibility_name = "%s · %d water" % [card.name, price]
+		screen.hover_preview.register(hit, mesh, RATIO, card.art)
 		screen._hover_card(hit, mesh)
 		if legal: screen._drag(hit, {"kind": "purchase", "index": index}, mesh)
 		var text := "%d water" % price if width >= 61 else str(price)
@@ -87,6 +87,7 @@ static func _actions(screen, viewport: Vector2, market) -> void:
 			var caption := "%d-cost" % cost if compact else "Draw %d-cost units" % cost
 			var draw = screen.button(bar, caption, screen._draw_units.bind(cost))
 			draw.name = "Draw%d" % cost
+			_sale_deck(screen,draw,cost)
 			draw.disabled = not market.can_draw(cost)
 			draw.tooltip_text = "%d left in this deck" % market.unit_decks[cost - 1].size()
 			Hud.apply(draw, "surface", true)
@@ -97,14 +98,19 @@ static func _actions(screen, viewport: Vector2, market) -> void:
 		budget.add_theme_color_override("font_color", Color("#99dfff"))
 		budget.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		budget.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if not market.workshop and market.fence_offers.is_empty():
-		var sell = screen.button(bar, "Sell +1", func(): pass)
-		Hud.apply(sell, "surface", true)
-		sell.tooltip_text = "Drag a unit from your base or recovery pile here to sell."
-		sell.set_drag_forwarding(Callable(), func(_p, value): return value is Dictionary and value.kind == "sale",
-			func(_p, value): screen._sell(value.id, sell.get_global_rect()))
+		if market.can_sell():
+			for cost in range(1,4):
+				var deck = screen.button(bar,"%d" % cost if compact else "%d-cost deck" % cost,func(): pass)
+				Hud.apply(deck,"surface",true)
+				deck.tooltip_text = "Drag a matching unit here to sell for +1 Water."
+				_sale_deck(screen,deck,cost)
 	if not market.fence_offers.is_empty():
 		Hud.apply(screen.button(bar, "Pass offer", screen._skip_fence), "primary", true)
 	else:
 		var finish = screen.button(bar, "Finish" if compact else "Finish Shop", screen._finish_order)
 		Hud.apply(finish, "primary", true)
+
+static func _sale_deck(screen, deck: Button, cost: int) -> void:
+	deck.set_drag_forwarding(Callable(),
+		func(_p,value): return value is Dictionary and value.kind == "sale" and screen.rules.sale_cost(value.id) == cost,
+		func(_p,value): screen._sell(value.id,deck.get_global_rect(),cost))

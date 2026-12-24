@@ -3,6 +3,7 @@ extends ColorRect
 const GameMotion = preload("res://game_motion.gd")
 const CardPrint = preload("res://card_print_view.gd")
 const Hud = preload("res://game_hud_style.gd")
+const Stock = preload("res://card_stock.gd")
 
 
 signal dismissed
@@ -37,6 +38,9 @@ var controls: Array[Control] = []
 var has_art: = true
 var ready_to_layout: = false
 var face_aspect: = ASPECT
+var physical_card: MeshInstance3D
+var saved_shadows: GeometryInstance3D.ShadowCastingSetting
+var saved_overlays := {}
 
 func display(board, origin: Dictionary, title: String, description: String, art_path: String, options: Array, notes: Array, glossary: Dictionary):
 	table = board
@@ -47,12 +51,27 @@ func display(board, origin: Dictionary, title: String, description: String, art_
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	color = Color(DIM, 0)
 	add_child(face)
-	face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	has_art = art_path != "" and ResourceLoader.exists(art_path)
-	face.texture = load(art_path) if origin.get("use_provided_art", false) and has_art else CardPrint.texture(title, true)
-	face.material = CardPrint.reading_material()
-	var tex_size: = face.texture.get_size()
-	face.uv = _quad(Rect2(Vector2.ZERO, tex_size))
+	if origin.get("physical", false) and is_instance_valid(origin.get("node")):
+		physical_card = origin.node
+		face.hide()
+		material = ShaderMaterial.new()
+		material.shader = preload("res://inspection_dim.gdshader")
+		saved_shadows = physical_card.cast_shadow
+		physical_card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		table._show_hover(null)
+		table._stop_card_motion(physical_card)
+		# A HUD label would otherwise draw over the lifted 3D print.
+		for overlay in origin.get("overlays", []):
+			if is_instance_valid(overlay):
+				saved_overlays[overlay] = overlay.modulate
+				overlay.modulate.a = 0.0
+	else:
+		face.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		face.texture = load(art_path) if origin.get("use_provided_art", false) and has_art else CardPrint.texture(title, true)
+		face.material = CardPrint.reading_material()
+		var tex_size: = face.texture.get_size()
+		face.uv = _quad(Rect2(Vector2.ZERO, tex_size))
 
 	add_child(side)
 	side.add_theme_stylebox_override("panel", Hud.band(16, 12))
@@ -124,7 +143,7 @@ func display(board, origin: Dictionary, title: String, description: String, art_
 	home = source.get("quad", PackedVector2Array())
 	if home.size() != 4:
 		home = reading.duplicate()
-	if is_instance_valid(source.get("node")):
+	if not physical_card and is_instance_valid(source.get("node")):
 		table.park_inspection_source(source.node, source.rest_pose)
 	close_button.grab_focus()
 	_start_tween()
@@ -196,7 +215,7 @@ func _resized():
 	_layout()
 	if not dragging:
 		_stop_tween()
-		face.polygon = reading
+		_position_face(reading)
 		color = DIM
 		side.modulate.a = 1
 
@@ -208,7 +227,35 @@ func _start_tween():
 	tween = GameMotion.tween(self)
 	tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
-func _animate_quad(from: PackedVector2Array, to: PackedVector2Array, seconds: float):
+func _reading_pose(q: PackedVector2Array) -> Transform3D:
+	# Project onto a plane between the camera and the source. The front
+	# surface, not the middle of the stock, should align with the target.
+	var cam: Camera3D = table.cam
+	var view := cam.global_basis
+	var depth: float = view.z.dot(cam.global_position - source.rest_pose.origin) * 0.48
+	var center := cam.project_position(_center(q), depth)
+	var width := cam.project_position(q[0], depth).distance_to(cam.project_position(q[1], depth))
+	var height := cam.project_position(q[0], depth).distance_to(cam.project_position(q[3], depth))
+	var basis := Basis(view.x * (width / Stock.FACE_SIZE.x), view.z, -view.y * (height / Stock.FACE_SIZE.y))
+	return Transform3D(basis, center - view.z * (Stock.CARD_THICKNESS * 0.5))
+
+func _set_pose(pose: Transform3D) -> void:
+	if not is_instance_valid(physical_card): return
+	physical_card.global_transform = pose
+	face.polygon = table._face_quad(pose)
+	material.set_shader_parameter("corners", face.polygon)
+
+func _position_face(q: PackedVector2Array) -> void:
+	if is_instance_valid(physical_card): _set_pose(_reading_pose(q))
+	else: face.polygon = q
+
+func _animate_quad(from: PackedVector2Array, to: PackedVector2Array, seconds: float, returning := false):
+	if is_instance_valid(physical_card):
+		var before := physical_card.global_transform
+		var after: Transform3D = source.rest_pose if returning else _reading_pose(to)
+		_set_pose(before)
+		tween.tween_method(func(t: float): _set_pose(before.interpolate_with(after, t)), 0.0, 1.0, seconds)
+		return
 	face.polygon = from
 	tween.tween_method(func(t: float):
 		var q = PackedVector2Array()
@@ -224,7 +271,7 @@ func close_animated():
 		home = table._face_quad(source.rest_pose)
 	pressing = false
 	_start_tween()
-	_animate_quad(face.polygon,home,CLOSE_TIME)
+	_animate_quad(face.polygon,home,CLOSE_TIME,true)
 	tween.parallel().tween_property(self,"color",Color(DIM,0),CLOSE_TIME)
 	tween.parallel().tween_property(side,"modulate:a",0.0,0.14)
 	tween.tween_callback(func(): dismissed.emit())
@@ -232,10 +279,21 @@ func close_animated():
 func release_source():
 	_targets(false)
 	if tween and tween.is_valid(): tween.kill()
+	for overlay in saved_overlays:
+		if is_instance_valid(overlay): overlay.modulate = saved_overlays[overlay]
+	saved_overlays.clear()
+	if is_instance_valid(physical_card):
+		physical_card.cast_shadow = saved_shadows
+		physical_card = null
 	if is_instance_valid(source.get("node")):
 		table.restore_inspection_source(source.node,source.rest_pose)
 
 func _targets(show_guides: bool):
+	# Bring the destination labels back while aiming a purchase.
+	if not moves.is_empty():
+		for overlay in saved_overlays:
+			if is_instance_valid(overlay):
+				overlay.modulate.a = saved_overlays[overlay].a if show_guides else 0.0
 	if table.has_method("inspection_targets"):
 		table.inspection_targets(show_guides,moves.any(func(a): return a.enabled and a.kind=="buy"),moves.any(func(a): return a.enabled and a.kind in ["sell","transfer"]))
 
@@ -325,7 +383,7 @@ func _input(event: InputEvent):
 		var q: = PackedVector2Array()
 		for i in 4:
 			q.append((drag_start_quad[i] + point - start).lerp(target[i], progress))
-		face.polygon = q
+		_position_face(q)
 		color = Color(DIM, lerpf(DIM.a, 0.12, progress))
 		side.modulate.a = 1.0 - progress
 		return
