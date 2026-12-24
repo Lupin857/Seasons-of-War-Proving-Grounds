@@ -79,6 +79,8 @@ func run():
 	table.name = "Table"
 	app.add_child(table)
 	root.add_child(app)
+	app._leave_mode_picker()
+	app._open_table()
 	await tick(4)
 	await settle()
 	await fresh()

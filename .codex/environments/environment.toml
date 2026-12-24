@@ -1,0 +1,25 @@
+version = 1
+name = "Oasis"
+
+[setup]
+script = ""
+
+[[actions]]
+name = "Play Map"
+icon = "run"
+command = '.\Playtest-Oasis.cmd'
+
+[[actions]]
+name = "Build Map playtest"
+icon = "run"
+command = 'powershell.exe -NoProfile -File .\tools\build-playtest.ps1'
+
+[[actions]]
+name = "Review playtest notes"
+icon = "run"
+command = "node tools/playtest-inbox.cjs"
+
+[[actions]]
+name = "Test feedback bridge"
+icon = "test"
+command = "node --test tools/playtest.test.cjs"

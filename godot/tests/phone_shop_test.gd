@@ -40,6 +40,8 @@ func run():
 	board.name="Table"
 	shop.add_child(board)
 	root.add_child(shop)
+	shop._leave_mode_picker()
+	shop._open_saved_phase()
 	await create_timer(2.8).timeout
 	var market=shop.phone_shop
 	check(is_instance_valid(market) and market.visible,"360×640 window displays compact Shop")
