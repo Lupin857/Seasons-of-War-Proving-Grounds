@@ -2,6 +2,7 @@ extends RefCounted
 
 # The tabletop only supplies geometry and scenery. MapScreen owns all input,
 # the inspector, the AI, game commands, transitions and the physical cards.
+const Bowl = preload("res://map/water_bowl.gd")
 const Hud = preload("res://game_hud_style.gd")
 const L = preload("res://map_lab/layout.gd")
 const Ink = preload("res://map_lab/printing.gd")
@@ -15,6 +16,8 @@ var blank_slot: Texture2D
 var sheet: SubViewport
 var paper_scale := Vector2.ONE
 var flags := {}
+var bowls := {}
+var bowl_areas := {}
 var order_corners := [1, 1, 1]
 var rugs: Array[Texture2D] = []
 var layers := {}
@@ -39,6 +42,8 @@ func rect(at: Vector2, extent: Vector2) -> Rect2:
 	return L.rect(point(at), Vector2(width, height))
 
 func begin(screen) -> void:
+	bowls.clear()
+	bowl_areas.clear()
 	cam = screen.table.cam
 	# One formation can occupy a field. Anchor the top opposite it. An
 	# unoccupied neighbor leaves space to continue the same fan direction.
@@ -172,30 +177,34 @@ func base(screen, seat: int) -> void:
 		zone.tooltip_text = "Fresh units" if fresh else "Defeated units"
 		zone.accessibility_name = zone.tooltip_text
 		zone.mouse_filter = Control.MOUSE_FILTER_PASS
-	# Keep the resource flight target and support ordering off the cloth.
-	var mat: Rect2 = screen.location_rects[seat+3]
-	var water := Rect2(mat.end.x + 12, mat.get_center().y - 20, 74, 40)
-	if seat == 0 and screen.rules.state.phase in ["move", "produce_move"]:
-		# Movement controls occupy the right margin.
-		water.position = Vector2(12, screen.rendered_size.y - 46)
-	var badge: Button = screen._plate_button(screen.content, str(player.water), water, func(): pass)
-	badge.tooltip_text = "Water"
-	badge.accessibility_name = "Water"
-	Hud.icon(badge, "water")
-	badge.add_theme_constant_override("icon_max_width", 22)
-	badge.add_theme_font_size_override("font_size", 20)
+	# Equal offsets from the two screen edges, independent of camera perspective.
+	var viewport: Vector2 = screen.rendered_size
+	var unit := minf(viewport.x / L.SIZE.x, viewport.y / L.SIZE.y)
+	var bowl_center := Vector2(viewport.x * 0.5 + 535 * unit, viewport.y * (740.0 if seat == 0 else 160.0) / L.SIZE.y)
+	var bowl_rect := L.rect(bowl_center, Vector2.ONE * 98 * unit)
+	bowl_areas[seat] = bowl_rect
+	var plane: Dictionary = screen.board.plane_rect(bowl_rect, L.PAPER_Y)
+	var bowl := Bowl.make(plane.span.x, player.water)
+	screen.board.root.add_child(bowl)
+	bowl.position = plane.origin
+	bowls[seat] = bowl
+	# A small count on the lip stays exact even above the physical token cap.
+	var badge: Button = screen._plate_button(screen.content, str(player.water), bowl_rect, screen._holdings.bind(seat))
+	badge.tooltip_text = "Water / Holdings"
+	badge.accessibility_name = "Water and holdings"
+	badge.flat = true
+	for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
+		badge.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	badge.add_theme_font_size_override("font_size", clampi(roundi(19 * unit), 14, 23))
+	badge.add_theme_color_override("font_outline_color", Color("#241308"))
+	badge.add_theme_constant_override("outline_size", 6)
+	var padding := StyleBoxEmpty.new()
+	padding.content_margin_top = bowl_rect.size.y * 0.64
+	for state in ["normal","hover","pressed","hover_pressed"]:
+		badge.add_theme_stylebox_override(state, padding)
 	screen.base_badges[seat] = badge
-	screen._location_receiver(badge, seat+3)
-	var holdings: Button = screen._plate_button(screen.content, "", Rect2(water.end.x + 4, water.position.y, 40, 40), screen._holdings.bind(seat))
-	holdings.tooltip_text = "Holdings"
-	holdings.accessibility_name = "Holdings"
-	Hud.icon(holdings, "holdings")
-	holdings.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	holdings.add_theme_constant_override("icon_max_width", 23)
-	screen._location_receiver(holdings, seat+3)
 	if screen.rules.state.phase in ["shop","draft"]:
-		badge.hide()
-		holdings.hide()
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for i in player.support.size():
 		var card: Dictionary = screen.rules.state.cards[player.support[i]]
 		var area := card_rect(L.support(seat,i,player.support.size()))

@@ -75,6 +75,11 @@ func _run() -> void:
 			for seat in 2:
 				var mat: Rect2 = map.location_rects[seat+3]
 				check(not mat.intersects(map.base_badges[seat].get_global_rect()), "Water is off the rug")
+				var bowl: Rect2 = map.tabletop.bowl_areas[seat]
+				var other: Rect2 = map.tabletop.bowl_areas[1 - seat]
+				check(bowl.position.x > mat.end.x and bowl.end.x < extent.x, "Bowl stays on the right of the rug")
+				check(is_equal_approx(bowl.get_center().x, other.get_center().x) and is_equal_approx(bowl.get_center().y + other.get_center().y, extent.y), "Bowls mirror vertically")
+				check(map.tabletop.bowls[seat].get_child_count() == 1 + mini(28, map.rules.state.players[seat].water), "Bowl contains the correct Water")
 				var margin: float = extent.y - mat.end.y if seat == 0 else mat.position.y
 				check(margin > 0 and margin < extent.y * 0.09, "Rugs leave space for the hands")
 				if seat == 0 and supports.size() == 5:

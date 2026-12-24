@@ -56,6 +56,8 @@ Each player starts with 2 Water. Players alternate free picks from four units dr
 
 [Market](market.gd) owns the shuffled decks, public row and temporary hand. [Shop rules](shop_rules.gd) checks prices, space, replacements and payment. [Merchant view](merchant_view.gd) presents the desktop tray and hand. [Shop view](shop_view.gd) provides compact controls. Both AI and human players call the same draw and buy commands.
 
+On desktop, the blue gems under each deck show the unit price. The tray bell ends shopping. The bowls show Water and the counts remain exact above 28 tokens. The screen displays payment and card rewards separately after a successful purchase. See [payment tests](../tests/map_payment_test.gd).
+
 During Shop, drag an eligible Base or recovery unit to its matching cost deck. A valid sale returns the unit to the bottom and awards 1 Water. Cancelled or wrong-deck drops leave the match unchanged. See the [sale tests](../tests/map_sale_test.gd). Adjust desktop motion in **F6 → Shop**.
 
 ```mermaid

@@ -2,11 +2,11 @@
 
 ## During a match
 
-On desktop, gold marks available actions and turquoise marks legal destinations. Try sweeping across the hand, reversing direction, then dragging an order onto a field. Escape should return it without spending the order. Only exposed local orders should glow during resolution.
+On desktop, gold marks available actions and legal destinations. Hovering brightens the gold. Try sweeping across the hand, reversing direction, then dragging an order onto a field. Escape should return it without spending the order. Only exposed local orders should glow while you choose. A revealed order stays lit and flies offscreen toward its owner.
 
 In **F6 → Selection FX**, tune the rim, sand and execution flash. In **Card Motion**, tune hand response, tilt, target pull, landing and reflections. Target pull affects the card's appearance only. The pointer decides where you drop. Each of these tabs copies and resets independently. Copy both before restarting if you change both.
 
-In Map, hover a visible card or your own exposed face-down card to preview it. Click a planning order to select a destination or drag it directly. Clicking a legal shop offer buys it. Clicking an available top order resolves it. Order stacks have no separate inspector.
+In Map, hover a visible card or your own exposed face-down card to preview it. Click a planning order to select a destination or drag it directly. On desktop, count the blue gems below each unit deck to see its price. Drag a glowing offer to its destination to buy it and ring the bell to finish. The two bowls stay on screen-right. A purchase deducts the full current price before card rewards appear. For example, Ration Line returns 1 Water after you pay 3 for a unit. Clicking an available top order resolves it. Order stacks have no separate inspector.
 
 Press **F6** to adjust the Mirage preview. Drag the heading to move the panel. **Copy settings** copies the six timings in milliseconds, the preview tilt multiplier, the preview gap in pixels and the tabletop tilt in degrees. The preview starts 24 pixels from the hovered card, toward the center. It stays on that side while space allows and crossfades for 100 ms when it must switch. Moving away fades it out over 500 ms. Opening a pile clears it immediately. Move the pointer to preview a card in the open pile. Set Tabletop tilt to zero to disable the physical card tilt independently. Paste the settings into your feedback before restarting, since changes last only for the current Map screen.
 

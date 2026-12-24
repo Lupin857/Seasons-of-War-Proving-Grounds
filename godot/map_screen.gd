@@ -281,9 +281,13 @@ func render(prepare_motion: = false, preserve_fan: = false) -> void :
 				decision.size = Vector2(minf(dock_rect.size.x - 8, 505.0), 108.0)
 				if on_map:
 					var mat: Rect2 = location_rects[Rules.BASES[0]]
-					decision.size.x = minf(410.0, viewport.x - mat.end.x - 22.0)
+					var bowl: Rect2 = tabletop.bowl_areas[0]
+					decision.size.x = minf(410.0, viewport.x - bowl.end.x - 22.0)
+					if decision.size.x < 195.0:
+						decision.size.x = minf(315.0, viewport.x - mat.end.x - 22.0)
 					panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 					decision.position = Vector2(viewport.x - decision.size.x - 12, viewport.y - decision.size.y - 10)
+					if decision.intersects(bowl): decision.position.y = bowl.position.y - decision.size.y - 12
 				elif rules.state.phase == "move":
 					var field_at: Rect2 = location_rects[rules.state.order.at]
 					decision.position.x = clampf(field_at.get_center().x - decision.size.x * 0.5, dock_rect.position.x, dock_rect.end.x - decision.size.x)
@@ -310,7 +314,7 @@ func _decision_panel(hand: Rect2) -> void :
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_theme_stylebox_override("panel", _style(Color("#211e18e4"), Color.TRANSPARENT, 5))
-	var y := get_viewport_rect().size.y - 31.0 if rules.state.phase == "planning" else hand.position.y + 32
+	var y := get_viewport_rect().size.y - 31.0 if on_map or rules.state.phase == "planning" else hand.position.y + 32
 	_at_rect(content, panel, Rect2(hand.get_center().x - width * 0.5, y, width, 30))
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -690,7 +694,13 @@ func _reveal_order(location: int) -> void :
 		await board.turn_card(card, Quaternion.IDENTITY)
 		var dismiss := Motion.tween(self)
 		dismiss.tween_interval(1.0)
-		board.fly_card(dismiss, card, rest.rect, rest.height + 0.09, 0.27, 0.18, 0.0, rest.mesh.rotation)
+		if on_map:
+			var exit_size := card_height * Vector2(UNIT_RATIO, 1.0)
+			var edge := viewport.y + 50.0 if seat == 0 else -exit_size.y - 50.0
+			var exit_rect := Rect2(Vector2((viewport.x - exit_size.x) * 0.5, edge), exit_size)
+			board.fly_card(dismiss, card, exit_rect, 0.87, 0.36, 0.23, 0.0, Vector3.ZERO, false)
+		else:
+			board.fly_card(dismiss, card, rest.rect, rest.height + 0.09, 0.27, 0.18, 0.0, rest.mesh.rotation)
 		await dismiss.finished
 		blocker.queue_free()
 		card.queue_free()
@@ -711,19 +721,42 @@ func _reveal_order(location: int) -> void :
 	resolving_motion = false
 	render()
 
+# Only the visible tokens and counter are staged. Rules have already settled payment.
+func _display_water(seat: int, amount: int) -> void:
+	base_badges[seat].text = _base_heading(seat, amount)
+	if not on_map: return
+	var bowl: MeshInstance3D = tabletop.bowls[seat]
+	bowl.material_override.set_shader_parameter("occupied", clampi(amount, 0, Tabletop.Bowl.LAYER.size()))
+	for token in bowl.get_children():
+		if token.name.begins_with("Water"):
+			token.visible = str(token.name).trim_prefix("Water").to_int() <= amount
+
+func _water_change(words: String, color: Color, side: int) -> void:
+	var chip := label(content, words, 18)
+	_ink(chip)
+	chip.modulate = color
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var area: Rect2 = tabletop.bowl_areas[0]
+	var extent := chip.get_minimum_size()
+	chip.position = Vector2(clampf(area.get_center().x + side * 18 - extent.x * 0.5, 0, rendered_size.x - extent.x), area.position.y - extent.y)
+	var motion := chip.create_tween()
+	motion.tween_property(chip, "position:y", chip.position.y - 32, 0.72).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	motion.parallel().tween_property(chip, "modulate:a", 0.0, 0.27).set_delay(0.45)
+	motion.tween_callback(chip.queue_free)
+
 func _animate_production(seat: int, before: int, field_water: bool) -> void :
 	var updated: int = rules.state.players[seat].water
 	var base: Button = base_badges[seat]
 	var base_center := base.get_global_rect().get_center()
-	base.text = _base_heading(seat, before)
+	_display_water(seat, before)
 	if field_water:
 		var source: Rect2 = field_cards[0].rect
 		await _fly_resource("+1 water", source.get_center(), base_center, Color("#8dd8ff"))
 		before += 1
-		base.text = _base_heading(seat, before)
+		_display_water(seat, before)
 	if updated > before:
 		await _fly_resource("+%d water" % (updated - before), base_center + Vector2(0, 58), base_center, Color("#8dd8ff"))
-	base.text = _base_heading(seat, updated)
+	_display_water(seat, updated)
 
 func _fly_resource(words: String, start: Vector2, end: Vector2, accent: Color) -> void :
 	if Motion.skip_visuals(): return
@@ -954,8 +987,23 @@ func _present_unit_changes(previous: Dictionary, purchase: Dictionary = {}, pres
 			var supports: Array = rules.state.players[0].support
 			landing = merchant.gear_area if rules.state.cards[purchase.name].kind == "gear" else tabletop.card_rect(Tabletop.L.support(0,supports.size()-1,supports.size()))
 		flights.append({"start": purchase, "landing": {"rect": landing, "height": 0.24, "art": rules.state.cards[purchase.name].art}})
+	var feedback := on_map and purchase.has("after_payment") and not Motion.skip_visuals()
+	if feedback:
+		_display_water(0, purchase.after_payment)
+		_water_change("-%d" % purchase.price, Color("#ffe1a6"), -1)
 	await _fly_units(flights)
 	for flight in flights: _set_unit_visible(flight.landing, true)
+	if feedback:
+		var total: int = rules.state.players[0].water
+		_display_water(0, total)
+		var reward: int = total - purchase.after_payment
+		if reward > 0:
+			var sources: Array[String] = []
+			for effect in rules.state.effect_log:
+				if effect.type == "GAIN_WATER" and effect.seat == 0 and effect.source not in sources:
+					sources.append(effect.source)
+			if purchase.name == "Dew Collector": sources.push_front(purchase.name)
+			_water_change("+%d  %s" % [reward, " / ".join(sources)], Color("#a1e4ff"), 1)
 	resolving_motion = false
 	_continue_map()
 
@@ -1069,7 +1117,7 @@ func _restore_order_hand(played: Node3D) -> void:
 func _clear_order_choice() -> void:
 	choice = ""
 	choice_index = -1
-	for guide in choice_guides: guide.queue_free()
+	for guide in choice_guides: guide.fade_out()
 	choice_guides.clear()
 
 func _cancel_order_choice() -> void:
@@ -1127,6 +1175,8 @@ func _buy(index: int, replace_id: = -1) -> void :
 	var name: String = rules.shop_offers()[index]
 	var pickup: Dictionary = shop_sources.get(index, {}).duplicate()
 	pickup.name = name
+	pickup.price = rules.shop_price(name)
+	pickup.after_payment = rules.state.players[0].water - pickup.price
 	pickup.at = Rules.BASES[0]
 	if pickup.has("mesh") and is_instance_valid(pickup.mesh):
 		pickup.pose = pickup.mesh.global_transform
@@ -1623,7 +1673,7 @@ func _end_drag(return_home: = true) -> Tween:
 		order_drop_surface.hide()
 		order_drop_surface.queue_free()
 	order_drop_surface = null
-	for guide in drag_guides.values(): guide.queue_free()
+	for guide in drag_guides.values(): guide.fade_out()
 	drag_guides.clear()
 	return motion
 

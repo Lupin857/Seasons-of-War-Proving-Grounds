@@ -30,7 +30,18 @@ func _run() -> void:
 				func(at): return screen.rules.can_place_order(0,entry.action,at))
 			check(entry.mesh.has_node("SelectionFX") == available, "Only legal local hand actions glow")
 	var action: String = screen.hand_meshes[0][0].action
+	var held = screen.hand_meshes[0][0].mesh
+	var held_fx = held.get_node("SelectionFX")
+	screen.drag_mesh = held
+	await create_timer(0.2).timeout
+	check(held_fx.visible and held_fx._strength > 1.0, "A held card stays lit and sheds sand")
+	screen.drag_mesh = null
+	await create_timer(0.2).timeout
 	screen._choose_order(action, 0)
+	await create_timer(0.04).timeout
+	var fading = screen.hand_meshes[0][1].mesh.get_node_or_null("SelectionFX")
+	if fading:
+		check(fading._fade > 0.0 and fading._fade < 1.0, "Non-selected cards fade out gradually")
 	await create_timer(0.34).timeout
 	for i in screen.hand_meshes[0].size():
 		var rim = screen.hand_meshes[0][i].mesh.get_node_or_null("SelectionFX")
@@ -42,13 +53,17 @@ func _run() -> void:
 		check(shown == screen.rules.can_place_order(0,action,at), "Only legal destinations glow")
 		if shown: legal += 1
 	check(legal > 0, "Selection illuminates a destination")
+	var destination = screen.choice_guides.front()
 	screen._cancel_order_choice()
 	await process_frame
 	await process_frame
 	check(screen.choice_guides.is_empty(), "Cancel clears destinations")
+	check(is_instance_valid(destination) and destination._fade < 1.0, "Cancelled guides fade after input is removed")
 	for entry in screen.hand_meshes[0]:
 		var rim = entry.mesh.get_node_or_null("SelectionFX")
 		if rim: check(rim.visible, "Cancel relights the hand")
+	await create_timer(0.2).timeout
+	check(not is_instance_valid(destination), "Guide is freed after fading")
 	state.phase = "resolve"
 	state.active = 0
 	for stack in state.board.stacks: stack.clear()

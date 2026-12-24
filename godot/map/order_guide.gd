@@ -13,8 +13,10 @@ var _breeze := Vector2.ZERO
 var _ink := ShaderMaterial.new()
 var _targeted := false
 var _strength := 0.0
+var _fade := 0.0
+var _leaving := false
 
-func setup(screen: Control, location: int, quad: PackedVector2Array, follow_pointer: bool) -> void:
+func setup(screen: Control, location: int, quad: PackedVector2Array, follow_pointer: bool, height_override := 0.0) -> void:
 	polygon = quad
 	_screen = screen
 	_follow_pointer = follow_pointer
@@ -25,7 +27,9 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 
 	# Project the rim onto a plane just above the destination, below the drag.
 	var height := Layout.PAPER_Y + 0.005
-	if location < 3:
+	if height_override > 0.0:
+		height = height_override
+	elif location < 3:
 		var field: MeshInstance3D = screen.field_cards[location].mesh
 		height = field.global_position.y + Layout.TileStock.FACE_Y + 0.005
 	var width := quad[0].distance_to(quad[1])
@@ -62,7 +66,15 @@ func set_targeted(value: bool) -> void:
 	if _targeted == value: return
 	_targeted = value
 
+func fade_out() -> void:
+	_leaving = true
+
 func _process(delta: float) -> void:
+	_fade = move_toward(_fade, 0.0 if _leaving else 1.0, delta / 0.12)
+	_ink.set_shader_parameter("opacity", smoothstep(0.0, 1.0, _fade))
+	if _leaving and _fade <= 0.0:
+		queue_free()
+		return
 	_settings = FX.tune(_ink,_settings)
 	_breeze = FX.wind(_screen, _ink, _breeze, delta)
 	if _follow_pointer:

@@ -7,7 +7,16 @@ const Motion = preload("res://game_motion.gd")
 const Fan = preload("res://shop_fan.gd")
 const Hand = preload("res://map/hand_motion.gd")
 const RATIO := 5.0 / 7.0
-const FLOOR := 0.36
+const Stock = preload("res://map/tile_stock.gd")
+const Layout = preload("res://map_lab/layout.gd")
+const FLOOR := 0.29
+const DECK_Y := -102.0
+const BELL_AT := Vector2(399,106)
+var well_height: float
+var deck_heights := {}
+var deck_tops := {}
+var tray_shadow: ShaderMaterial
+static var gem_mesh: ArrayMesh
 var group: Node3D
 var controls: Control
 var open := false
@@ -66,11 +75,42 @@ func _disk(parent: Node3D, radius: float, height: float, at: Vector3, material: 
 	shape.height = height
 	return _part(parent,shape,at,material)
 
+func _clear_button(button: Button) -> void:
+	button.focus_mode = Control.FOCUS_NONE
+	button.flat = true
+	var empty := StyleBoxEmpty.new()
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+		button.add_theme_stylebox_override(state,empty)
+
+func _gear_slot(s, count: int) -> void:
+	var bowl: Rect2 = s.tabletop.bowl_areas[0]
+	var rug: Rect2 = s.location_rects[3]
+	var gap := bowl.position.x - rug.end.x
+	var width := clampf(gap - 16.0*unit,40.0*unit,76.0*unit)
+	gear_area = Layout.rect(Vector2(rug.end.x+gap*0.5,bowl.get_center().y),Vector2(width,width/RATIO))
+	if count > 0:
+		for i in mini(count,5):
+			var card: MeshInstance3D = s.board.place_card(gear_area,"oasis-back",Layout.layer(i))
+			card.rotation.y = sin(i*1.8)*0.04
+	else:
+		var slot: Dictionary = s.board.plane_rect(gear_area,Layout.PAPER_Y+0.002)
+		s.tabletop._flat(s,slot.origin,slot.span,s.tabletop.blank_slot)
+		var stamp := ShaderMaterial.new()
+		stamp.shader = preload("res://map/gear_emblem.gdshader")
+		stamp.set_shader_parameter("source",preload("res://art/Heirloom Blade.webp"))
+		var icon = s.table._plane(s.board.root,slot.origin+Vector3.UP*0.003,Vector2.ONE*slot.span.x*0.63,stamp)
+		icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hit: Button = s._hit(s.content,gear_area,s._holdings.bind(0))
+	_clear_button(hit)
+	hit.name = "GearSlot"
+	hit.accessibility_name = "Gear, %d cards. Inspect holdings" % count
+
 func _bell(s, where: Vector2) -> Node3D:
 	var root := Node3D.new()
 	group.add_child(root)
-	root.position = s.table._project(where,FLOOR)
-	var edge: Vector3 = s.table._project(where+Vector2(44*unit,0),FLOOR)
+	root.name = "ServiceBell"
+	root.position = s.table._project(where,well_height)
+	var edge: Vector3 = s.table._project(where+Vector2(40*unit,0),well_height)
 	root.scale = Vector3.ONE * root.position.distance_to(edge)
 	var burnished := _metal(Color("#dfab58"),0.31)
 	var tarnish := _metal(Color("#533720"),0.48)
@@ -96,34 +136,56 @@ func _bell(s, where: Vector2) -> Node3D:
 	_part(root,button,Vector3.UP*1.435,burnished)
 	return root
 
-func _deck_plaque(s, cost: int) -> StandardMaterial3D:
-	var rect := _rect((cost-2)*210,-24,104,31)
-	var pose: Dictionary = s.board.plane_rect(rect,0.76)
-	var size: Vector2 = pose.span
-	var front := _metal(Color("#cb9955"),0.45)
-	var rim := _metal(Color("#f5c473"),0.29)
-	var backing := _metal(Color("#513115"),0.50)
-	var root := Node3D.new()
-	group.add_child(root)
-	root.position = pose.origin
-	for layer in 3:
-		var shape := BoxMesh.new()
-		var margin := float(layer)*size.y*0.12
-		shape.size = Vector3(size.x-margin,0.025,size.y-margin)
-		_part(root,shape,Vector3.UP*(layer-2)*0.024,[backing,rim,front][layer])
-	for side in [-1.0,1.0]:
-		_disk(root,size.y*0.065,0.022,Vector3(size.x*0.395*side,0.020,0),backing)
-	var tag: Label = s.label(controls,"%d Water" % cost,maxi(10,roundi(15*unit)))
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	tag.add_theme_color_override("font_color",Color("#281808"))
-	s._at_rect(controls,tag,rect)
-	return front
+func _deck_inlay(s, cost: int) -> StandardMaterial3D:
+	# Seat the same water stones used in the players' bowls in brass bezels.
+	if not gem_mesh:
+		gem_mesh = Bowl._lathe(Bowl.GEM, 40)
+		var glass := ShaderMaterial.new()
+		glass.shader = preload("res://map/water_glass.gdshader")
+		gem_mesh.surface_set_material(0, glass)
+	var rim := _metal(Color("#d79d51"),0.31)
+	var patina := _metal(Color("#422712"),0.49)
+	var p := _rect((cost-2)*210,-7,0,0).position
+	var origin: Vector3 = s.table._project(p,well_height)
+	var radius: float = origin.distance_to(s.table._project(p+Vector2(10.5*unit,0),well_height))
+	for i in cost:
+		var socket := Node3D.new()
+		group.add_child(socket)
+		socket.name = "Inlay%d_%d" % [cost,i]
+		socket.position = origin + Vector3.RIGHT * (float(i) - (cost-1)*0.5) * radius*2.55
+		socket.scale = Vector3.ONE * radius
+		_disk(socket,1.18,0.12,Vector3.UP*0.04,patina)
+		_disk(socket,1.09,0.13,Vector3.UP*0.13,rim)
+		_disk(socket,0.98,0.14,Vector3.UP*0.17,patina)
+		var gem := MeshInstance3D.new()
+		gem.mesh = gem_mesh
+		gem.scale = Vector3.ONE*9.2
+		gem.position.y = 0.02
+		socket.add_child(gem)
+	return rim
 
-func _deck_hover(draw: Button, plaque: StandardMaterial3D, top: MeshInstance3D, raised: bool) -> void:
+func _stack(s, rect: Rect2, art: String, layers: int) -> MeshInstance3D:
+	var top: MeshInstance3D
+	var rest := well_height + Stock.CARD_THICKNESS - Stock.FACE_Y + 0.002
+	var pose: Dictionary = s.board.plane_rect(rect,rest)
+	for i in layers:
+		var height := rest + i*(Stock.CARD_THICKNESS+0.001)
+		var sheet: MeshInstance3D = s.board.place_card(rect,art,height,Color.WHITE,Vector2.ZERO,group)
+		# Keep a common footprint and allow the camera to project the raised top.
+		sheet.position = pose.origin + Vector3.UP*(height-rest)
+		sheet.scale = Vector3(pose.span.x/Layout.Stock.FACE_SIZE.x,1.0,pose.span.y/Layout.Stock.FACE_SIZE.y)
+		if i < layers-1: sheet.rotation.y = sin(float(i)*1.63)*0.012
+		var contact := sheet.get_node("ContactShadow")
+		if i == 0 or i == layers-1:
+			contact.material_override = tray_shadow
+		else:
+			contact.hide()
+		top = sheet
+	return top
+
+func _deck_hover(draw: Button, bezel: StandardMaterial3D, top: MeshInstance3D, raised: bool) -> void:
 	if draw.disabled or not is_instance_valid(top): return
-	plaque.albedo_color = Color("#ffd98a") if raised else Color("#cb9955")
+	bezel.albedo_color = Color("#ffd98a") if raised else Color("#d79d51")
 	if Motion.skip_visuals(): return
 	var old: Tween = draw.get_meta("lift") if draw.has_meta("lift") else null
 	if old and old.is_valid(): old.kill()
@@ -151,8 +213,15 @@ func build(s) -> void:
 	controls = Control.new()
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s._at_rect(s.content,controls,s.dock_rect)
-	var area := _rect(0,0,1000,442)
-	var plane: Dictionary = s.board.plane_rect(area,0.29)
+	var area := _rect(0,0,940,442)
+	var plane: Dictionary = s.board.plane_rect(area,FLOOR)
+	well_height = FLOOR + Tray.FLOOR_Y * minf(plane.span.x / 10.0, plane.span.y / 4.8)
+	tray_shadow = s.board.shadow_plane.material.duplicate()
+	tray_shadow.set_shader_parameter("paper_y",well_height)
+	tray_shadow.set_shader_parameter("rest_y",well_height+Stock.CARD_THICKNESS-Stock.FACE_Y)
+	tray_shadow.set_shader_parameter("mat_thickness",0.0)
+	deck_heights.clear()
+	deck_tops.clear()
 	var tray := Tray.make(plane.span.x,plane.span.y)
 	group.add_child(tray)
 	tray.position = plane.origin
@@ -161,29 +230,26 @@ func build(s) -> void:
 	s._at_rect(controls,stop,area)
 	if not m.workshop and not special:
 		for cost in range(1,4):
-			var spot := _rect((cost-2)*210,-96,112,157)
+			var spot := _rect((cost-2)*210,DECK_Y,112,157)
 			var count: int = m.unit_decks[cost-1].size()
-			var top: MeshInstance3D
-			for layer in mini(7,ceili(count/4.0)):
-				var back = s.board.place_card(spot,"oasis-back",FLOOR+0.035+layer*0.038,Color.WHITE,Vector2.ZERO,group)
-				back.rotation.y = 0.007 * sin(float(layer*3+cost))
-				top = back
-			var plaque := _deck_plaque(s,cost)
+			var top := _stack(s,spot,"oasis-back",mini(13,ceili(count*0.5)))
+			deck_heights[cost] = top.position.y+Stock.FACE_Y if top else well_height
+			if top: deck_tops[cost] = top
+			var bezel := _deck_inlay(s,cost)
 			if ready: continue
 			var draw := Button.new()
 			draw.name = "Draw%d" % cost
-			draw.flat = true
-			draw.focus_mode = Control.FOCUS_NONE
+			_clear_button(draw)
 			draw.disabled = not local or not m.can_draw(cost)
 			draw.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			draw.tooltip_text = "%d Water units · %d remaining" % [cost,count]
+			draw.accessibility_name = "%d Water units, %d remaining" % [cost,count]
 			draw.pressed.connect(s._draw_units.bind(cost))
-			s._at_rect(controls,draw,spot.grow(5).expand(spot.end+Vector2(0,14*unit)))
+			s._at_rect(controls,draw,spot.grow(5).expand(spot.end+Vector2(0,36*unit)))
 			if top:
 				if not draw.disabled: s.SelectionFX.new().attach(s,top,draw)
 				top.set_meta("deck_height",top.position.y)
-				draw.mouse_entered.connect(_deck_hover.bind(draw,plaque,top,true))
-				draw.mouse_exited.connect(_deck_hover.bind(draw,plaque,top,false))
+				draw.mouse_entered.connect(_deck_hover.bind(draw,bezel,top,true))
+				draw.mouse_exited.connect(_deck_hover.bind(draw,bezel,top,false))
 	var offers: Array = s.rules.shop_offers()
 	var start: int = 0 if special else m.hand.size()
 	var count: int = offers.size()-start
@@ -194,41 +260,21 @@ func build(s) -> void:
 		var index := start+i
 		var private_offer: bool = special and not local
 		var art: String = "oasis-back" if private_offer else state.cards[offers[index]].art
-		var copies := 4 if not special and slot == 4 else 0
-		for k in copies:
-			s.board.place_card(rect,art,FLOOR+0.035+k*0.037,Color.WHITE,Vector2.ZERO,group)
-		var mesh = s.board.place_card(rect,art,FLOOR+0.035+copies*0.037,Color.WHITE,Vector2.ZERO,group)
+		var mesh := _stack(s,rect,art,7 if not special and slot == 4 else 1)
 		if local: _offer(s,mesh,index,rect,false)
-		if not private_offer:
-			_plate(s,"%d" % s.rules.shop_price(offers[index]),_rect(x,184,38,23))
 	if not special and not m.workshop:
 		_hand(s, m.hand, local)
-	var caption := "Choose a deck  ·  Draw %d of 2" % (m.draws+1)
-	if ready: caption = "%d unit buys   ·   %d market buy" % [m.unit_buys,m.market_buys]
-	if m.fallback and ready: caption = "Fallback   ·   %d purchase left" % m.unit_buys
-	if m.workshop: caption = "Mobile Workshop   ·   %d left" % m.market_buys
-	if special: caption = m.offer_source + "   ·   " + ("Free gear" if m.offer_source == "Scrap Dealer" else ("1 Water off" if m.offer_source == "The Fence" else "Buy at cost"))
-	if not local: caption = "Opponent shopping"
-	_plate(s,caption,_rect(0,230,300,32))
-	var water: int = state.players[state.active].water
-	var bowl := Bowl.make(plane.span.x*0.12,water)
-	group.add_child(bowl)
-	bowl.position = s.table._project(_rect(-580,85,0,0).position,0.30)
-	_plate(s,"%d Water" % water,_rect(-580,159,112,30))
 	if local:
-		bell = _bell(s,_rect(571,95,0,0).position)
+		bell = _bell(s,_rect(BELL_AT.x,BELL_AT.y,0,0).position)
 		var action: Callable = s._skip_fence if special else s._finish_order
 		var ring := Button.new()
-		ring.flat = true
+		_clear_button(ring)
 		ring.name = "MerchantBell"
 		ring.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		ring.tooltip_text = "Pass offer" if special else "Finish Shop"
+		ring.accessibility_name = "Pass offer" if special else "Finish Shop"
 		ring.pressed.connect(action)
-		s._at_rect(controls,ring,_rect(571,92,94,113))
-		_plate(s,ring.tooltip_text,_rect(571,159,122,30),action)
-		gear_area = Rect2(viewport*Vector2(0.81,0.84),Vector2(106,72)*unit)
-		var gear := _plate(s,"Gear  ·  %d" % state.players[0].gear.size(),gear_area,s._holdings.bind(0))
-		gear.reparent(s.content)
+		s._at_rect(controls,ring,_rect(BELL_AT.x,BELL_AT.y-3,90,98))
+		_gear_slot(s,state.players[0].gear.size())
 
 	if not Motion.skip_visuals() and (entering or retract):
 		_offset(s, -540.0 if entering else 280.0)
@@ -268,8 +314,7 @@ func _offer(s,mesh: MeshInstance3D,index:int,rect:Rect2,fan:bool) -> void:
 	s.shop_sources[index] = {"rect":rect,"mesh":mesh,"height":mesh.position.y}
 	var hit = s._physical_hit(s.content if fan else controls,rect,mesh,func(): pass)
 	hit.accessibility_name = card.name
-	if s.rules.state.market.ready() and not s.rules.can_start_purchase(0,index):
-		s.board.tint_face(mesh,0,Color("#a99d8a"))
+
 	if fan:
 		s.hand_meshes[0].append({"rect":rect,"mesh":mesh})
 		Hand.bind_card(hit,mesh,index)
@@ -308,7 +353,7 @@ func flight(tween:Tween,mesh:MeshInstance3D,from:Transform3D,to:Transform3D,deal
 
 func prepare_draw(s,cost:int) -> void:
 	first_new = s.rules.state.market.hand.size()
-	deck_origin = s.table._project(_rect((cost-2)*210,-96,0,0).position,0.68)
+	deck_origin = s.table._project(_rect((cost-2)*210,DECK_Y,0,0).position,deck_heights[cost])
 
 func _offset(s,amount:float) -> void:
 	var pixel_delta := Vector2(0,amount*unit)
@@ -383,7 +428,7 @@ func finish_sale(s, card: MeshInstance3D, area: Rect2) -> void:
 	var blocker = s._block_motion_input()
 	var motion := card.create_tween()
 	# Lower the card beneath the matched stack as it reaches the deck.
-	s.board.fly_card(motion,card,area,FLOOR+0.018,0.27,0.15)
+	s.board.fly_card(motion,card,area,well_height+0.018,0.27,0.15)
 	await motion.finished
 	card.hide()
 	if folded: await _move(s,0,0.21).finished
@@ -393,22 +438,25 @@ func start_sale(s,id:int) -> void:
 	var cost: int = s.rules.sale_cost(id)
 	if cost == 0: return
 	if folded: _move(s,280,0.20)
-	var area := _rect((cost-2)*210,-96,112,157)
+	var area := _rect((cost-2)*210,DECK_Y,112,157)
 	if folded: area.position.y += 280*unit
 	var quad := PackedVector2Array([area.position,Vector2(area.end.x,area.position.y),area.end,Vector2(area.position.x,area.end.y)])
+	# Stack depth shifts the top card in perspective. Project its final pose
+	# before the sale tray finishes unfolding so the glow and drop agree.
+	if deck_tops.has(cost):
+		var pose: Transform3D = deck_tops[cost].transform
+		if folded:
+			pose.origin += s.table._project(center + Vector2(0,280*unit),FLOOR) - s.table._project(center,FLOOR)
+		quad = s.table._face_quad(pose)
 	var receiver := Control.new()
 	s.add_child(receiver)
 	s.order_drop_surface = receiver
 	receiver.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var target := Panel.new()
-	target.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	target.add_theme_stylebox_override("panel",s._style(Color("#4affdf20"),Color("#75ffe6"),3))
-	s._at_rect(receiver,target,area.grow(5))
-	var caption: Label = s.label(receiver,"Sell   +1 Water",15)
-	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	caption.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	caption.add_theme_stylebox_override("normal",s._style(Color("#322216"),Color("#ecc76f"),3))
-	s._at_rect(receiver,caption,Rect2(area.position-Vector2(9,27)*unit,area.size*Vector2(1.16,0.18)))
+	receiver.accessibility_name = "Sell to the %d Water deck for 1 Water" % cost
+	var guide := preload("res://map/order_guide.gd").new()
+	s.add_child(guide)
+	guide.setup(s,3,quad,true,deck_heights[cost]+0.008)
+	s.drag_guides[3] = guide
 	var valid := func(_point,data):
 		var accepts: bool = data is Dictionary and data.kind=="sale" and data.id==id and Geometry2D.is_point_in_polygon(s.pointer,quad) and s.rules.sale_cost(id)==cost
 		s.table.map_drag_target = (quad[0] + quad[2]) * 0.5 if accepts else Vector2.INF
