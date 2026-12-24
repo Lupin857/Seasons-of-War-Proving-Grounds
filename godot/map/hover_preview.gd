@@ -77,9 +77,11 @@ func _lean_pose(card: MeshInstance3D, angle: Vector2) -> Transform3D:
 
 func _draw_pose(card: MeshInstance3D, pose: Transform3D) -> void:
 	RenderingServer.instance_set_transform(card.get_instance(), pose)
-	var shadow := card.get_node_or_null("ContactShadow") as MeshInstance3D
-	if shadow:
-		RenderingServer.instance_set_transform(shadow.get_instance(), pose * shadow.transform)
+	# Render-only tilt bypasses the scene tree, so carry the rim with the print.
+	for child_name in ["ContactShadow", "SelectionFX"]:
+		var layer := card.get_node_or_null(child_name) as MeshInstance3D
+		if layer:
+			RenderingServer.instance_set_transform(layer.get_instance(), pose * layer.transform)
 
 func _restore_pose(card: MeshInstance3D) -> void:
 	if is_instance_valid(card) and card.is_inside_tree():

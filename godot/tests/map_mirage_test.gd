@@ -90,6 +90,9 @@ func _run() -> void:
 		await process_frame
 		check(sliders.is_empty() or not sliders[0].is_visible_in_tree(), "F6 closes controls")
 	var field: MeshInstance3D = screen.field_cards[1].mesh
+	check(not screen.card_hits.is_empty(), "Physical targets present")
+	for hit in screen.card_hits:
+		check(hit.self_modulate.a == 0.0, "Hit regions cannot draw a rectangular button over a lifted card")
 	var home := field.global_transform
 	await hover(field, true, "Public battlefield")
 	check(home.is_equal_approx(field.global_transform), "Preview keeps battlefield in place")

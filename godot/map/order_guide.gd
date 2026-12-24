@@ -9,6 +9,7 @@ var _settings := -1
 var polygon: PackedVector2Array
 var _screen: Control
 var _follow_pointer := false
+var _breeze := Vector2.ZERO
 var _ink := ShaderMaterial.new()
 var _targeted := false
 var _strength := 0.0
@@ -63,6 +64,7 @@ func set_targeted(value: bool) -> void:
 
 func _process(delta: float) -> void:
 	_settings = FX.tune(_ink,_settings)
+	_breeze = FX.wind(_screen, _ink, _breeze, delta)
 	if _follow_pointer:
 		set_targeted(Geometry2D.is_point_in_polygon(_screen.pointer, polygon))
 	var goal := 1.0 if _targeted else 0.0

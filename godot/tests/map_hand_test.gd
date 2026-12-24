@@ -2,6 +2,7 @@ extends SceneTree
 
 # Drive the viewport's real drag forwarding, including cancellation notifications.
 const Lab = preload("res://map_lab/map_lab.tscn")
+const Feel = preload("res://map/feel.gd")
 var failures := 0
 var screen
 
@@ -82,7 +83,8 @@ func _run() -> void:
 	var state = screen.rules.state
 	var slots: int = state.board.stacks[0].size()
 	var orders: Dictionary = state.players[0].orders.duplicate()
-	for attempt in ["invalid", "escape", "valid"]:
+	for attempt in ["invalid", "escape", "fast", "valid"]:
+		Feel.values.return_ms = {"escape":600.0, "fast":100.0}.get(attempt, Feel.MOTION.return_ms)
 		var start := visible_point(card)
 		var end: Vector2 = screen.field_cards[0].rect.get_center() if attempt == "valid" else Vector2(96, 340)
 		mouse(start, false, true)
@@ -100,7 +102,19 @@ func _run() -> void:
 			escape.pressed = true
 			root.push_input(escape, true)
 		mouse(end, false)
+		if attempt != "valid":
+			var neighbor: MeshInstance3D = hand[1].mesh
+			var retracted: Vector2 = screen.table.cam.unproject_position(neighbor.global_position)
+			var midpoint: float = Feel.values.return_ms * 0.0005
+			await create_timer(midpoint).timeout
+			var rising: Vector2 = screen.table.cam.unproject_position(neighbor.global_position)
+			check(screen.has_meta("returning_hand") and card.has_meta("returning_to_slot"), "Return still in flight")
+			check(rising.y < retracted.y - 1.0, "Hand rises while the dragged order is in flight")
+			check(rising.x > hand[1].rect.get_center().x + hand[1].rect.size.x * 0.4, "Neighbor leaves an open landing slot")
+			screen._choose_order(hand[1].action, 1)
+			check(screen.choice.is_empty(), "Cannot restart selection mid-return")
 		await create_timer(1.2).timeout
+		check(not screen.has_meta("returning_hand"), "Return cleanup after " + attempt)
 		check(not root.gui_is_dragging() and screen.drag_mesh == null, "Drag cleanup after " + attempt)
 		if attempt != "valid":
 			check(state.active == 0 and state.players[0].orders == orders and state.board.stacks[0].size() == slots, "Cancellation preserves the turn")

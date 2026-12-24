@@ -29,6 +29,26 @@ func _run() -> void:
 			var available: bool = seat == 0 and screen.location_rects.keys().any(
 				func(at): return screen.rules.can_place_order(0,entry.action,at))
 			check(entry.mesh.has_node("SelectionFX") == available, "Only legal local hand actions glow")
+	var action: String = screen.hand_meshes[0][0].action
+	screen._choose_order(action, 0)
+	await create_timer(0.34).timeout
+	for i in screen.hand_meshes[0].size():
+		var rim = screen.hand_meshes[0][i].mesh.get_node_or_null("SelectionFX")
+		check((rim != null and rim.visible) == (i == 0), "Selection dims other orders")
+	var legal := 0
+	for at in screen.location_rects:
+		var quad = screen._order_target_quad(at)
+		var shown: bool = screen.choice_guides.any(func(guide): return guide.visible and guide.polygon == quad)
+		check(shown == screen.rules.can_place_order(0,action,at), "Only legal destinations glow")
+		if shown: legal += 1
+	check(legal > 0, "Selection illuminates a destination")
+	screen._cancel_order_choice()
+	await process_frame
+	await process_frame
+	check(screen.choice_guides.is_empty(), "Cancel clears destinations")
+	for entry in screen.hand_meshes[0]:
+		var rim = entry.mesh.get_node_or_null("SelectionFX")
+		if rim: check(rim.visible, "Cancel relights the hand")
 	state.phase = "resolve"
 	state.active = 0
 	for stack in state.board.stacks: stack.clear()
@@ -51,5 +71,33 @@ func _run() -> void:
 	screen.render()
 	for site in 2:
 		check(not screen.order_tops[site].mesh.has_node("SelectionFX"), "No actionable orders on the rival turn")
+	state.active = 0
+	state.board.stacks[1].append({"action":"Mobilize","seat":0,"at":1})
+	check(screen.rules.reveal(1), "Open Mobilize")
+	screen.render()
+	await process_frame
+	var origins: Array = screen.rules.origins(0,1).map(func(unit): return unit.id)
+	check(not origins.is_empty(), "Fixture has eligible units")
+	for id in screen.unit_visuals:
+		check(screen.unit_visuals[id].mesh.has_node("SelectionFX") == (id in origins), "Only movable units glow")
+	state.phase = "resolve"
+	state.board.stacks[3].append({"action":"Shop","seat":0,"at":3})
+	check(screen.rules.reveal(3), "Open Shop")
+	state.market.unit_decks[2].clear()
+	screen.render()
+	await process_frame
+	var lit := 0
+	for child in screen.merchant.group.get_children():
+		if child.has_meta("deck_height") and child.has_node("SelectionFX"): lit += 1
+	check(lit == 2, "Two available decks glow")
+	for source in screen.shop_sources.values():
+		check(not source.mesh.has_node("SelectionFX"), "No purchase glow before drawing")
+	for draw in 2: check(screen.rules.draw_units(0,1), "Draw to unlock purchases")
+	state.players[0].water = 1
+	screen.render()
+	await process_frame
+	for index in screen.shop_sources:
+		var source = screen.shop_sources[index]
+		check(source.mesh.has_node("SelectionFX") == screen.rules.can_start_purchase(0,index), "Only legal purchases glow")
 	if failures == 0: print("PASS: selection eligibility, hidden orders and live shader controls")
 	quit(1 if failures else 0)

@@ -12,6 +12,22 @@ var _payload: Dictionary
 var _strength := 0.0
 var _execution := -1.0
 var _settings := -1
+var _breeze := Vector2.ZERO
+
+# Share the preview's filtered pointer velocity. Retain a short wake after
+# a flick, even when no preview is open. Keep input in viewport coordinates.
+static func wind(screen, ink: ShaderMaterial, breeze: Vector2, delta: float) -> Vector2:
+	var preview = screen.hover_preview
+	var cfg: Dictionary = preview.tuning.timings
+	var bounds: Vector2 = screen.get_viewport_rect().size
+	var unit := maxf(bounds.y / 1080.0, 0.01)
+	var motion: Vector2 = preview.view.wind.velocity * cfg.cursor_force / (unit * 900.0)
+	breeze = breeze.lerp(motion.limit_length(), 1.0 - exp(-delta * 9.0))
+	ink.set_shader_parameter("air",Vector4(cfg.wind,cfg.turbulence,cfg.gold_time * 0.001,cfg.cursor_radius * unit))
+	ink.set_shader_parameter("pointer_flow",Vector4(screen.pointer.x,screen.pointer.y,breeze.x,breeze.y))
+	ink.set_shader_parameter("view_size",bounds)
+	return breeze
+
 static func tune(ink: ShaderMaterial, previous: int) -> int:
 	var current := Feel.values.hash()
 	if previous != current:
@@ -38,12 +54,15 @@ func attach(screen, card: MeshInstance3D, hit: Control, payload := {}) -> void:
 	card.add_child(self)
 	if hit == null:
 		_execution = 0.0
+	else:
+		visible = _action_visible()
 
 func release_sand() -> void:
 	_execution = 0.3
 
 func _process(delta: float) -> void:
 	_settings = tune(_ink, _settings)
+	_breeze = wind(_screen, _ink, _breeze, delta)
 	if _execution >= 0.0:
 		_execution += delta
 		_ink.set_shader_parameter("execution",_execution)
@@ -54,10 +73,22 @@ func _process(delta: float) -> void:
 		return
 	var selected: bool = (_payload.get("kind") == "unit" and _payload.id in _screen.selected) or (
 		_payload.get("kind") == "order" and _payload.hand_index == _screen.choice_index)
-	visible = not is_instance_valid(_screen.drag_mesh) and not _screen.placing_order and not _screen.resolving_motion and _hit.is_visible_in_tree()
+	visible = _action_visible()
 	if not visible: return
 	var focused := get_viewport().gui_get_hovered_control() == _hit
 	var level := 1.35 if selected else (1.0 if focused else 0.0)
 	if level != _strength:
 		_strength = move_toward(_strength, level, delta * 9.0)
 		_ink.set_shader_parameter("strength", _strength)
+
+func _action_visible() -> bool:
+	if not _hit.is_visible_in_tree() or _screen.rules.state.active != 0: return false
+	if is_instance_valid(_screen.drag_mesh) or is_instance_valid(_screen.modal): return false
+	if _screen.placing_order or _screen.resolving_motion: return false
+	# Click selection keeps the chosen card lit alongside its legal destinations.
+	# Cancelling restores the existing fan in place without rebuilding the screen.
+	if _payload.get("kind") == "order" and _screen.choice_index >= 0:
+		return _payload.hand_index == _screen.choice_index
+	if _payload.get("kind") == "unit" and _screen.rules.state.phase == "produce_move" and not _screen.selected.is_empty():
+		return _payload.id in _screen.selected
+	return true

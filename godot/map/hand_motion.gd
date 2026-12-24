@@ -5,6 +5,7 @@ extends RefCounted
 const Feel = preload("res://map/feel.gd")
 const Motion = preload("res://game_motion.gd")
 const CLOSE_SECONDS := 0.18
+const SLOT_MARGIN := 0.52
 
 static func bind_card(hit: Control, card: MeshInstance3D, index: int, inspection := false) -> void:
 	hit.set_meta("fan_card", card)
@@ -100,7 +101,7 @@ static func retract(screen, played: Node3D) -> void:
 		# Preserve a card-wide opening for a cancelled order to slide into.
 		var side := -1 if card.get_meta("hand_slot") < index else 1
 		var center := rect.get_center()
-		center.x += side * rect.size.x * 0.48
+		center.x += side * rect.size.x * SLOT_MARGIN
 		center.y = screen.rendered_size.y + rect.size.y * 0.30
 		_slide(screen, entry, center - rect.get_center(), CLOSE_SECONDS)
 
@@ -109,8 +110,19 @@ static func restore(screen, played: Node3D, motion: Tween) -> void:
 	if not motion or not motion.is_valid():
 		screen._restore_order_hand(played)
 		return
+	# Rise on the same clock as the flight, even if the drag ended halfway
+	# through retraction. Close the gap only once the card is in its layer.
 	var token := played.get_instance_id()
 	screen.set_meta("returning_hand", token)
+	# Shop tray cards and units returned from a sale have no fan slot.
+	if played.has_meta("hand_slot"):
+		var index: int = played.get_meta("hand_slot")
+		var seconds := float(Feel.values.return_ms) * 0.001
+		for entry in screen.hand_meshes[0]:
+			var card: MeshInstance3D = entry.mesh
+			if card == played: continue
+			var side := -1 if card.get_meta("hand_slot") < index else 1
+			_slide(screen, entry, Vector2(side * entry.rect.size.x * SLOT_MARGIN, 0), seconds)
 	motion.finished.connect(func():
 		if not is_instance_valid(screen) or not screen.is_inside_tree(): return
 		if screen.get_meta("returning_hand", 0) != token: return

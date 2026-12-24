@@ -581,7 +581,9 @@ func _hit(parent: Control, rect: Rect2, action: Callable) -> Button:
 func _physical_hit(parent: Control, rect: Rect2, mesh: MeshInstance3D, action: Callable) -> Button:
 	var item := PhysicalHit.new()
 	item.card = mesh
-	# A mouse click should not leave a rectangular focus ring over the art.
+	# Only the projected mesh draws feedback. Even a flat Button can paint
+	# its rectangular hover, press or focus style at the resting slot.
+	item.self_modulate = Color.TRANSPARENT
 	item.focus_mode = Control.FOCUS_ACCESSIBILITY
 	item.front_card = _front_card
 	item.flat = true
