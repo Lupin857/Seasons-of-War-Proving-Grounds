@@ -47,6 +47,12 @@ var _panel: PanelContainer
 var _summary: Label
 var _copy: Button
 
+func _enter_tree() -> void:
+	RenderingServer.global_shader_parameter_set("oasis_satin", Feel.values.finish)
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("oasis_satin", 1.0)
+
 func setup() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
