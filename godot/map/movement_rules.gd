@@ -14,10 +14,19 @@ static func origins(state: State, seat: int, destination: int) -> Array:
 		if state.order.has("pack_origin"): return unit.at == state.order.pack_origin
 		return destination >= 0 and destination < state.board.fields.size() and adjacent(unit.at, destination))
 
+# Preview and resolution must agree on the pack limit, origin and unique IDs.
+static func _staged_army(state: State, seat: int, destination: int, ids: Array) -> Array:
+	if state.phase != "move" or seat != state.active or destination != state.order.at: return []
+	if ids.is_empty() or ids.size() > state.order.get("pack_limit", Config.CAP): return []
+	var army := origins(state, seat, destination).filter(func(unit): return unit.id in ids)
+	return army if army.size() == ids.size() else []
+
+static func can_stage_move(state: State, seat: int, destination: int, ids: Array) -> bool:
+	return not _staged_army(state, seat, destination, ids).is_empty()
+
 static func move(state: State, ids: Array, keep: Array = []) -> bool:
-	if state.phase != "move" or ids.is_empty() or ids.size() > state.order.get("pack_limit", Config.CAP): return false
-	var army := origins(state, state.active, state.order.at).filter(func(unit): return unit.id in ids)
-	if army.size() != ids.size(): return false
+	var army := _staged_army(state, state.active, state.order.get("at", -1), ids)
+	if army.is_empty(): return false
 	var enemy := state.board.at(1 - state.active, state.order.at)
 	if not enemy.is_empty():
 		state.battle = {"at": state.order.at, "attacker": state.active, "armies": [[], []], "bonuses":[], "attack_size":army.size()}

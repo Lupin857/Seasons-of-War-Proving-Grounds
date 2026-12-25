@@ -118,6 +118,9 @@ func sell(unit_id: int, deck_cost := -1) -> bool:
 func origins(seat: int, destination: int) -> Array:
 	return Movement.origins(state, seat, destination)
 
+func can_stage_move(seat: int, destination: int, ids: Array) -> bool:
+	return Movement.can_stage_move(state, seat, destination, ids)
+
 func move(ids: Array, keep: Array = []) -> bool:
 	return Movement.move(state, ids, keep)
 

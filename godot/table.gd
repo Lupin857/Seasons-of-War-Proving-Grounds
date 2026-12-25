@@ -163,7 +163,19 @@ func _fit_camera() -> void:
 func _reset_zoom() -> void:
 	zoom_level = 1.0
 	cam.position = overview_position
+	cam.rotation.x = -atan2(overview_position.y - REST, overview_position.z)
 	cam.fov = overview_fov
+
+func set_map_camera(angle: float, height: float) -> void:
+	# Orbit around the table centre. Compensate distance with the lens so
+	# changing height changes perspective without cropping either seat.
+	var tilt := deg_to_rad(angle)
+	var rise := (overview_position.y - REST) * height
+	var distance := rise / cos(tilt)
+	cam.position = Vector3(0, REST + rise, rise * tan(tilt))
+	cam.rotation.x = tilt - PI * 0.5
+	var baseline := overview_position.distance_to(Vector3.UP * REST)
+	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(overview_fov) * 0.5) * baseline / distance))
 
 func _zoom_at(from_pixel: Vector2, to_pixel: Vector2, factor: float) -> void:
 	var world_anchor := _project(from_pixel,REST)
@@ -1109,7 +1121,7 @@ func _held_orientation() -> Basis:
 			var center := _project(tip, maxf(home.y + lift, map_drag_clearance))
 			var depth := (cam.global_position - center).dot(cam.global_basis.z)
 			var height := cam.project_position(tip, depth).distance_to(cam.project_position(tip + Vector2.DOWN * _map_hand_height, depth))
-			var target := Vector3(height * (5.0 / 7.0) / FACE_SIZE.x, pickup_scale.y, height / FACE_SIZE.y)
+			var target := Vector3(height * CardStock.Shape.PRINT_RATIO / FACE_SIZE.x, pickup_scale.y, height / FACE_SIZE.y)
 			held_scale = pickup_scale.lerp(target, smoothstep(0.0, 1.0, 1.0 - pickup_blend))
 	var rest: = Quaternion.from_euler(base_rotation)
 	var facing: = rest.slerp(_camera_face(), float(tuning.drag_facing))

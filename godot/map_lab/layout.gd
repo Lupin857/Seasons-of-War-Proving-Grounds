@@ -4,11 +4,11 @@ extends RefCounted
 const Stock = preload("res://card_stock.gd")
 const TileStock = preload("res://map/tile_stock.gd")
 const SIZE := Vector2(1600, 900)
-const UNIT := Stock.FACE_SIZE * (158.0 / Stock.FACE_SIZE.y)
+const CARD_RATIO := Stock.Shape.PRINT_RATIO
+const UNIT := Vector2(158.0 * CARD_RATIO, 158.0)
 const FIELD := Vector2(UNIT.x * 2.0, UNIT.y)
 const HAND_SCALE := 1.54
 const SUPPORT_GAP := 12.0
-const CARD_RATIO := UNIT.x / UNIT.y
 const MAT := Vector2(744, UNIT.y + 16)
 const FIELD_Y := 439.0
 const ARMY_OFFSET := 152.0
@@ -54,7 +54,7 @@ static func army(seat: int, site: int, index: int, count: int) -> Vector2:
 static func stack(site: int, depth: int, corner := 1, lane := 1) -> Vector2:
 	var below := maxi(0, depth)
 	if site < 3:
-		return field(site) + Vector2(162 + 6.4 * below, 25 * corner + 14 * lane * below)
+		return field(site) + Vector2(146 + 6.4 * below, 25 * corner + 14 * lane * below)
 	# Four orders fit between the fresh pile and five supports. Mirror the
 	# vertical spread so the outermost card stays clear of each screen edge.
 	var side := 1 if site == 3 else -1

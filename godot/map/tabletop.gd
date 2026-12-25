@@ -18,8 +18,18 @@ var paper_scale := Vector2.ONE
 var flags := {}
 var bowls := {}
 var bowl_areas := {}
+var latest_support := {}
 var order_corners := [1, 1, 1]
 var rugs: Array[Texture2D] = []
+# Median matte insets in the blue and red cloth prints (left, top, right, bottom).
+const RUG_INSETS := [Vector4(5,8,5,11), Vector4(8,2,13,1)]
+var rug_corners: Array[PackedVector3Array] = []
+var base_shift := Vector2.ZERO
+var field_y := 0.0
+# An eight-degree fan extends about 0.045 card heights past a square slot.
+# Keep a narrow strip of parchment on both sides of that outermost corner.
+const ROW_PITCH := 1.10
+const FAN_CLEARANCE := 0.59
 var layers := {}
 var shadows := {}
 var relief_meshes := {}
@@ -30,7 +40,12 @@ func _init():
 
 func point(at: Vector2) -> Vector2:
 	var v := span * (at / L.SIZE - Vector2.ONE * 0.5)
-	return cam.unproject_position(origin + Vector3(v.x, 0, v.y))
+	var pixel := cam.unproject_position(origin + Vector3(v.x, 0, v.y))
+	# Keep supports, piles and orders with their rug as the camera moves.
+	for seat in 2:
+		if absf(at.y - L.base(seat).y) < L.MAT.y * 0.5:
+			pixel.y += base_shift[seat]
+	return pixel
 
 func rect(at: Vector2, extent: Vector2) -> Rect2:
 	# Measure each axis through the center. A projected diagonal changes width
@@ -61,13 +76,24 @@ func begin(screen) -> void:
 	var plane: Dictionary = screen.board.plane_rect(L.rect(center, L.SIZE * scale_factor), L.PAPER_Y)
 	origin = (top + bottom) * 0.5
 	span = Vector2(plane.span.x, (bottom.z - top.z) * L.SIZE.y / (L.SIZE.y - 48.0))
-	card_size = L.UNIT * scale_factor
-	screen.board.stock_span = L.UNIT * (span.x / L.SIZE.x)
+	# Match the old centre-row height at the default camera angle.
+	card_size = L.UNIT * scale_factor * 0.92
+	var half_mat := card_size.y * L.MAT.y / L.UNIT.y * 0.5
+	base_shift = Vector2.ZERO
+	var lower := point(L.base(0)).y
+	var upper := point(L.base(1)).y
+	# Project one row for each seat even on empty sites, so the board does
+	# not jump when an army arrives. At steep angles the far row is squeezed
+	# first. Move the battlefield and its orders just enough to fit the fan.
+	var edge := viewport.y * 0.012
+	var row_space := (ROW_PITCH + FAN_CLEARANCE) * card_size.y + half_mat
+	field_y = clampf(point(L.field(1)).y, edge + half_mat + row_space, viewport.y - edge - half_mat - row_space)
+	base_shift.x = maxf(field_y + row_space, maxf(lower, viewport.y * 0.92 - half_mat)) - lower
+	base_shift.y = minf(field_y - row_space, maxf(upper, edge + half_mat)) - upper
 	screen.board.shadow_plane.material.set_shader_parameter("light_ray", -screen.table.sun.global_basis.z)
 	screen.board.stock_footprint = card_size
 	if not blank_slot: blank_slot = Ink.make(screen.board, "slot", L.UNIT, {}, 2.0)
-	# The parchment stretches to fit the window. Keep both rugs in the same
-	# world units as the stock, including when the aspect ratio changes.
+	# Preserve the parchment width while fitting both rugs to the prints.
 	paper_scale = Vector2(1, span.x * L.SIZE.y / (span.y * L.SIZE.x))
 	if not sheet:
 		sheet = Ink.make_sheet(screen.board, "board", L.SIZE, {"paper":materials.paper}, 1.5)
@@ -76,14 +102,29 @@ func begin(screen) -> void:
 	_surface(screen, Vector3.ZERO, Vector2(56,34), materials.wood, 0)
 	_surface(screen, origin, span, sheet.get_texture(), 1)
 	var mat_size := span * L.MAT * paper_scale / L.SIZE
+	rug_corners.clear()
 	for seat in 2:
-		var mat_center: Vector3 = screen.table._project(point(L.base(seat)), L.PAPER_Y)
-		mat_center.y += L.MAT_THICKNESS
+		var mat_center: Vector3 = screen.table._project(point(L.base(seat)), L.PAPER_Y + L.MAT_THICKNESS)
+		mat_size.y = screen.board.stock_size(mat_center).y * L.MAT.y / L.UNIT.y
 		_surface(screen, mat_center, mat_size, rugs[seat], 2)
-	screen.card_height = card_size.y
+		# Keep the visible fabric footprint in world space. A bounding screen
+		# rectangle loses the taper between the near and far ends of the rug.
+		var inset: Vector4 = RUG_INSETS[seat]
+		var texel := mat_size / Vector2(2448,496)
+		var start := -mat_size * 0.5 + Vector2(inset.x,inset.y) * texel
+		var end := mat_size * 0.5 - Vector2(inset.z,inset.w) * texel
+		var corners := PackedVector3Array()
+		for v in [start, Vector2(end.x,start.y), end, Vector2(start.x,end.y)]:
+			corners.append(mat_center + Vector3(v.x,0,v.y))
+		rug_corners.append(corners)
+	screen.card_height = L.UNIT.y * scale_factor
 	for i in 5:
 		var r := L.location(i)
-		screen.location_rects[i] = rect(r.get_center(), r.size * paper_scale)
+		var size := card_size * (Vector2(2,1) if i < 3 else L.MAT / L.UNIT)
+		if i >= 3: size.x = rect(r.get_center(), r.size * paper_scale).size.x
+		var at := point(r.get_center())
+		if i < 3: at.y = field_y
+		screen.location_rects[i] = L.rect(at, size)
 
 # Each layer receives the same sun, with independent texture relief and finish.
 func _surface(screen, at: Vector3, size: Vector2, texture: Texture2D, kind: int) -> void:
@@ -97,15 +138,15 @@ func _surface(screen, at: Vector3, size: Vector2, texture: Texture2D, kind: int)
 	var plane: MeshInstance3D = screen.table._plane(screen.board.root, at, size, layers[texture])
 	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if kind == 0: return
-	# Share the subdivided patch across refreshes and both mats. The surface
+	# Reuse each surface's subdivided patch across refreshes. The surface
 	# shader displaces only the free margins, leaving card contact heights intact.
-	if not relief_meshes.has(kind) or relief_meshes[kind].size != size:
+	if not relief_meshes.has(texture) or relief_meshes[texture].size != size:
 		var patch := PlaneMesh.new()
 		patch.size = size
 		patch.subdivide_width = 175 if kind == 1 else 95
 		patch.subdivide_depth = 107 if kind == 1 else 79
-		relief_meshes[kind] = patch
-	plane.mesh = relief_meshes[kind]
+		relief_meshes[texture] = patch
+	plane.mesh = relief_meshes[texture]
 	plane.extra_cull_margin = 0.24
 	layers[texture].set_shader_parameter("span", size)
 	if not shadows.has(texture):
@@ -139,13 +180,27 @@ func card_rect(at: Vector2) -> Rect2:
 	return L.rect(point(at), card_size)
 
 func group_area(site: int, seat: int) -> Rect2:
-	return L.rect(point(L.army(seat, site, 0, 1)), Vector2(card_size.x * 3.5, card_size.y))
+	var at := point(L.army(seat, site, 0, 1))
+	at.y = _army_y(seat, 0)
+	return L.rect(at, Vector2(card_size.x * 3.5, card_size.y))
+
+func _army_y(seat: int, index: int) -> float:
+	var y := field_y + (1 if seat == 0 else -1) * card_size.y * ROW_PITCH
+	# MapBoard anchors slots on paper before lifting each card. Project the
+	# desired face centre back down so higher layers keep the same baseline.
+	var ray := cam.project_ray_normal(Vector2(0, y))
+	var eye := cam.global_position
+	var at := eye + ray * ((L.layer(index) + L.TileStock.FACE_Y - eye.y) / ray.y)
+	at.y = L.PAPER_Y
+	return cam.unproject_position(at).y
 
 func stack(site: int, depth: int) -> Rect2:
 	if site >= 3: return card_rect(L.stack(site, depth))
 	var corner: int = order_corners[site]
 	var lane: int = order_corners[site + 1] if site < 2 else corner
-	return card_rect(L.stack(site, depth, corner, lane))
+	var slot := card_rect(L.stack(site, depth, corner, lane))
+	slot.position.y += field_y - point(L.field(site)).y
+	return slot
 
 func stack_angle(site: int, depth: int) -> float:
 	return L.stack_angle(site, depth, order_corners[site] if site < 3 else 1)
@@ -161,6 +216,7 @@ func flag(screen, site: int, seat: int, count: int) -> void:
 	if site < 2 and order_corners[site] != order_corners[site + 1]:
 		clearance += (1 if seat == 0 else -1) * maxf(0, screen.rules.state.board.stacks[site].size() - 5) * 14
 	var pt := point(last + Vector2(98,clearance))
+	pt.y += _army_y(seat,0) - point(last).y
 	_flat(screen, screen.table._project(pt, L.PAPER_Y + 0.002), span * size / L.SIZE, flags[key])
 
 func base(screen, seat: int) -> void:
@@ -171,7 +227,7 @@ func base(screen, seat: int) -> void:
 		var at := L.pile(seat, fresh)
 		var center: Vector3 = screen.table._project(point(at), L.PAPER_Y)
 		center.y += 0.002
-		_flat(screen, center, screen.board.stock_span, blank_slot)
+		_flat(screen, center, screen.board.stock_size(center), blank_slot)
 		var zone := Control.new()
 		screen._at_rect(screen.content, zone, card_rect(at))
 		zone.tooltip_text = "Fresh units" if fresh else "Defeated units"
@@ -205,10 +261,12 @@ func base(screen, seat: int) -> void:
 	screen.base_badges[seat] = badge
 	if screen.rules.state.phase in ["shop","draft"]:
 		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	latest_support.erase(seat)
 	for i in player.support.size():
 		var card: Dictionary = screen.rules.state.cards[player.support[i]]
 		var area := card_rect(L.support(seat,i,player.support.size()))
 		var mesh = screen.board.place_card(area,card.art,L.CONTACT_Y + L.MAT_THICKNESS)
+		latest_support[seat] = {"mesh":mesh,"rect":area,"height":mesh.position.y}
 		var hit = screen._physical_hit(screen.content, area, mesh, func(): pass)
 		hit.accessibility_name = card.name
 		screen.hover_preview.register(hit, mesh, screen.UNIT_RATIO)
@@ -222,5 +280,8 @@ func slots(site: int, seat: int, count: int, ready: int) -> Array:
 		if site >= 3:
 			var layer := i if i < ready else i - ready
 			at += Vector2(1.4, -2.8 if seat == 0 else 2.8) * layer
-		result.append(card_rect(at))
+		var slot := card_rect(at)
+		if site < 3:
+			slot.position.y = _army_y(seat, i) - card_size.y * 0.5
+		result.append(slot)
 	return result

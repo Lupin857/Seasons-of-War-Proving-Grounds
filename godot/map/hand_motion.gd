@@ -7,6 +7,10 @@ const Motion = preload("res://game_motion.gd")
 const CLOSE_SECONDS := 0.18
 const SLOT_MARGIN := 0.52
 
+# The same spacing, yaw and curve drive the planning and market hands.
+static func fan_layout(count: int, width: float) -> Dictionary:
+	return preload("res://shop_fan.gd").fan_row(count,width,0.64,3.5,0.008,preload("res://card_shape.gd").PRINT_RATIO)
+
 static func bind_card(hit: Control, card: MeshInstance3D, index: int, inspection := false) -> void:
 	hit.set_meta("fan_card", card)
 	if inspection:
@@ -59,7 +63,10 @@ static func focus_card(screen, card: MeshInstance3D) -> void:
 static func _offset(size: Vector2, i: int, index: int) -> Vector2:
 	if index < 0: return Vector2.ZERO
 	if i == index: return Vector2(0, -Feel.values.lift * size.y)
-	return Vector2(size.x * Feel.values.spread * (1.0 if i > index else -0.30), 0)
+	# Allow room for the yaw of adjacent cards and the perspective tilt.
+	# This allowance ramps out with spread so zero still disables separation.
+	var clearance := 0.08 * smoothstep(0.0, 0.35, float(Feel.values.spread))
+	return Vector2(size.x * (Feel.values.spread + clearance if i > index else -0.30 * Feel.values.spread), 0)
 
 static func _delay(i: int, index: int) -> float:
 	if index < 0: return 0.0
@@ -93,7 +100,7 @@ static func stop(screen) -> void:
 
 static func retract(screen, played: Node3D) -> void:
 	stop(screen)
-	var index: int = played.get_meta("hand_slot")
+	var index: int = played.get_meta("hand_slot", -1)
 	for entry in screen.hand_meshes[0]:
 		var card: MeshInstance3D = entry.mesh
 		if card == played: continue
@@ -101,9 +108,27 @@ static func retract(screen, played: Node3D) -> void:
 		# Preserve a card-wide opening for a cancelled order to slide into.
 		var side := -1 if card.get_meta("hand_slot") < index else 1
 		var center := rect.get_center()
-		center.x += side * rect.size.x * SLOT_MARGIN
+		if index >= 0: center.x += side * rect.size.x * SLOT_MARGIN
 		center.y = screen.rendered_size.y + rect.size.y * 0.30
 		_slide(screen, entry, center - rect.get_center(), CLOSE_SECONDS)
+
+# Capture by physical slot, never by name. A shop hand can contain duplicates.
+static func survivors(hand: Array, played: Node3D) -> Array[Transform3D]:
+	var result: Array[Transform3D] = []
+	if not Motion.skip_visuals():
+		for entry in hand:
+			if entry.mesh != played: result.append(entry.mesh.global_transform)
+	return result
+
+# Render replaces the meshes. Restore the last visible frame synchronously,
+# then settle into the freshly calculated fan on the shared return clock.
+static func reflow(motion: Tween, hand: Array, poses: Array, seconds := -1.0) -> void:
+	var duration: float = seconds if seconds > 0 else Feel.values.return_ms * 0.001
+	for i in mini(poses.size(), hand.size()):
+		var card: MeshInstance3D = hand[i].mesh
+		var goal := card.global_transform
+		card.global_transform = poses[i]
+		motion.tween_property(card, "global_transform", goal, duration).set_delay(_delay(i,0)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 static func restore(screen, played: Node3D, motion: Tween) -> void:
 	if not screen.on_map: return

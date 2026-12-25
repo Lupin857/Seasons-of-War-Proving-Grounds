@@ -76,7 +76,7 @@ func _run() -> void:
 			var pose: Transform3D = hand[i].mesh.global_transform
 			check(is_equal_approx(pose.origin.y, poses[i].origin.y) and pose.basis.is_equal_approx(poses[i].basis), "Each order keeps its original layer during the spread")
 	mouse(Vector2(96,340), false, true)
-	await create_timer(0.3).timeout
+	await create_timer(0.8).timeout
 	for i in hand.size():
 		check(hand[i].mesh.global_transform.is_equal_approx(poses[i]), "Fan returns to its resting pose")
 	var card: MeshInstance3D = hand[0].mesh

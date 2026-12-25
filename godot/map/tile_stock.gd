@@ -19,7 +19,6 @@ static func apply(card: MeshInstance3D, field: bool) -> void:
 		edge.shader = EDGE
 		edge.set_shader_parameter("face_y", FACE_Y)
 		edge.set_shader_parameter("thickness", thickness)
-		edge.set_shader_parameter("board", field)
 		edges[field] = edge
 	card.mesh = meshes[field]
 	card.set_surface_override_material(2, edges[field])

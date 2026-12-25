@@ -6,6 +6,9 @@ const Stock = preload("res://card_stock.gd")
 const Feel = preload("res://map/feel.gd")
 const Sand = preload("res://map/order_guide.gdshader")
 const Wake = preload("res://map/selection_wake.gd")
+const HALF_PRINT := Stock.FACE_SIZE * 56.0 / Stock.FACE_SIZE.x
+const CORNER := Stock.CARD_RADIUS * 112.0 / Stock.FACE_SIZE.x
+const RIM_Y := Stock.CARD_THICKNESS * 0.5 + 0.001
 var _ink := ShaderMaterial.new()
 var _screen
 var _hit: Control
@@ -13,29 +16,13 @@ var _payload: Dictionary
 var _strength := 0.0
 var _execution := -1.0
 var _settings := -1
-var _breeze := Vector2.ZERO
 var _fade := 0.0
 var _leaving := false
 var _wake: Wake
-
-# Share the preview's filtered pointer velocity. Retain a short wake after
-# a flick, even when no preview is open. Keep input in viewport coordinates.
-static func wind(screen, ink: ShaderMaterial, breeze: Vector2, delta: float) -> Vector2:
-	var preview = screen.hover_preview
-	var cfg: Dictionary = preview.tuning.timings
-	var bounds: Vector2 = screen.get_viewport_rect().size
-	var unit := maxf(bounds.y / 1080.0, 0.01)
-	var motion: Vector2 = preview.view.wind.velocity * cfg.cursor_force / (unit * 900.0)
-	breeze = breeze.lerp(motion.limit_length(), 1.0 - exp(-delta * 9.0))
-	ink.set_shader_parameter("air",Vector4(cfg.wind,cfg.turbulence,cfg.gold_time * 0.001,cfg.cursor_radius * unit))
-	ink.set_shader_parameter("pointer_flow",Vector4(screen.pointer.x,screen.pointer.y,breeze.x,breeze.y))
-	ink.set_shader_parameter("view_size",bounds)
-	return breeze
-
 static func tune(ink: ShaderMaterial, previous: int) -> int:
 	var current := Feel.values.hash()
 	if previous != current:
-		for key in Feel.SELECTION:
+		for key in ["rim_px", "glow", "glint_speed", "hover_gain", "burst"]:
 			ink.set_shader_parameter(key, Feel.values[key])
 	return current
 
@@ -46,10 +33,13 @@ func attach(screen, card: MeshInstance3D, hit: Control, payload := {}) -> void:
 	name = "SelectionFX"
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var plane := PlaneMesh.new()
-	var half := Stock.FACE_SIZE * 56.0 / Stock.FACE_SIZE.x
-	plane.size = Stock.FACE_SIZE * (half + Vector2.ONE * 25.0) / half
+	# Fit the physical print, including the bevel. The card's own transform
+	# then scales the rim and corners in both directions with its stock.
+	position.y = RIM_Y
+	plane.size = Stock.FACE_SIZE * (HALF_PRINT + Vector2.ONE * 25.0) / HALF_PRINT
 	_ink.shader = Sand
-	_ink.set_shader_parameter("half_size",half)
+	_ink.set_shader_parameter("half_size",HALF_PRINT)
+	_ink.set_shader_parameter("corner",CORNER)
 	_ink.set_shader_parameter("phase",float(card.get_instance_id() % 997) * 0.061)
 	_ink.set_shader_parameter("actionable",true)
 	_settings = tune(_ink, _settings)
@@ -77,21 +67,24 @@ func fade_out() -> void:
 
 func _process(delta: float) -> void:
 	_settings = tune(_ink, _settings)
-	_breeze = wind(_screen, _ink, _breeze, delta)
 	var held: bool = is_instance_valid(_screen.drag_mesh) and get_parent() == _screen.drag_mesh
-	if held and not is_instance_valid(_wake):
-		_wake = Wake.new()
-		_screen.add_child(_wake)
-	if is_instance_valid(_wake):
-		if held:
-			_wake.follow(_screen, get_parent(), _breeze)
-		else:
-			_wake.finish()
-			_wake = null
 	var lit: bool = not _leaving and (_execution >= 0.0 or held or (is_instance_valid(_hit) and _action_visible()))
 	_fade = move_toward(_fade, 1.0 if lit else 0.0, delta / 0.12)
 	_ink.set_shader_parameter("opacity", smoothstep(0.0, 1.0, _fade))
 	visible = _fade > 0.0
+	# Keep the same live grains through pickup. The screen owns the emitter
+	# so detached grains can outlive a placement or a hand rebuild.
+	if lit and is_visible_in_tree() and Feel.values.density_fx > 0.0 and Feel.values.card_sand > 0.0:
+		if not is_instance_valid(_wake):
+			_wake = Wake.new()
+			_screen.add_child(_wake)
+		var burst := 0.0
+		if _execution >= 0.0:
+			burst = Feel.values.burst * smoothstep(0.22,0.34,_execution) * (1.0 - smoothstep(0.38,0.85,_execution))
+		_wake.follow_card(_screen, get_parent(), _strength, _fade, burst, _execution >= 0.0)
+	elif is_instance_valid(_wake):
+		_wake.finish()
+		_wake = null
 	if not visible:
 		if _leaving or not is_instance_valid(_hit): queue_free()
 		return

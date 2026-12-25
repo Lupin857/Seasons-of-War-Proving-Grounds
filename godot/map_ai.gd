@@ -53,5 +53,11 @@ func reveal_at(rules) -> int:
 	return _choose(rules)[1]
 
 func resolve(rules) -> void:
+	resolve_action(rules)
+
+# The viewer uses only the committed slot, never search candidates.
+func resolve_action(rules) -> Array:
 	if rules.state.phase in ["draft","planning","resolve","move","produce_move","shop"]:
-		Search.apply(rules, _choose(rules))
+		var action := _choose(rules)
+		if Search.apply(rules, action): return action
+	return []

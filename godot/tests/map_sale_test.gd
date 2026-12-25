@@ -69,15 +69,16 @@ func _run() -> void:
 	st.board.stacks[4].append({"action":"Shop","seat":1,"at":4})
 	check(r.reveal(3),"Open base Shop")
 	screen.render()
-	await create_timer(0.65).timeout
+	var timing: Dictionary = screen.hover_preview.tuning.shop
+	await create_timer(timing.tray_enter * 0.001 + 0.10).timeout
 	check(not r.sell(fresh.id,3),"Reject wrong deck in rules")
 	check(not r.sell(player.units[0].id,1),"Drifters have no matching deck")
 	await drag(fresh.id,Vector2(1010,175))
 	check(market.unit_decks==initial and player.water==budget and fresh in player.units,"Wrong deck returns unchanged")
 	screen._draw_units(2)
-	await create_timer(0.50).timeout
+	await create_timer((timing.deal + timing.deal_stagger) * 0.001 + 0.10).timeout
 	screen._draw_units(3)
-	await create_timer(0.80).timeout
+	await create_timer((timing.deal + timing.retract) * 0.001 + 0.10).timeout
 	await drag(fresh.id,Vector2(590,226),true)
 	check(fresh not in player.units and player.water==budget+1 and market.unit_decks[0]==initial[0]+[fresh.name],"Fresh unit bottomed exactly once")
 	check(not r.sell(fresh.id,1) and player.discard.is_empty(),"Cannot double sell and does not discard")

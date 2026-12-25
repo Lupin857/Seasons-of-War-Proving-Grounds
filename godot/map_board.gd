@@ -6,9 +6,7 @@ const Motion = preload("res://game_motion.gd")
 const Layout = preload("res://map_lab/layout.gd")
 const Contact = preload("res://map/card_shadow.gdshader")
 
-# The Map layout uses pixels for input. Only the center is projected back
-# to the table. Every stock card has a single size in world coordinates.
-var stock_span := Vector2.ZERO
+# Stock is measured on screen, then projected at each card's resting depth.
 var stock_footprint := Vector2.ZERO
 var table: Node3D
 var root := Node3D.new()
@@ -92,7 +90,7 @@ func setup(bazaar: Node3D) -> void :
 	shadow_plane.material = ink
 
 func reset() -> void :
-	stock_span = Vector2.ZERO
+	stock_footprint = Vector2.ZERO
 	table.end_map_drag()
 	remove_child(root)
 	root.queue_free()
@@ -111,10 +109,10 @@ func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHI
 		# shrink a two-card tile or slide it toward the camera.
 		var center: Vector3 = table._project(footprint.get_center(), Layout.PAPER_Y)
 		center.y = height
-		pose = {"origin": center, "span": stock_span * Vector2(2, 1)}
+		pose = {"origin": center, "span": stock_size(center) * Vector2(2, 1)}
 	card.position = pose.origin
 	card.scale = Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
-	if stock_span != Vector2.ZERO:
+	if stock_footprint != Vector2.ZERO:
 		TileStock.apply(card, field)
 		# Inherit visibility and lifetime, including temporary cards during flights.
 		var shadow := MeshInstance3D.new()
@@ -132,11 +130,23 @@ func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHI
 		Motion.tween(card).tween_property(card, "position", destination, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return card
 
+func stock_size(center: Vector3) -> Vector2:
+	var face := center + Vector3.UP * TileStock.FACE_Y
+	var pixel: Vector2 = table.cam.unproject_position(face)
+	return plane_rect(Layout.rect(pixel, stock_footprint), face.y).span
+
 func _card_pose(rect: Rect2, height: float) -> Dictionary:
-	if stock_span != Vector2.ZERO and rect.size.is_equal_approx(stock_footprint):
+	if stock_footprint != Vector2.ZERO and rect.size.is_equal_approx(stock_footprint):
 		var center: Vector3 = table._project(rect.get_center(), Layout.PAPER_Y)
+		if is_equal_approx(height, Layout.CONTACT_Y + Layout.MAT_THICKNESS):
+			# In perspective the middle of the projected print is slightly
+			# nearer than the projection of the mesh origin.
+			var half := Vector2.DOWN * stock_footprint.y * 0.5
+			var north: Vector3 = table._project(rect.get_center() - half, height + TileStock.FACE_Y)
+			var south: Vector3 = table._project(rect.get_center() + half, height + TileStock.FACE_Y)
+			center = (north + south) * 0.5
 		center.y = height
-		return {"origin":center, "span":stock_span}
+		return {"origin":center, "span":stock_size(center)}
 	return plane_rect(rect, height)
 
 func plane_rect(rect: Rect2, height: float) -> Dictionary:
@@ -145,7 +155,9 @@ func plane_rect(rect: Rect2, height: float) -> Dictionary:
 	var east: Vector3 = table._project(Vector2(rect.end.x, rect.get_center().y), height)
 	var north: Vector3 = table._project(Vector2(rect.get_center().x, rect.position.y), height)
 	var south: Vector3 = table._project(Vector2(rect.get_center().x, rect.end.y), height)
-	return {"origin": origin, "span": Vector2(west.distance_to(east), north.distance_to(south))}
+	# Off-centre screen rays diverge sideways. Only their Z separation
+	# contributes to a table-aligned plane's length.
+	return {"origin": origin, "span": Vector2(absf(east.x-west.x), absf(south.z-north.z))}
 
 func marker(rect: Rect2, tint: Color, height: = 0.055) -> void :
 	var pose := plane_rect(rect, height)
@@ -170,23 +182,19 @@ func tint_face(card: MeshInstance3D, side: int, tint: Color) -> void :
 func fly_order(card: MeshInstance3D, destination: Rect2, height: float, flip: bool, tint: Color, yaw := 0.0) -> void :
 	if flip:
 		tint_face(card, 1, tint)
-		if stock_span != Vector2.ZERO:
+		if stock_footprint != Vector2.ZERO:
 			height -= TileStock.CARD_THICKNESS - Stock.CARD_THICKNESS
 	var travel: float = table.cam.unproject_position(card.global_position).distance_to(destination.get_center())
 	var reach := clampf(travel / maxf(destination.size.y * 3.0, 1.0), 0.0, 1.0)
-	var duration := lerpf(0.30, 0.46, reach) if flip else 0.39
+	var duration := lerpf(0.46, 0.61, reach) if flip else 0.50
 	# A card released above the stack needs less extra lift than a card
 	# flying from the hand. Protect the turning edge throughout the flip.
 	var arc := maxf(0.38, card.scale.x * Stock.FACE_SIZE.x * 0.55 - maxf(0, card.position.y - height) * 0.55) if flip else 0.65
 	var flight := Motion.tween(card)
-	var start_y := card.position.y
-	fly_card(flight, card, destination, height, duration, arc,
-		0.0, Vector3(0, yaw, PI if flip else 0.0))
-	if flip and stock_span != Vector2.ZERO:
-		flight.parallel().tween_method(func(t: float):
-			var base := lerpf(minf(start_y, height), height, smoothstep(0.0, 0.4, t))
-			card.position.y = maxf(card.position.y, base + table._low_edge_depth(card.basis)),
-			0.0, 1.0, duration * table.tuning.flight_time)
+	var pose := _card_pose(destination, height)
+	var scale_to := Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
+	var goal := Transform3D(Basis(Vector3.UP,yaw) * Basis.from_scale(scale_to), pose.origin)
+	preload("res://map/card_flight.gd").play(flight,card,card.global_transform,goal,duration * table.tuning.flight_time,arc,flip)
 	await flight.finished
 
 func turn_card(card: MeshInstance3D, facing: Quaternion, lift: = 0.0) -> void :

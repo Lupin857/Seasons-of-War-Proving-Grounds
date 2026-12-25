@@ -52,6 +52,29 @@ func visible_pose(card: MeshInstance3D) -> Transform3D:
 func _render_lean(card: MeshInstance3D, angle: Vector2) -> void:
 	_draw_pose(card, _lean_pose(card, angle))
 
+# The fan is dealt left to right. While the higher card still covers the
+# right edge, tipping the lower one would push its corner through the print.
+# Check both ends of the shared edge, including while a hover settles.
+func _tilt_room(card: MeshInstance3D) -> float:
+	var inspector := card.has_meta("inspector_slot")
+	if inspector and not is_instance_valid(screen.board_fan): return 0.0
+	var entries: Array = screen.board_fan.cards if inspector else screen.hand_meshes[0]
+	var next: int = card.get_meta("inspector_slot" if inspector else "hand_slot") + 1
+	if next >= entries.size(): return 1.0
+	var higher: MeshInstance3D = entries[next].node if inspector else entries[next].mesh
+	if not is_instance_valid(higher): return 1.0
+	var a: PackedVector2Array = screen.table._face_quad(card.global_transform)
+	var b: PackedVector2Array = screen.table._face_quad(higher.global_transform)
+	var top := maxf(a[1].y,b[0].y)
+	var bottom := minf(a[2].y,b[3].y)
+	if top >= bottom: return 1.0
+	var gap := INF
+	for y in [top,bottom]:
+		var right := a[1].lerp(a[2], inverse_lerp(a[1].y,a[2].y,y))
+		var left := b[0].lerp(b[3], inverse_lerp(b[0].y,b[3].y,y))
+		gap = minf(gap, left.x - right.x)
+	return smoothstep(0.0, a[0].distance_to(a[1]) * 0.025, gap)
+
 func _lean_pose(card: MeshInstance3D, angle: Vector2) -> Transform3D:
 	# The hand lies on the table, while an open pile faces the camera.
 	# Express the same motion in the plane of either fan.
@@ -63,6 +86,7 @@ func _lean_pose(card: MeshInstance3D, angle: Vector2) -> Transform3D:
 	var local := frame.inverse() * pose.basis
 	var depth: float = screen.table._low_edge_depth(local)
 	var fan := card.has_meta("hand_slot") or card.has_meta("inspector_slot")
+	if fan: angle *= _tilt_room(card)
 	local = Basis.from_euler(Vector3(-angle.y, 0.0, -angle.x)) * local
 	pose.basis = frame * local
 	var clearance := maxf(0, screen.table._low_edge_depth(local) - depth)
@@ -145,15 +169,24 @@ func suspend_until_motion() -> void:
 	reset()
 	resume_from = screen.pointer
 
+func pickup() -> void:
+	# Hand off the approved print to the normal erosion animation. Keep
+	# sampling pointer wind so the lifted card stirs the departing grains.
+	_release_focus()
+	view.dismiss()
+
 func reset() -> void:
+	_release_focus()
+	view.dismiss(true)
+	view.wind.clear()
+
+func _release_focus() -> void:
 	last_pointer = Vector2.INF
 	crossing_gap = false
 	_clear_tilt(true)
 	current = null
 	candidate = null
 	elapsed = 0.0
-	view.dismiss(true)
-	view.wind.clear()
 
 func _process(delta: float) -> void:
 	view.wind.track(screen.pointer, delta, tuning.timings)

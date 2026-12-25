@@ -39,9 +39,9 @@ void process() {
 		float dt = min(DELTA, age);
 		float t = age / life;
 		vec2 p = TRANSFORM[3].xy;
-		VELOCITY.xy = drift(p, VELOCITY.xy, CUSTOM.z, dt, clock);
+		VELOCITY.xy = drift(p, VELOCITY.xy, CUSTOM.z, dt, clock, 1.0);
 		TRANSFORM[3].xy += VELOCITY.xy * dt;
-		vec3 sand = mix(vec3(0.65, 0.39, 0.15), vec3(1.0, 0.88, 0.61), CUSTOM.z);
+		vec3 sand = sand_gold(CUSTOM.z);
 		float conversion = color_time * (0.7 + 0.6 * CUSTOM.y);
 		COLOR.rgb = mix(COLOR.rgb, sand, min(1.0, dt / max(0.0001, conversion - age + dt)));
 		float separate = smoothstep(0.0, 0.19, age);

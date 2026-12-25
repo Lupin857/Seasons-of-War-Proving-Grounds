@@ -1,14 +1,27 @@
 extends Control
 
+signal camera_changed()
+
 const Feel = preload("res://map/feel.gd")
 # Caption, lower and upper limits, step and display unit.
 const CONTROLS := {
+	"card_sand":["Card sand",0,3,0.05,"x"],
+	"field_sand":["Destination sand",0,3,0.05,"x"],
 	"rim_px":["Edge width",0.3,3,0.1," px"],
 	"glow":["Glow",0,3,0.05,"x"],
-	"density_fx":["Sand density",0,3,0.05,"x"],
+	"density_fx":["Sand density",0,10,0.05,"x"],
 	"grain_size":["Grain size",0.2,3,0.05,"x"],
 	"grain_speed":["Sand speed",0,3,0.05,"x"],
-	"grain_life":["Grain lifetime",0.15,2,0.05," s"],
+	"grain_life":["Grain lifetime",0.15,6,0.05," s"],
+	"grain_randomness":["Lifetime variation",0,100,1,"%"],
+	"grain_wind":["Wind influence",0,5,0.05,"x"],
+	"grain_turbulence":["Turbulence",0,5,0.05,"x"],
+	"swirl_pulse":["Swirl pulsing",0,2,0.05,"x"],
+	"swirl_drift":["Swirl drift",0,3,0.05,"x"],
+	"wake_force":["Card airflow",0,4,0.05,"x"],
+	"wake_curl":["Corner curl",0,4,0.05,"x"],
+	"wake_scale":["Swirl scale",0.25,4,0.05,"x"],
+	"wake_ms":["Wake duration",0,1800,5," ms"],
 	"glint_speed":["Traveling light",0,3,0.05,"x"],
 	"hover_gain":["Hover brightness",1,3,0.05,"x"],
 	"burst":["Order burst",0,3,0.05,"x"],
@@ -28,16 +41,25 @@ const CONTROLS := {
 const HUD = preload("res://game_hud_style.gd")
 const DEFAULTS := {
 	"hover": 150, "shimmer": 40, "reveal": 110, "sand": 150,
-	"dismiss": 645, "switch": 80, "parallax": 1.0, "inspector_tilt": 6.0, "gap": 24, "table_tilt": 1.5,
+	"dismiss": 645, "switch": 80, "parallax": 1.5, "inspector_tilt": 6.0, "gap": 24, "table_tilt": 1.5,
 	"linger":3000, "gold_time":525, "wind":1.0, "cursor_force":1.35, "cursor_radius":120, "turbulence":0.35, "density":2.0,
 }
-const SHOP := {"tray_enter":450,"deal":310,"deal_stagger":80,"retract":350,"drag_clear":190,"purchase_flip":310,"tray_exit":370}
+const SHOP := {"tray_enter":950,"deal":610,"deal_stagger":80,"retract":950,"drag_clear":190,"purchase_flip":585,
+	"deck_return":585,"return_stagger":80,"tray_exit":950}
+var shop_rows: GridContainer
 var shop := SHOP.duplicate()
+const CAMERA := {"angle":22.45, "height":1.0}
+var camera := CAMERA.duplicate()
+var _camera_dragging := false
 var pages: TabContainer
 const MULTIPLIERS := ["parallax", "wind", "cursor_force", "turbulence", "density"]
+const SAND_LIMITS := {
+	"dismiss":1500, "linger":6000, "gold_time":2000, "wind":5,
+	"cursor_force":5, "cursor_radius":500, "turbulence":5, "density":5,
+}
 const CAPTIONS := {"dismiss":"Erosion", "linger":"Sand lifetime", "gold_time":"Turn to gold", "wind":"Wind strength",
 	"cursor_force":"Cursor influence", "cursor_radius":"Cursor radius", "turbulence":"Turbulence", "density":"Grain density",
-	"hover": "Hover delay", "sand": "Sand trail",
+	"hover": "Hover delay", "sand": "Sand trail", "angle":"Angle from vertical", "height":"Camera height",
 	"parallax": "Preview & hand tilt", "inspector_tilt": "Inspector tilt", "gap": "Preview gap", "table_tilt": "Tabletop tilt"}
 
 # The preview and hover timer share this dictionary, including after Reset.
@@ -82,24 +104,35 @@ func setup() -> void:
 	title.gui_input.connect(_drag_header)
 	_button(header, "Hide   F6", _panel.hide)
 	pages = TabContainer.new()
-	pages.custom_minimum_size = Vector2(434, 330)
 	body.add_child(pages)
 	var hover_rows := _page(pages, "Hover")
 	var wind_rows := _page(pages, "Sand")
-	var shop_rows := _page(pages, "Shop")
+	shop_rows = _page(pages, "Shop")
 	var selection := _page(pages, "Selection FX")
 	var motion := _page(pages, "Card Motion")
-	for key in DEFAULTS.merged(SHOP).merged(Feel.values):
-		var rows := wind_rows if key in ["dismiss", "linger", "gold_time", "wind", "cursor_force", "cursor_radius", "turbulence", "density"] else hover_rows
+	var camera_rows := _page(pages, "Camera")
+	for key in DEFAULTS.merged(SHOP).merged(Feel.values).merged(CAMERA):
+		var rows := wind_rows if key in SAND_LIMITS else hover_rows
 		if key in SHOP: rows = shop_rows
+		if key in CAMERA: rows = camera_rows
 		if key in CONTROLS: rows = selection if key in Feel.SELECTION else motion
 		_label(rows, CONTROLS[key][0] if key in CONTROLS else CAPTIONS.get(key, key.capitalize()))
 		var slider := HSlider.new()
 		slider.custom_minimum_size = Vector2(150, 22)
-		slider.max_value = 2.0 if key in MULTIPLIERS else {"dismiss":1000, "linger":3000, "gold_time":1500, "gap":160, "inspector_tilt":12.0, "table_tilt":5.0}.get(key, 500.0)
+		slider.max_value = SAND_LIMITS.get(key, {"parallax":2.0, "gap":160, "inspector_tilt":12.0, "table_tilt":5.0}.get(key, 500.0))
 		slider.step = 0.05 if key in MULTIPLIERS else {"cursor_radius":1, "gap":1, "inspector_tilt":0.1, "table_tilt":0.1}.get(key, 5.0)
+		slider.scrollable = false
 		if key in SHOP: slider.max_value = 950
-		if key in CONTROLS:
+		if key in CAMERA:
+			slider.min_value = 0.0 if key == "angle" else 0.7
+			slider.max_value = 35.0 if key == "angle" else 1.6
+			slider.step = 0.05 if key == "angle" else 0.01
+			slider.value = camera[key]
+			slider.drag_started.connect(func(): _camera_dragging = true)
+			slider.drag_ended.connect(func(_changed):
+				_camera_dragging = false
+				_apply_camera())
+		elif key in CONTROLS:
 			var config: Array = CONTROLS[key]
 			slider.min_value = config[1]
 			slider.max_value = config[2]
@@ -121,15 +154,27 @@ func setup() -> void:
 	_copy.size_flags_horizontal = SIZE_EXPAND_FILL
 	_refresh()
 	pages.tab_changed.connect(func(_index): _refresh())
-	resized.connect(_clamp_panel)
+	resized.connect(_resize_panel)
+	_resize_panel()
+
+func _resize_panel() -> void:
+	# Keep Reset and Copy reachable even on a short window.
+	pages.custom_minimum_size = Vector2(510, clampf(size.y - 172.0, 100.0, 510.0))
+	_panel.reset_size()
+	_clamp_panel()
 
 func _page(pages: TabContainer, title: String) -> GridContainer:
+	var scroll := ScrollContainer.new()
+	scroll.name = title
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	pages.add_child(scroll)
 	var rows := GridContainer.new()
-	rows.name = title
+	rows.size_flags_horizontal = SIZE_EXPAND_FILL
 	rows.columns = 3
 	rows.add_theme_constant_override("h_separation", 12)
 	rows.add_theme_constant_override("v_separation", 6)
-	pages.add_child(rows)
+	scroll.add_child(rows)
 	return rows
 
 func _input(event: InputEvent) -> void:
@@ -168,10 +213,12 @@ func _clamp_panel() -> void:
 	_panel.position = _panel.position.clamp(Vector2.ZERO, (size - _panel.size).max(Vector2.ZERO))
 
 func _format(key: String) -> String:
+	if key == "angle": return "%.2f deg" % _sliders[key].value
+	if key == "height": return "%.2fx" % _sliders[key].value
 	if key in CONTROLS:
 		var unit: String = CONTROLS[key][4]
 		var amount: float = Feel.values[key]
-		if unit == "%": amount *= 100.0
+		if unit == "%" and CONTROLS[key][2] <= 1.0: amount *= 100.0
 		return String.num(amount, 2) + unit
 	if key in SHOP: return "%d ms" % shop[key]
 	if key in ["table_tilt", "inspector_tilt"]: return "%.1f°" % timings[key]
@@ -179,7 +226,11 @@ func _format(key: String) -> String:
 	return "%.2f×" % timings[key] if key in MULTIPLIERS else "%d ms" % timings[key]
 
 func _adjust(amount: float, key: String, value: Label) -> void:
-	if key in CONTROLS:
+	if key in CAMERA:
+		# A track click may change the value before drag_started. Let that
+		# event finish before deciding whether this was a keyboard adjustment.
+		if not _camera_dragging: _apply_camera.call_deferred()
+	elif key in CONTROLS:
 		Feel.values[key] = amount
 		if key == "finish": RenderingServer.global_shader_parameter_set("oasis_satin", amount)
 	elif key in SHOP: shop[key] = int(amount)
@@ -187,21 +238,37 @@ func _adjust(amount: float, key: String, value: Label) -> void:
 	value.text = _format(key)
 	_refresh()
 
+func _apply_camera() -> void:
+	if _camera_dragging: return
+	var changed := false
+	for key in CAMERA:
+		var amount: float = _sliders[key].value
+		if not is_equal_approx(amount, camera[key]):
+			camera[key] = amount
+			changed = true
+	if changed: camera_changed.emit()
+
 func _refresh() -> void:
 	_summary.text = "Readable after %d ms" % (timings.hover + timings.shimmer + timings.reveal)
+	if pages.current_tab == 1: _summary.text = "Try dismissing a preview to see the sand"
 	if pages.current_tab == 2: _summary.text = "Applies to the next Shop animation"
-	if pages.current_tab >= 3: _summary.text = "Try a hover or drag to feel the change"
+	if pages.current_tab in [3,4]: _summary.text = "Try a hover or drag to feel the change"
+	if pages.current_tab == 5: _summary.text = "Release to apply. The view fits the table."
 	_copy.text = "Copy settings"
 
 func _reset() -> void:
 	var defaults := SHOP if pages.current_tab == 2 else DEFAULTS
 	if pages.current_tab == 3: defaults = Feel.SELECTION
 	if pages.current_tab == 4: defaults = Feel.MOTION
+	if pages.current_tab == 5: defaults = CAMERA
 	for key in defaults:
 		_sliders[key].value = defaults[key]
+	if pages.current_tab == 5: _apply_camera()
 
 func _copy_settings() -> void:
-	if pages.current_tab >= 3:
+	if pages.current_tab == 5:
+		DisplayServer.clipboard_set("Oasis Camera (angle from vertical in degrees, height multiplier) " + JSON.stringify(camera))
+	elif pages.current_tab >= 3:
 		var group := Feel.SELECTION if pages.current_tab == 3 else Feel.MOTION
 		var settings := {}
 		for key in group: settings[key] = Feel.values[key]

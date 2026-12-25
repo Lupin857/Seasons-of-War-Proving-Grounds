@@ -2,6 +2,7 @@ extends SceneTree
 
 const Lab = preload("res://map_lab/map_lab.tscn")
 const Feel = preload("res://map/feel.gd")
+const Stock = preload("res://card_stock.gd")
 var failures := 0
 
 func _initialize() -> void:
@@ -11,6 +12,26 @@ func check(ok: bool, detail: String) -> void:
 	if not ok:
 		failures += 1
 		printerr("FAIL: ", detail)
+
+func check_guide(screen, location: int) -> void:
+	var guide = screen._make_guide(screen, location, true)
+	check(guide.polygon == screen._order_target_quad(location), "Rim never changes the drop area")
+	var data: Array = guide.mesh.surface_get_arrays(0)
+	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
+	var half_size: Vector2 = guide.mesh.surface_get_material(0).get_shader_parameter("half_size")
+	# Sample the centerline of the shader's luminous stroke, excluding halo padding.
+	for i in 4:
+		var t := (Vector2.ONE + half_size / uv[i]) * 0.5
+		var p := vertices[0].lerp(vertices[1], t.x).lerp(vertices[3].lerp(vertices[2], t.x), t.y)
+		if location >= 3:
+			var corner: Vector3 = screen.tabletop.rug_corners[location - 3][i]
+			check(Vector2(p.x, p.z).distance_to(Vector2(corner.x, corner.z)) < 0.01,
+				"Base %d highlight meets cloth corner %d" % [location, i])
+		else:
+			var pixel: Vector2 = screen.table.cam.unproject_position(p)
+			check(pixel.distance_to(guide.polygon[i]) < 0.5, "Printed battlefield and rim agree within half a pixel")
+	guide.queue_free()
 
 func _run() -> void:
 	root.size = Vector2i(1440,810)
@@ -24,6 +45,24 @@ func _run() -> void:
 	screen.pending_ai = true
 	await create_timer(0.5).timeout
 	var state = screen.rules.state
+	var tuning = screen.hover_preview.tuning
+	var camera: Camera3D = screen.table.cam
+	var original_pose := camera.transform
+	tuning.pages.current_tab = 5
+	for setting in [Vector2(0, 1.6), Vector2(35, 0.7)]:
+		tuning._sliders.angle.value = setting.x
+		tuning._sliders.height.value = setting.y
+		await process_frame
+		await process_frame
+		check(is_equal_approx(camera.rotation_degrees.x, setting.x - 90.0), "F6 changes camera angle")
+		check(is_equal_approx(camera.position.y - screen.table.REST, (original_pose.origin.y - screen.table.REST)*setting.y), "F6 changes camera height")
+		for at in 5: check_guide(screen, at)
+		var middle = screen.field_cards[1]
+		check(screen._front_card(middle.rect.get_center()).card == middle.mesh, "Picking follows camera")
+	tuning._reset()
+	await create_timer(0.3).timeout
+	check(camera.transform.is_equal_approx(original_pose), "Reset restores the default camera")
+	for at in 5: check_guide(screen, at)
 	for seat in 2:
 		for entry in screen.hand_meshes[seat]:
 			var available: bool = seat == 0 and screen.location_rects.keys().any(
@@ -32,26 +71,79 @@ func _run() -> void:
 	var action: String = screen.hand_meshes[0][0].action
 	var held = screen.hand_meshes[0][0].mesh
 	var held_fx = held.get_node("SelectionFX")
+	var half_size: Vector2 = held_fx._ink.get_shader_parameter("half_size")
+	var rim_size: Vector2 = held_fx.mesh.size * half_size / (half_size + Vector2.ONE * 25.0)
+	check(rim_size.is_equal_approx(Stock.FACE_SIZE) and held_fx.position.y > Stock.CARD_THICKNESS * 0.5, "Rim follows physical print size and height")
+	var trail = held_fx._wake
+	check(is_instance_valid(trail) and trail.emitting, "The rim emits before pickup")
+	check(trail.process_material.get_shader_parameter("tabletop_flow") == true, "Selection has no permanent upward draft")
+	check(trail.process_material.get_shader_parameter("cover_count") > 0, "Overlapping hand cards mask the buried edge")
+	var quiet: float = trail.process_material.get_shader_parameter("emission")
+	tuning.pages.current_tab = 3
+	for setting in ["swirl_drift","swirl_pulse"]:
+		tuning._sliders[setting].value = 0.0
+		await process_frame
+		await process_frame
+		check(trail.process_material.get_shader_parameter(setting) == 0.0, "F6 adjusts " + setting)
+	tuning._reset()
+	var guide = screen._make_guide(screen, 1, false)
+	await create_timer(0.18).timeout
+	var dust = guide._wake
+	check(dust.process_material.shader == trail.process_material.shader, "Guides and cards share a sand simulation")
+	var field_quiet: float = dust.process_material.get_shader_parameter("emission")
+	guide.set_targeted(true)
+	await create_timer(0.18).timeout
+	check(dust.process_material.get_shader_parameter("emission") > field_quiet, "A targeted battlefield brightens")
+	var old_field: float = Feel.values.field_sand
+	Feel.values.field_sand = 0.0
+	await process_frame
+	await process_frame
+	check(not is_instance_valid(dust) and guide.visible and trail.emitting, "Disabling field sand preserves the rim and card grains")
+	Feel.values.field_sand = old_field
+	guide.queue_free()
+	var preview = screen.hover_preview
+	var field = screen.field_cards[1].mesh
+	preview.view.present(field, Rect2(120,110,360,240),false)
+	await create_timer(0.25).timeout
+	preview.pickup()
 	screen.drag_mesh = held
 	await create_timer(0.2).timeout
+	check(preview.view.visible and preview.view._leaving and is_instance_valid(preview.view.departing), "Pickup erodes a visible preview into sand")
 	check(held_fx.visible and held_fx._strength > 1.0, "A held card stays lit and sheds sand")
-	var trail = held_fx._wake
-	check(is_instance_valid(trail) and trail.emitting, "Held card has a continuous trail")
+	check(held_fx._wake == trail and trail.emitting, "Pickup preserves existing grains")
+	check(trail.process_material.get_shader_parameter("emission") > quiet, "A held card sheds more grains than idle")
+	check(trail.process_material.get_shader_parameter("cover_count") == 0, "Held grains clear the lower fan")
+	screen.pointer += Vector2(100, 0)
+	# Timer completion is after processing. Let the wind tracker sample once.
 	await process_frame
+	await process_frame
+	var breeze: Vector2 = screen.hover_preview.view.wind.velocity * screen.hover_preview.tuning.timings.cursor_force
+	check(breeze.length() > 0 and breeze.is_equal_approx(trail.process_material.get_shader_parameter("breeze")),
+		"Dragging uses the full Mirage pointer impulse")
 	var rest: Vector3 = held.global_position
 	held.global_position += Vector3.RIGHT * 0.5
 	await process_frame
-	check(trail.process_material.get_shader_parameter("emission") > 0.0, "Movement releases grains")
+	check(trail.process_material.get_shader_parameter("travel").length() > 0.0, "Movement reaches the rim simulation")
+	var forward: Vector2 = trail.process_material.get_shader_parameter("wake_velocity")
+	check(forward.x > 0.0 and trail.process_material.get_shader_parameter("wake_extent").y > 10.0,
+		"Airflow uses the moving card's width without pointer motion")
 	held.global_position = rest
+	await process_frame
+	var reverse: Vector2 = trail.process_material.get_shader_parameter("wake_velocity")
+	check(reverse.x < 0.0, "Reversing the card turns the airflow")
 	screen.drag_mesh = null
 	await create_timer(0.2).timeout
-	check(is_instance_valid(trail) and not trail.emitting, "Released grains linger without emitting")
+	var residual: Vector2 = trail.process_material.get_shader_parameter("wake_velocity")
+	check(residual.x < 0.0 and residual.length() < reverse.length(), "Current decays after release")
+	check(held_fx._wake == trail and trail.emitting, "Cancel returns to a live rim")
+	check(trail.process_material.get_shader_parameter("travel") == Vector2.ZERO, "Cancel stops shedding from speed")
 	screen._choose_order(action, 0)
 	await create_timer(0.04).timeout
 	var fading = screen.hand_meshes[0][1].mesh.get_node_or_null("SelectionFX")
 	if fading:
 		check(fading._fade > 0.0 and fading._fade < 1.0, "Non-selected cards fade out gradually")
 	await create_timer(0.34).timeout
+	check(is_instance_valid(trail) and not trail.emitting, "Rebuilt hand leaves detached grains to fade")
 	for i in screen.hand_meshes[0].size():
 		var rim = screen.hand_meshes[0][i].mesh.get_node_or_null("SelectionFX")
 		check((rim != null and rim.visible) == (i == 0), "Selection dims other orders")
@@ -63,7 +155,9 @@ func _run() -> void:
 		if shown: legal += 1
 	check(legal > 0, "Selection illuminates a destination")
 	var destination = screen.choice_guides.front()
+	var released = destination._wake
 	screen._cancel_order_choice()
+	check(not released.emitting, "Deselect immediately stops destination emission")
 	await process_frame
 	await process_frame
 	check(screen.choice_guides.is_empty(), "Cancel clears destinations")
@@ -73,6 +167,7 @@ func _run() -> void:
 		if rim: check(rim.visible, "Cancel relights the hand")
 	await create_timer(0.2).timeout
 	check(not is_instance_valid(destination), "Guide is freed after fading")
+	check(is_instance_valid(released) and not released.emitting, "Detached grains finish after the outline fades")
 	state.phase = "resolve"
 	state.active = 0
 	for stack in state.board.stacks: stack.clear()
@@ -125,5 +220,7 @@ func _run() -> void:
 		check(source.mesh.has_node("SelectionFX") == screen.rules.can_start_purchase(0,index), "Only legal purchases glow")
 	await create_timer(2.1).timeout
 	check(not is_instance_valid(trail), "Spent trail is freed")
+	await create_timer(0.3).timeout
+	check(not is_instance_valid(released), "Spent battlefield grains are freed")
 	if failures == 0: print("PASS: selection eligibility, hidden orders and live shader controls")
 	quit(1 if failures else 0)

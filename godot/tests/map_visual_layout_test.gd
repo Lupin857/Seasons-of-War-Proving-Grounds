@@ -17,6 +17,36 @@ func stock_bounds(card: MeshInstance3D) -> AABB:
 	for point in card.mesh.get_faces(): bounds = bounds.expand(point)
 	return bounds
 
+func projected_size(card: MeshInstance3D) -> Vector2:
+	# Measure before intentional order/formation rotation.
+	var pose := Transform3D(Basis.from_scale(card.scale), card.global_position)
+	var q: PackedVector2Array = map.table._face_quad(pose)
+	return Vector2((q[1].x-q[0].x + q[2].x-q[3].x)*0.5, q[3].y-q[0].y)
+
+func check_formation_clearance() -> void:
+	var layout = preload("res://map_lab/layout.gd")
+	var field: MeshInstance3D = map.field_cards[1].mesh
+	var tile: PackedVector2Array = map.table._face_quad(field.global_transform)
+	var tile_base: PackedVector2Array = map.table._face_quad(field.global_transform.translated(Vector3.DOWN * layout.TileStock.FIELD_THICKNESS))
+	var gap := INF
+	for seat in 2:
+		var cloth: Rect2 = map.location_rects[seat+3]
+		for count in range(1,6):
+			var slots: Array = map.tabletop.slots(1, seat, count, count)
+			for i in count:
+				# Mirror the actual height and yaw of each sheet. Moving the near
+				# mesh to the far side without rescaling it conceals collisions.
+				var pose: Dictionary = map.board._card_pose(slots[i], layout.layer(i))
+				var scale: Vector2 = pose.span / layout.Stock.FACE_SIZE
+				var yaw := deg_to_rad((i - (count-1)*0.5) * -4.0)
+				var basis := Basis(Vector3.UP, yaw) * Basis.from_scale(Vector3(scale.x,1,scale.y))
+				# Include the side walls, not just the artwork at the top.
+				for depth in [0.0, layout.TileStock.CARD_THICKNESS]:
+					for corner in map.table._face_quad(Transform3D(basis,pose.origin + Vector3.DOWN * depth)):
+						gap = minf(gap, corner.y - tile_base[2].y if seat == 0 else tile[0].y - corner.y)
+						gap = minf(gap, cloth.position.y - corner.y if seat == 0 else corner.y - cloth.end.y)
+	check(gap > 2.0, "Clears both battlefield and rug at %s with %s by %.2fpx" % [map.rendered_size,map.hover_preview.tuning.camera,gap])
+
 func _run() -> void:
 	var app = Shop.instantiate()
 	root.add_child(app)
@@ -34,13 +64,21 @@ func _run() -> void:
 	map.rules.state.players[0].support = ["Smithy", "Wind Farm", "Drifter Camp", "Training Yard", "Pack Beasts"]
 	var recovering: Dictionary = map.rules.add_unit(0, "Field Medic", 0)
 	map.rules.state.board.remove_unit(0, recovering, preload("res://map/board_state.gd").Removal.BATTLE)
-	for extent in [Vector2i(1280, 720), Vector2i(1920, 1000), Vector2i(1024, 768), Vector2i(390, 760)]:
+	for extent in [Vector2i(1280, 720), Vector2i(1920, 1000), Vector2i(3440,1377), Vector2i(1024, 768), Vector2i(390, 760)]:
 		# Resize the window too so Shop's deferred scale refresh uses the same dimensions.
 		root.size = extent
 		await process_frame
 		await process_frame
 		root.content_scale_size = extent
 		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		if extent.x >= 900:
+			var tuning = map.hover_preview.tuning
+			for angle in [0.0, 35.0]:
+				for height in [0.7, 1.6]:
+					tuning.camera = {"angle":angle,"height":height}
+					map.render()
+					check_formation_clearance()
+			tuning.camera = tuning.CAMERA.duplicate()
 		map.render()
 		check(map.rendered_size.is_equal_approx(Vector2(extent)), "Testing the requested viewport %s at %s" % [extent, map.rendered_size])
 		var your: Array = map.hand_meshes[0]
@@ -56,8 +94,7 @@ func _run() -> void:
 		if extent.x >= 900:
 			var size: Vector2 = map.tabletop.card_size
 			var stock = preload("res://card_stock.gd")
-			var stock_scale: Vector3 = rival[0].mesh.scale
-			check(is_equal_approx(stock_scale.x, stock_scale.z), "Prints keep their physical aspect ratio")
+			check(is_equal_approx(size.aspect(), 5.0/7.0), "Stock uses the printed 5:7 aspect")
 			for hit in map.card_hits:
 				var mesh: MeshInstance3D = hit.card
 				if map.field_cards.values().any(func(field): return field.mesh == mesh): continue
@@ -66,7 +103,7 @@ func _run() -> void:
 					var layout = preload("res://map_lab/layout.gd")
 					check(is_equal_approx(mesh.position.y, layout.CONTACT_Y + layout.MAT_THICKNESS), "Support rests on cloth")
 					supports.append(map.table._face_quad(mesh.global_transform))
-				check(mesh.scale.is_equal_approx(stock_scale), "Stock size for %s at %s was %s instead of %s" % [hit.accessibility_name,extent,mesh.scale,stock_scale])
+				check(projected_size(mesh).distance_to(size) < 1.5, "Projected size for %s at %s was %s instead of %s" % [hit.accessibility_name,extent,projected_size(mesh),size])
 			check(supports.size() == 5, "All five supports are present")
 			for i in range(1, supports.size()):
 				for edge in [0, 3]:
@@ -87,17 +124,8 @@ func _run() -> void:
 					for corner in supports[2]: middle = middle.expand(corner)
 					check(middle.get_center().distance_to(mat.get_center()) < 2.0, "Support row is centered on the cloth")
 					check(mat.encloses(middle), "Rug hems clear both ends of the card")
-				# Project both five-card formations even though only one side holds the site.
-				var slots: Array = map.tabletop.slots(1, seat, 5, 5)
-				for i in slots.size():
-					var mesh: MeshInstance3D = map.unit_visuals[map.rules.at(0, 1)[i].id].mesh
-					var pose := mesh.global_transform
-					pose.origin = map.board._card_pose(slots[i], pose.origin.y).origin
-					for corner in map.table._face_quad(pose):
-						var gap: float = mat.position.y - corner.y if seat == 0 else corner.y - mat.end.y
-						check(gap > 2, "Army clears rug at %s for seat %d by %.2f" % [extent, seat, gap])
-			var field_scale: Vector3 = map.field_cards[1].mesh.scale / stock_scale
-			check(absf(field_scale.x - 2.0) < 0.02 and absf(field_scale.z - 1.0) < 0.02, "A battlefield fits two cards")
+			check_formation_clearance()
+			check(projected_size(map.field_cards[1].mesh).distance_to(size * Vector2(2,1)) < 1.5, "A battlefield fits two cards")
 			for site in map.order_tops:
 				var entry: Dictionary = map.order_tops[site]
 				var depth: int = map.rules.state.board.stacks[site].size()
@@ -120,7 +148,7 @@ func _run() -> void:
 				check(not item.text.begins_with("Rival ·") and not item.text.begins_with("You ·"), "Order cards have no label plates")
 			check(map.on_map and map.tabletop.point(Vector2(800, 24)).y < 1 and map.tabletop.point(Vector2(800, 876)).y > extent.y - 1, "Parchment reaches the top and bottom")
 			for entry in your:
-				check(entry.rect.size.y > size.y and entry.mesh.scale.x > stock_scale.x, "Planning hand is larger than stock")
+				check(entry.rect.size.y > size.y and projected_size(entry.mesh).x > size.x, "Planning hand is larger than stock")
 			for entry in map.unit_visuals.values():
 				check(entry.rect.size.is_equal_approx(size), "Deck and battlefield units share a size")
 			for location in 5:
@@ -145,10 +173,10 @@ func _run() -> void:
 		check(map.order_tops.has(1) and map.rules.state.board.stacks[1].size() == 2, "stacked orders remain available")
 		map._show_order_targets("Shop")
 		map.pointer = map.field_cards[0].rect.get_center()
-		map._update_order_hover()
+		map.drop_surface.aim()
 		check(map.hovered_destination == 0, "highlight uses the legal battlefield drop geometry")
 		map.pointer = map.field_cards[2].rect.get_center()
-		map._update_order_hover()
+		map.drop_surface.aim()
 		check(map.hovered_destination == -1, "invalid field cannot accept a Shop order")
 		map._end_drag(false)
 		var player: Dictionary = map.rules.state.players[0]

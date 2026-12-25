@@ -2,6 +2,9 @@ extends Node2D
 
 # Screen-space sand lives behind the next preview, independent of its position.
 const LIMIT := 4
+# At 5x, a standard unit uses ~95k grains and a battlefield ~194k.
+# Protect the GPU against oversized custom previews without cutting a cloud short.
+const MAX_GRAINS := 210000
 var gusts: Array[GPUParticles2D] = []
 var previous := Vector2.INF
 var velocity := Vector2.ZERO
@@ -54,6 +57,9 @@ func release(view) -> GPUParticles2D:
 	if settings.density <= 0 or settings.linger <= 0: return null
 	var pitch := maxf(1.6, 2.4 * unit) / sqrt(settings.density)
 	var grid := (face * 1.08 / pitch).ceil()
+	if grid.x * grid.y > MAX_GRAINS:
+		pitch *= sqrt(grid.x * grid.y / MAX_GRAINS)
+		grid = (face * 1.08 / pitch).floor().max(Vector2.ONE)
 	var cloud := GPUParticles2D.new()
 	cloud.emitting = false
 	cloud.one_shot = true

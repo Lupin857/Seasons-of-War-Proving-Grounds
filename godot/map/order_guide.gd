@@ -9,7 +9,9 @@ var _settings := -1
 var polygon: PackedVector2Array
 var _screen: Control
 var _follow_pointer := false
-var _breeze := Vector2.ZERO
+var _wake: FX.Wake
+var _rim := PackedVector2Array()
+var _height := 0.0
 var _ink := ShaderMaterial.new()
 var _targeted := false
 var _strength := 0.0
@@ -27,23 +29,43 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 
 	# Project the rim onto a plane just above the destination, below the drag.
 	var height := Layout.PAPER_Y + 0.005
+	var corners := PackedVector3Array()
+	var print_outline := false
 	if height_override > 0.0:
 		height = height_override
 	elif location < 3:
 		var field: MeshInstance3D = screen.field_cards[location].mesh
-		height = field.global_position.y + Layout.TileStock.FACE_Y + 0.005
+		print_outline = true
+		for uv in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
+			var xy: Vector2 = (uv - Vector2.ONE * 0.5) * FX.Stock.FACE_SIZE
+			corners.append(field.global_transform * Vector3(xy.x, FX.RIM_Y, xy.y))
+		height = corners[0].y
+	elif screen.on_map and location in [3,4] and quad == screen._order_target_quad(location):
+		# The gear slot also uses the base location but supplies its own quad.
+		# Clear the stitched seam's maximum 0.013 displacement.
+		for point in screen.tabletop.rug_corners[location - 3]:
+			corners.append(point + Vector3.UP * 0.014)
+		height = corners[0].y
 	var width := quad[0].distance_to(quad[1])
 	var length := quad[0].distance_to(quad[3])
 	var unit := clampf(minf(width, length) / 115.0, 0.85, 2.2)
 	var half := Vector2(width, length) / (unit * 2.0)
+	if print_outline:
+		half = FX.HALF_PRINT
+	# Pad the halo in world space. Extrapolating a perspective-projected
+	# rectangle in screen space makes the rim drift from its printed edges.
+	_height = height
+	if corners.is_empty():
+		for point in quad: corners.append(screen.table._project(point, height))
+	for point in corners:
+		_rim.append(screen.table.cam.unproject_position(point))
 	var extent := half + Vector2.ONE * 25.0
 	var vertices := PackedVector3Array()
 	var coords := PackedVector2Array()
 	for i in 4:
 		var uv := Vector2(-1 if i in [0,3] else 1, -1 if i < 2 else 1) * extent
 		var t := (uv / half + Vector2.ONE) * 0.5
-		var pixel := quad[0].lerp(quad[1], t.x).lerp(quad[3].lerp(quad[2], t.x), t.y)
-		vertices.append(screen.table._project(pixel, height))
+		vertices.append(corners[0].lerp(corners[1], t.x).lerp(corners[3].lerp(corners[2], t.x), t.y))
 		coords.append(uv)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -53,6 +75,7 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 	var plane := ArrayMesh.new()
 	plane.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	_ink.shader = Sand
+	if print_outline: _ink.set_shader_parameter("corner", FX.CORNER)
 	_ink.set_shader_parameter("half_size", half)
 	_ink.set_shader_parameter("phase", location * 1.73)
 	plane.surface_set_material(0, _ink)
@@ -68,6 +91,12 @@ func set_targeted(value: bool) -> void:
 
 func fade_out() -> void:
 	_leaving = true
+	_release_sand()
+
+func _release_sand() -> void:
+	if is_instance_valid(_wake):
+		_wake.finish()
+		_wake = null
 
 func _process(delta: float) -> void:
 	_fade = move_toward(_fade, 0.0 if _leaving else 1.0, delta / 0.12)
@@ -75,11 +104,22 @@ func _process(delta: float) -> void:
 	if _leaving and _fade <= 0.0:
 		queue_free()
 		return
+	if _leaving: return
 	_settings = FX.tune(_ink,_settings)
-	_breeze = FX.wind(_screen, _ink, _breeze, delta)
 	if _follow_pointer:
 		set_targeted(Geometry2D.is_point_in_polygon(_screen.pointer, polygon))
 	var goal := 1.0 if _targeted else 0.0
 	if _strength != goal:
 		_strength = move_toward(_strength, goal, delta * 11.0)
 		_ink.set_shader_parameter("strength", _strength)
+	if is_visible_in_tree() and FX.Feel.values.field_sand > 0 and FX.Feel.values.density_fx > 0:
+		if not is_instance_valid(_wake):
+			_wake = FX.Wake.new(true)
+			_screen.add_child(_wake)
+		_wake.follow_guide(_screen, _rim, _height, _strength, _fade)
+	elif is_instance_valid(_wake):
+		_wake.queue_free()
+		_wake = null
+
+func _exit_tree() -> void:
+	_release_sand()

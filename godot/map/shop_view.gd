@@ -2,7 +2,7 @@ extends RefCounted
 
 # A short-lived view builder. The screen owns the nodes and the rules own all stock.
 const Hud = preload("res://game_hud_style.gd")
-const RATIO := 5.0 / 7.0
+const RATIO := preload("res://card_shape.gd").PRINT_RATIO
 
 static func build(screen) -> void:
 	var market = screen.rules.state.market

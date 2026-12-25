@@ -50,12 +50,14 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var preview = screen.hover_preview
 	var tuning = preview.tuning
-	check(tuning.timings == {"hover":150, "shimmer":40, "reveal":110, "sand":150, "dismiss": 645, "switch":80, "parallax":1.0, "inspector_tilt":6.0, "gap":24, "table_tilt":1.5, "linger":3000, "gold_time":525, "wind":1.0, "cursor_force":1.35, "cursor_radius":120, "turbulence":0.35, "density":2.0}, "Mirage defaults")
+	check(tuning.timings == {"hover":150, "shimmer":40, "reveal":110, "sand":150, "dismiss": 645, "switch":80, "parallax":1.5, "inspector_tilt":6.0, "gap":24, "table_tilt":1.5, "linger":3000, "gold_time":525, "wind":1.0, "cursor_force":1.35, "cursor_radius":120, "turbulence":0.35, "density":2.0}, "Mirage defaults")
 	if OS.is_debug_build() or OS.has_feature("oasis_playtest"):
 		key(KEY_F6)
 		await process_frame
 		var sliders := tuning.find_children("*", "HSlider", true, false) as Array
-		check(sliders.size() == 45 and sliders[0].is_visible_in_tree(), "F6 exposes hover and sand sliders")
+		var feel = preload("res://map/feel.gd")
+		var expected: int = tuning.DEFAULTS.size() + tuning.SHOP.size() + feel.values.size() + tuning.CAMERA.size()
+		check(sliders.size() == expected and sliders[0].is_visible_in_tree(), "F6 exposes every setting")
 		if not sliders.is_empty():
 			sliders[0].value = 300
 			check(tuning.timings.hover == 300, "Slider adjusts live hover delay")
@@ -64,25 +66,32 @@ func _run() -> void:
 			tuning._sliders.table_tilt.value = 2.4
 			check(tuning.timings.gap == 52 and is_equal_approx(tuning.timings.table_tilt, 2.4), "Adjust gap and tabletop tilt")
 			tuning._sliders.inspector_tilt.value = 7.3
-			check(is_equal_approx(tuning.timings.inspector_tilt, 7.3) and tuning.timings.parallax == 1.0, "Inspector tilt is independent")
+			check(is_equal_approx(tuning.timings.inspector_tilt, 7.3) and tuning.timings.parallax == 1.5, "Inspector tilt is independent")
 			tuning._sliders.cursor_force.value = 0.0
 			check(tuning.timings.cursor_force == 0.0, "Cursor influence can be disabled")
+			tuning.pages.current_tab = 1
+			for setting in tuning.SAND_LIMITS:
+				tuning._sliders[setting].value = tuning.SAND_LIMITS[setting]
+				check(tuning.timings[setting] == tuning.SAND_LIMITS[setting], "Adjust preview " + setting)
 			tuning._reset()
+			check(tuning.timings == tuning.DEFAULTS, "Preview settings reset after maximum sand values")
 			check(is_equal_approx(tuning.timings.cursor_force, 1.35), "Cursor influence resets")
 			check(tuning.timings.inspector_tilt == 6.0, "Inspector tilt resets")
 			tuning.pages.current_tab = 2
 			tuning._sliders.deal.value = 400
 			check(tuning.shop.deal == 400,"Shop timings are live")
 			tuning._reset()
-			check(tuning.shop.deal == 310,"Shop reset restores deal timing")
-			var feel = preload("res://map/feel.gd")
+			check(tuning.shop == tuning.SHOP,"Shop reset restores deal timing")
 			tuning.pages.current_tab = 3
 			tuning._sliders.glow.value = 0.5
+			for setting in ["wake_force", "wake_curl", "wake_scale", "wake_ms"]:
+				tuning._sliders[setting].value = tuning.CONTROLS[setting][2]
+				check(feel.values[setting] == tuning.CONTROLS[setting][2], "Adjust " + setting)
 			tuning.pages.current_tab = 4
-			tuning._sliders.drag_tilt.value = 24
-			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 24, "Live selection and motion controls")
+			tuning._sliders.drag_tilt.value = 12
+			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 12, "Live selection and motion controls")
 			tuning._reset()
-			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 12, "Motion reset is isolated")
+			check(feel.values.glow == 0.5 and feel.values.drag_tilt == 24, "Motion reset is isolated")
 			tuning.pages.current_tab = 3
 			tuning._reset()
 			check(feel.values == feel.SELECTION.merged(feel.MOTION), "Restore all defaults")
@@ -128,7 +137,7 @@ func _run() -> void:
 	check(screen.table.cam.unproject_position(neighbor.global_position).x > home_x + 5, "Inspector opens space for the hovered print")
 	await cross_gap(pile.cards[0].node, neighbor, "Inspector")
 	mouse(Vector2(96,340), false, true)
-	await create_timer(0.32).timeout
+	await create_timer(0.8).timeout
 	check(preview.settling.is_empty(), "Inspector finishes easing back to rest")
 	check(neighbor.global_transform.is_equal_approx(neighbor.get_meta("slot_pose")), "Inspector settles after hover")
 	await screen._close_map_pile()
@@ -202,6 +211,7 @@ func hover(card: MeshInstance3D, allowed: bool, detail: String) -> void:
 
 func sweep(card: MeshInstance3D, label: String) -> void:
 	var preview = screen.hover_preview
+	await create_timer(0.35).timeout # Let the slower fan spring settle before measuring the pivot.
 	var quad: PackedVector2Array = screen.table._face_quad(card.global_transform)
 	var left := quad[0].lerp(quad[3], 0.5)
 	var right := quad[1].lerp(quad[2], 0.5)
@@ -220,7 +230,7 @@ func sweep(card: MeshInstance3D, label: String) -> void:
 	if card.has_meta("inspector_slot"):
 		check(degrees > 7.0 and degrees < 10.0, "Inspector has stronger rotation")
 	else:
-		check(degrees > 3.0 and degrees < 5.0, "Hand preserves its original rotation")
+		check(degrees > 5.8 and degrees < 7.0, "Hand rotation at 1.5x parallax")
 
 func cross_gap(first: MeshInstance3D, second: MeshInstance3D, label: String) -> void:
 	var preview = screen.hover_preview
