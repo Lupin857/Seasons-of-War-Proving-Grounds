@@ -49,7 +49,10 @@ func release(view) -> GPUParticles2D:
 	var unit := face.y / 367.0
 	var seed := Vector2(rng.randf_range(0.0, 60.0), rng.randf_range(0.0, 60.0))
 	var flick := (velocity * float(settings.cursor_force)).limit_length(900.0 * unit) / (900.0 * unit)
-	var axis := (flick + Vector2(rng.randf_range(-0.28, 0.28), -0.45)).normalized()
+	# release_time increases along this axis, so the opposite edge goes first.
+	var axis: Vector2 = view.exit_axis
+	if axis.is_zero_approx():
+		axis = (flick + Vector2(rng.randf_range(-0.28, 0.28), -0.45)).normalized()
 	if axis.is_zero_approx(): axis = Vector2.UP
 	# The first column of grains lifts from the upwind edge.
 	view._effect.set_shader_parameter("erosion_axis", axis)

@@ -23,6 +23,9 @@ var send: Button
 var pending := ""
 var pending_view := {}
 var pending_image := false
+var sending_settings := false
+var settings_button: Button
+const SETTINGS_HINT := "Send this tab’s settings to Codex without a screenshot."
 var timer := 0.0
 
 func _button(parent: Node, title: String, action: Callable, role := "secondary") -> Button:
@@ -42,6 +45,7 @@ func _text(parent: Control, label: Label, title: String, px := 15, tint := Color
 	parent.add_child(label)
 
 func _ready() -> void:
+	add_to_group("oasis_playtest")
 	trigger = _button(self, "F8  ·  Notes", open.bind(true), "surface")
 	trigger.tooltip_text = "F8 captures the game. F7 opens notes without an image."
 	trigger.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -208,10 +212,22 @@ func _folder() -> void:
 	if DirAccess.make_dir_recursive_absolute(reports.archive) == OK: OS.shell_open(reports.archive)
 
 func _busy(value: bool) -> void:
+	if is_instance_valid(settings_button): settings_button.disabled = value
 	send.disabled = value
 	save.disabled = value
 	draft.editable = not value
 	attach.disabled = value
+
+func attach_tuning(tuning: Control, actions: Control) -> void:
+	settings_button = _button(actions, "Send to Codex", _send_settings.bind(tuning))
+	settings_button.tooltip_text = SETTINGS_HINT
+	settings_button.disabled = reports.waiting
+
+func _send_settings(tuning) -> void:
+	if reports.waiting: return
+	var message: String = tuning.tab_note()
+	var context := reports.describe(get_parent().map_screen,get_window().size)
+	_deliver(message,context,null,true,true)
 
 func submit(to_codex: bool) -> void:
 	if not backdrop.visible or reports.waiting: return
@@ -221,21 +237,37 @@ func submit(to_codex: bool) -> void:
 		return
 	var context := view.duplicate(true)
 	if not attach.button_pressed: context.erase("pin_percent_from_top_left")
-	var error := reports.record(message,context,frame if attach.button_pressed else null,to_codex)
+	_deliver(message,context,frame if attach.button_pressed else null,to_codex,false)
+
+func _deliver(message: String, context: Dictionary, image: Image, to_codex: bool, settings: bool) -> void:
+	var error := reports.record(message,context,image,to_codex)
 	if not error.is_empty():
 		status.text = error
+		if settings: _settings_status("Saved locally" if error.begins_with("Saved locally") else "Send failed",error)
 		return
-	draft.clear()
+	if not settings: draft.clear()
 	if not to_codex:
-		_catalog(message, context, attach.button_pressed, "Saved locally")
+		_catalog(message, context, image != null, "Saved locally")
 		status.text = "Saved locally. Esc resumes play."
 		draft.grab_focus()
 		return
 	pending = message
 	pending_view = context
-	pending_image = attach.button_pressed
+	pending_image = image != null
+	sending_settings = settings
+	if settings: settings_button.text = "Sending..."
 	status.text = "Sending to Codex..."
 	_busy(true)
+
+func _settings_status(caption: String, detail: String) -> void:
+	if not is_instance_valid(settings_button): return
+	var button := settings_button
+	button.text = caption
+	button.tooltip_text = detail
+	await get_tree().create_timer(3.0).timeout
+	if is_instance_valid(button) and button.text == caption:
+		button.text = "Send to Codex"
+		button.tooltip_text = SETTINGS_HINT
 
 func _catalog(message: String, context: Dictionary, image: bool, delivery: String) -> void:
 	note_count += 1
@@ -259,9 +291,12 @@ func _process(delta: float) -> void:
 		status.text = "Received by Codex."
 		trigger.text = "Received   F7"
 	else:
-		draft.text = pending
+		if not sending_settings: draft.text = pending
 		status.text = "Saved locally. " + str(result.error)
-		trigger.text = "Retry   F7"
+		trigger.text = "Retry   F6" if sending_settings else "Retry   F7"
+	if sending_settings:
+		_settings_status("Received" if result.get("received") == true else "Saved locally",status.text)
+		sending_settings = false
 	if backdrop.visible: draft.grab_focus()
 	pending = ""
 	pending_view = {}

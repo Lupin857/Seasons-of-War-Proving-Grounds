@@ -128,6 +128,37 @@ fs.renameSync(dir+'reply.tmp',dir+'reply.json');
 	check(panel.draft.text == "fail" and panel.status.text.contains("test offline"), "Delivery failure restores draft")
 	panel.close()
 	var screen = app.map_screen
+	press_key(KEY_F6)
+	for i in 4: await process_frame
+	var tuning = screen.hover_preview.tuning
+	check(is_instance_valid(panel.settings_button) and panel.settings_button.is_visible_in_tree(),"F6 desktop send action")
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png(tmp.path_join("settings.png"))
+	tuning._sliders.hover.value = 205
+	var keys := {}
+	for index in tuning.pages.get_tab_count():
+		tuning.pages.current_tab = index
+		var values: Dictionary = tuning.current_settings()
+		check(values.has(["hover","density","deal","glow","spring","angle"][index]),"Correct settings for tab %d" % index)
+		for key in values:
+			check(not keys.has(key),"No setting shared between sent tabs")
+			keys[key] = true
+	check(keys.size() == tuning._sliders.size(),"All sliders covered")
+	tuning.pages.current_tab = 0
+	panel.settings_button.pressed.emit()
+	var settings_dir: String = panel.reports.last_dir
+	panel.settings_button.pressed.emit()
+	check(panel.reports.waiting and panel.settings_button.disabled and panel.reports.last_dir == settings_dir,"One send at a time")
+	var report = JSON.parse_string(FileAccess.get_file_as_string(settings_dir.path_join("note.json")))
+	var snapshot = JSON.parse_string(report.message.trim_prefix("Oasis Hover "))
+	check(not report.image and report.action == "send" and not report.message.contains("fail"),"F6 sends settings without screenshot or draft")
+	check(snapshot.hover == 205 and not snapshot.has("density") and snapshot.size() == tuning.current_settings().size(),"Live settings for Hover only")
+	for i in 80:
+		if not panel.reports.waiting: break
+		await create_timer(0.05).timeout
+	check(panel.settings_button.text == "Received" and panel.draft.text == "fail" and not paused,"F6 receipt preserves draft and play")
+	tuning._sliders.hover.value = 150
+	press_key(KEY_F6)
 	var order = screen.hand_meshes[0].back()
 	var start: Vector2 = order.rect.get_center()
 	var target: Vector2 = screen.field_cards[0].rect.get_center()

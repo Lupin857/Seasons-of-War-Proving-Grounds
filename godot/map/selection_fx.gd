@@ -19,6 +19,13 @@ var _settings := -1
 var _fade := 0.0
 var _leaving := false
 var _wake: Wake
+
+# Move the same envelope in either direction, including quick reversals.
+static func advance_fade(level: float, lit: bool, delta: float) -> float:
+	var ms: float = Feel.values.fade_in_ms if lit else Feel.values.fade_out_ms
+	var target := 1.0 if lit else 0.0
+	return target if ms <= 0.0 else move_toward(level, target, delta * 1000.0 / ms)
+
 static func tune(ink: ShaderMaterial, previous: int) -> int:
 	var current := Feel.values.hash()
 	if previous != current:
@@ -69,7 +76,7 @@ func _process(delta: float) -> void:
 	_settings = tune(_ink, _settings)
 	var held: bool = is_instance_valid(_screen.drag_mesh) and get_parent() == _screen.drag_mesh
 	var lit: bool = not _leaving and (_execution >= 0.0 or held or (is_instance_valid(_hit) and _action_visible()))
-	_fade = move_toward(_fade, 1.0 if lit else 0.0, delta / 0.12)
+	_fade = advance_fade(_fade, lit, delta)
 	_ink.set_shader_parameter("opacity", smoothstep(0.0, 1.0, _fade))
 	visible = _fade > 0.0
 	# Keep the same live grains through pickup. The screen owns the emitter

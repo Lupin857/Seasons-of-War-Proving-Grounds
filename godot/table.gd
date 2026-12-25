@@ -928,18 +928,25 @@ func _move_card_to(card: Node3D, destination: Transform3D, duration: float, floa
 	var slot_bottom: = _rest_pose(card).origin.y - CARD_THICKNESS * 0.5
 	var returning := float_home and map_view
 	var crest := map_drag_clearance if returning else 0.0
+	var landing := preload("res://map/hand_motion.gd").SLOT_LANDING if returning and card.has_meta("hand_slot") else 1.0
 	var motion: = GameMotion.tween(self).bind_node(card)
 	card.set_meta("table_motion", motion)
 	if float_home: card.set_meta("returning_to_slot", true)
-	motion.tween_method( func(t: float):
+	motion.tween_method( func(progress: float):
+		var t := minf(progress / landing, 1.0)
 		var eased: = smoothstep(0.0, 1.0, t)
 		var position: = start.lerp(destination.origin, eased)
 		var turn: = eased
 		if float_home:
-
-			position = start.lerp(destination.origin, smoothstep(0.0, 0.91, t))
+			var align := 0.80 if landing < 1.0 else 0.91
+			var approach := smoothstep(0.0, align, t)
+			position = start.lerp(destination.origin, approach)
+			if landing < 1.0:
+				# Finish the last part of the forward slide while the hand closes.
+				var glide := clampf(start.z - destination.origin.z, -0.35, 0.35)
+				position.z += glide * (approach - smoothstep(0.0, 1.0, progress))
 			position.y = lerpf(start.y, destination.origin.y, smoothstep(0.25, 1.0, t))
-			turn = smoothstep(0.04, 0.91, t)
+			turn = smoothstep(0.04, align, t)
 		var orientation: = Basis(from.slerp(to, turn)).scaled_local(start_scale.lerp(end_scale, turn))
 		if returning:
 			# Travel over the stack first, then lower into the open hand slot.
@@ -948,12 +955,12 @@ func _move_card_to(card: Node3D, destination: Transform3D, duration: float, floa
 			position.y += 0.26 * pow(sin(PI * t), 2.0)
 		if t < 1.0 and card.has_meta("table_surface"):
 			position.y = maxf(position.y, _minimum_card_height(orientation, slot_bottom))
-		card.global_transform = Transform3D(orientation, position)
+		card.global_transform = destination if progress >= 1.0 else Transform3D(orientation, position)
 	, 0.0, 1.0, duration)
-	motion.tween_callback( func():
-		card.global_transform = destination
+	# Keep the flight as the last tween step so the fan can animate in parallel.
+	motion.finished.connect( func():
 		card.remove_meta("table_motion")
-		if float_home: card.remove_meta("returning_to_slot"))
+		if float_home: card.remove_meta("returning_to_slot"), CONNECT_ONE_SHOT)
 	return motion
 
 func _update_hover() -> void :

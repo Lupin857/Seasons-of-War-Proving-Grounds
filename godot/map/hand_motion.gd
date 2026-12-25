@@ -4,8 +4,10 @@ extends RefCounted
 # obscure the print. Keep every piece on its own layer throughout the slide.
 const Feel = preload("res://map/feel.gd")
 const Motion = preload("res://game_motion.gd")
-const CLOSE_SECONDS := 0.18
 const SLOT_MARGIN := 0.52
+# Fraction of the return spent airborne. The whole hand is already rising
+# when the returning sheet reaches its layer and the upper sheets slide over it.
+const SLOT_LANDING := 0.64
 
 # The same spacing, yaw and curve drive the planning and market hands.
 static func fan_layout(count: int, width: float) -> Dictionary:
@@ -100,6 +102,7 @@ static func stop(screen) -> void:
 
 static func retract(screen, played: Node3D) -> void:
 	stop(screen)
+	var seconds := float(Feel.values.hand_retract_ms) * 0.001
 	var index: int = played.get_meta("hand_slot", -1)
 	for entry in screen.hand_meshes[0]:
 		var card: MeshInstance3D = entry.mesh
@@ -110,7 +113,7 @@ static func retract(screen, played: Node3D) -> void:
 		var center := rect.get_center()
 		if index >= 0: center.x += side * rect.size.x * SLOT_MARGIN
 		center.y = screen.rendered_size.y + rect.size.y * 0.30
-		_slide(screen, entry, center - rect.get_center(), CLOSE_SECONDS)
+		_slide(screen, entry, center - rect.get_center(), seconds)
 
 # Capture by physical slot, never by name. A shop hand can contain duplicates.
 static func survivors(hand: Array, played: Node3D) -> Array[Transform3D]:
@@ -130,30 +133,47 @@ static func reflow(motion: Tween, hand: Array, poses: Array, seconds := -1.0) ->
 		card.global_transform = poses[i]
 		motion.tween_property(card, "global_transform", goal, duration).set_delay(_delay(i,0)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
+static func _half_span(pose: Transform3D) -> float:
+	var size := preload("res://card_stock.gd").FACE_SIZE
+	return (absf(pose.basis.x.x) * size.x + absf(pose.basis.z.x) * size.y) * 0.5
+
 static func restore(screen, played: Node3D, motion: Tween) -> void:
 	if not screen.on_map: return
 	if not motion or not motion.is_valid():
 		screen._restore_order_hand(played)
 		return
-	# Rise on the same clock as the flight, even if the drag ended halfway
-	# through retraction. Close the gap only once the card is in its layer.
 	var token := played.get_instance_id()
 	screen.set_meta("returning_hand", token)
-	# Shop tray cards and units returned from a sale have no fan slot.
-	if played.has_meta("hand_slot"):
-		var index: int = played.get_meta("hand_slot")
-		var seconds := float(Feel.values.return_ms) * 0.001
-		for entry in screen.hand_meshes[0]:
-			var card: MeshInstance3D = entry.mesh
-			if card == played: continue
-			var side := -1 if card.get_meta("hand_slot") < index else 1
-			_slide(screen, entry, Vector2(side * entry.rect.size.x * SLOT_MARGIN, 0), seconds)
+	var seconds := float(Feel.values.return_ms) * 0.001
+	# Tray purchases have no slot. Their whole hand can return directly.
+	var slot: int = played.get_meta("hand_slot", -1)
+	var destination: Transform3D = screen.table._rest_pose(played)
+	var hand: Array = screen.hand_meshes[0]
+	var gap := 0.0
+	if slot >= 0 and slot+1 < hand.size():
+		# Only the higher, right-hand sheets can cut through the returning
+		# card. Open that group just enough for the two rotated edges.
+		var neighbor: Transform3D = screen.table._rest_pose(hand[slot+1].mesh)
+		gap = maxf(0.0, destination.origin.x + _half_span(destination) + _half_span(neighbor) + 0.01 - neighbor.origin.x)
+	for entry in hand:
+		var card: MeshInstance3D = entry.mesh
+		if card == played: continue
+		screen.table._stop_card_motion(card)
+		var start := card.global_transform
+		var goal: Transform3D = screen.table._rest_pose(card)
+		var opening := gap if card.get_meta("hand_slot") > slot else 0.0
+		motion.parallel().tween_method(func(t: float):
+			if not is_instance_valid(card): return
+			var pose := start.interpolate_with(goal,smoothstep(0.0,1.0,t))
+			if opening > 0.0:
+				var x := lerpf(start.origin.x, goal.origin.x + opening, smoothstep(0.0, SLOT_LANDING * 0.75, t))
+				pose.origin.x = lerpf(x, goal.origin.x, smoothstep(SLOT_LANDING, 1.0, t))
+			card.global_transform = goal if t >= 1.0 else pose
+		,0.0,1.0,seconds)
 	motion.finished.connect(func():
 		if not is_instance_valid(screen) or not screen.is_inside_tree(): return
 		if screen.get_meta("returning_hand", 0) != token: return
 		screen.remove_meta("returning_hand")
-		if is_instance_valid(played) and played.is_inside_tree():
-			screen._restore_order_hand(played)
 	, CONNECT_ONE_SHOT)
 
 static func select_card(screen, card: MeshInstance3D) -> void:

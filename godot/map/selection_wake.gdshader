@@ -89,7 +89,7 @@ void start() {
 	float arc = hash(id + 72.0);
 	float beat = clock * flow_rate * swirl_drift;
 	vec2 ring = vec2(cos(TAU*arc), sin(TAU*arc));
-	float erosion = release_time(ring*0.36 + vec2(0.12*sin(beat),0.13*cos(beat)));
+	float erosion = release_time(ring*0.36 + vec2(0.12*sin(beat),0.13*cos(beat)), vec2(1.0));
 	float fold = sin(TAU * (erosion * 3.0 - beat * 0.33));
 	arc = fract(arc + 0.022 * fold * swirl_pulse);
 	vec2 birth = rim(arc, hash(id + 51.0));

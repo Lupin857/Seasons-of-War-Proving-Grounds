@@ -50,7 +50,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	var preview = screen.hover_preview
 	var tuning = preview.tuning
-	check(tuning.timings == {"hover":150, "shimmer":40, "reveal":110, "sand":150, "dismiss": 645, "switch":80, "parallax":1.5, "inspector_tilt":6.0, "gap":24, "table_tilt":1.5, "linger":3000, "gold_time":525, "wind":1.0, "cursor_force":1.35, "cursor_radius":120, "turbulence":0.35, "density":2.0}, "Mirage defaults")
+	check(tuning.timings == {"hover":150, "shimmer":175, "reveal":165, "sand":150, "dismiss": 645, "switch":80, "parallax":1.5, "inspector_tilt":6.0, "gap":24, "table_tilt":1.5, "linger":3000, "gold_time":525, "wind":1.0, "cursor_force":1.35, "cursor_radius":120, "turbulence":0.35, "density":2.7}, "Mirage defaults")
 	if OS.is_debug_build() or OS.has_feature("oasis_playtest"):
 		key(KEY_F6)
 		await process_frame
@@ -124,10 +124,12 @@ func _run() -> void:
 	check(own.global_transform.is_equal_approx(own_home) and preview.tilt.length() > 0, "Exposed unit tilts without moving its slot")
 	check(own.get_surface_override_material(0).get_shader_parameter("print_art") == preload("res://art/oasis-back.webp"), "Private peek leaves physical card face down")
 	screen._unit_click(screen.rules.at(0,0).back(), 0)
-	check(not preview.view.visible and not is_instance_valid(preview.current), "Pile opening cancels even a long fade")
+	check(preview.view._leaving and not is_instance_valid(preview.current), "Pile opening releases the approved preview")
 	var pile = screen.board_fan
 	check(pile.cards[0].node.global_basis.y.dot(screen.table.cam.global_basis.z) < 0, "Pile starts on the physical back")
-	await create_timer(0.8).timeout
+	await create_timer(0.18).timeout
+	check(preview.view.visible and preview.view._effect.get_shader_parameter("drift") > 0.0 and is_instance_valid(preview.view.departing), "Erosion continues while the pile opens")
+	await create_timer(0.62).timeout
 	check(pile.ready_for_input and not preview.view.visible, "Stationary pointer cannot reopen preview during inspection")
 	var neighbor = pile.cards[1].node
 	var home_x: float = screen.table.cam.unproject_position(neighbor.global_position).x
@@ -149,6 +151,8 @@ func _run() -> void:
 	check(preview.tilt == Vector2.ZERO, "Buried order cannot tilt through the top card")
 	var order: MeshInstance3D = screen.hand_meshes[0][0].mesh
 	await hover(order, false, "Planning hand")
+	check(preview.view._leaving and preview.current == null, "Previous order dissolves over the hand without opening another preview")
+	await create_timer(0.25).timeout
 	check(not preview.view.visible and preview.tilt.length() > 0, "Hand tilts without a second print")
 	await sweep(order, "Hand")
 	await cross_gap(order, screen.hand_meshes[0][1].mesh, "Hand")

@@ -80,12 +80,22 @@ func _run() -> void:
 	check(trail.process_material.get_shader_parameter("cover_count") > 0, "Overlapping hand cards mask the buried edge")
 	var quiet: float = trail.process_material.get_shader_parameter("emission")
 	tuning.pages.current_tab = 3
+	for setting in Feel.SELECTION:
+		check(not tuning._sliders[setting].tooltip_text.is_empty(), "Selection setting explains " + setting)
+	tuning._sliders.fade_in_ms.value = 0
+	tuning._sliders.fade_out_ms.value = 0
+	var fx_class = preload("res://map/selection_fx.gd")
+	check(fx_class.advance_fade(0.0,true,0.01) == 1.0 and fx_class.advance_fade(1.0,false,0.01) == 0.0,"Zero duration is immediate")
+	tuning._sliders.fade_in_ms.value = 400
+	tuning._sliders.fade_out_ms.value = 800
+	check(is_equal_approx(fx_class.advance_fade(0.0,true,0.2),0.5) and is_equal_approx(fx_class.advance_fade(1.0,false,0.2),0.75),"Independent glow timings")
 	for setting in ["swirl_drift","swirl_pulse"]:
 		tuning._sliders[setting].value = 0.0
 		await process_frame
 		await process_frame
 		check(trail.process_material.get_shader_parameter(setting) == 0.0, "F6 adjusts " + setting)
 	tuning._reset()
+	check(Feel.values.fade_in_ms == 140 and Feel.values.fade_out_ms == 330,"Glow timings reset")
 	var guide = screen._make_guide(screen, 1, false)
 	await create_timer(0.18).timeout
 	var dust = guide._wake
@@ -156,6 +166,7 @@ func _run() -> void:
 	check(legal > 0, "Selection illuminates a destination")
 	var destination = screen.choice_guides.front()
 	var released = destination._wake
+	tuning._sliders.fade_out_ms.value = 700
 	screen._cancel_order_choice()
 	check(not released.emitting, "Deselect immediately stops destination emission")
 	await process_frame
@@ -165,8 +176,12 @@ func _run() -> void:
 	for entry in screen.hand_meshes[0]:
 		var rim = entry.mesh.get_node_or_null("SelectionFX")
 		if rim: check(rim.visible, "Cancel relights the hand")
+	screen.render()
 	await create_timer(0.2).timeout
+	check(is_instance_valid(destination) and destination.visible and destination._fade > 0.0 and destination._fade < 1.0,"Destination fades through redraw")
+	await create_timer(0.55).timeout
 	check(not is_instance_valid(destination), "Guide is freed after fading")
+	tuning._reset()
 	check(is_instance_valid(released) and not released.emitting, "Detached grains finish after the outline fades")
 	state.phase = "resolve"
 	state.active = 0

@@ -16,6 +16,12 @@ func _init(root := ""):
 		else:
 			repo = OS.get_executable_path().get_base_dir().get_base_dir()
 	archive = repo.path_join(".playtest/reports")
+	if OS.has_feature("editor"):
+		# Source runs can coexist with an older exported playtest.
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--oasis-build=dev-"):
+				build = arg.trim_prefix("--oasis-build=")
+		return
 	var version := repo.path_join(".playtest/build.txt")
 	if FileAccess.file_exists(version): build = FileAccess.get_file_as_string(version).strip_edges()
 

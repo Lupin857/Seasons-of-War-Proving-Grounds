@@ -53,7 +53,7 @@ void fragment() {
 	float alpha = print_color.a * mask;
 	vec3 rgb = mix(print_color.rgb, gold, spark * 0.65 + haze * 0.08) * alpha;
 	if (dismissing) {
-		float loss = smoothstep(-0.025, 0.025, drift - release_time(p / face_size));
+		float loss = smoothstep(-0.025, 0.025, drift - release_time(p / face_size, face_size));
 		alpha *= 1.0 - loss;
 		rgb *= 1.0 - loss;
 		shadow *= (1.0 - loss) * (1.0 - smoothstep(0.0, 0.8, drift));

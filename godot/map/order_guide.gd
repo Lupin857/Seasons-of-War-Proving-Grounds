@@ -81,6 +81,17 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 	plane.surface_set_material(0, _ink)
 	mesh = plane
 	_settings = FX.tune(_ink,_settings)
+	# When a click becomes a drag, or a redraw keeps the destination legal,
+	# resume its glow instead of drawing two translucent rims on top of it.
+	for old in screen.get_children():
+		if old.get_script() == get_script() and old._leaving and old.polygon == polygon and not old.is_queued_for_deletion():
+			_fade = old._fade
+			_strength = old._strength
+			old.hide()
+			old.queue_free()
+			break
+	_ink.set_shader_parameter("opacity", smoothstep(0.0, 1.0, _fade))
+	_ink.set_shader_parameter("strength", _strength)
 
 func _sync_visibility() -> void:
 	visible = get_parent().is_visible_in_tree()
@@ -90,8 +101,15 @@ func set_targeted(value: bool) -> void:
 	_targeted = value
 
 func fade_out() -> void:
+	if _leaving: return
 	_leaving = true
 	_release_sand()
+	# A click target normally lives under the short-lived HUD. Its mesh is
+	# already in table coordinates and can finish fading after a redraw.
+	if get_parent() != _screen:
+		get_parent().visibility_changed.disconnect(_sync_visibility)
+		reparent(_screen)
+		_screen.visibility_changed.connect(_sync_visibility)
 
 func _release_sand() -> void:
 	if is_instance_valid(_wake):
@@ -99,7 +117,7 @@ func _release_sand() -> void:
 		_wake = null
 
 func _process(delta: float) -> void:
-	_fade = move_toward(_fade, 0.0 if _leaving else 1.0, delta / 0.12)
+	_fade = FX.advance_fade(_fade, not _leaving, delta)
 	_ink.set_shader_parameter("opacity", smoothstep(0.0, 1.0, _fade))
 	if _leaving and _fade <= 0.0:
 		queue_free()

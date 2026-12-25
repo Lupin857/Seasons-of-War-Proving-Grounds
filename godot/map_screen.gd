@@ -167,6 +167,8 @@ func clear(preserve_fan: = false) -> void :
 		board_fan.close(false)
 		board_fan = null
 	if is_instance_valid(content):
+		for child in content.get_children():
+			if child is OrderGuide and child.is_visible_in_tree(): child.fade_out()
 		remove_child(content)
 		content.queue_free()
 	content = null
@@ -818,6 +820,7 @@ func _submit_order(action: String, location: int, seat: int, index := -1) -> voi
 func _animate_order(action: String, location: int, seat: int, index: int, depth: int) -> void:
 	placing_order = true
 	_end_drag(false)
+	_clear_order_choice()
 	var hand: Array = hand_meshes[seat]
 	var entry: Dictionary = {}
 	if index >= 0 and index < hand.size() and hand[index].action == action: entry = hand[index]
@@ -1328,7 +1331,7 @@ func _arrange_supports(selected := -1) -> void:
 
 func _pile(heading: String, names: Array, sources: Array[Node3D] = []) -> void :
 	HandMotion.release_focus(self)
-	hover_preview.suspend_until_motion()
+	hover_preview.begin_inspection()
 	if is_instance_valid(board_fan):
 		board_fan.close(false)
 		board_fan = null

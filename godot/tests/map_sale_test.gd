@@ -73,17 +73,21 @@ func _run() -> void:
 	await create_timer(timing.tray_enter * 0.001 + 0.10).timeout
 	check(not r.sell(fresh.id,3),"Reject wrong deck in rules")
 	check(not r.sell(player.units[0].id,1),"Drifters have no matching deck")
-	await drag(fresh.id,Vector2(1010,175))
+	await drag(fresh.id,screen.merchant._deck_rect(3).get_center())
 	check(market.unit_decks==initial and player.water==budget and fresh in player.units,"Wrong deck returns unchanged")
+	# The sale drag reopens the tray. Aim just inside the expanded deck's lower edge.
+	var top: MeshInstance3D = screen.merchant.deck_tops[1]
+	var corners: PackedVector2Array = screen.table._face_quad(top.global_transform)
+	var near_edge := corners[2].lerp(corners[3],0.5) + Vector2.UP * 3
 	screen._draw_units(2)
 	await create_timer((timing.deal + timing.deal_stagger) * 0.001 + 0.10).timeout
 	screen._draw_units(3)
 	await create_timer((timing.deal + timing.retract) * 0.001 + 0.10).timeout
-	await drag(fresh.id,Vector2(590,226),true)
+	await drag(fresh.id,near_edge,true)
 	check(fresh not in player.units and player.water==budget+1 and market.unit_decks[0]==initial[0]+[fresh.name],"Fresh unit bottomed exactly once")
 	check(not r.sell(fresh.id,1) and player.discard.is_empty(),"Cannot double sell and does not discard")
 	check(screen.merchant.controls.position.is_zero_approx(),"Tray retracted to market row")
-	await drag(wounded.id,Vector2(800,180))
+	await drag(wounded.id,screen.merchant._deck_rect(2).get_center())
 	check(wounded not in player.recover and player.water==budget+2 and market.unit_decks[1].back()==wounded.name,"Sell recovering unit")
 	check(market.unit_buys==2 and market.market_buys==1,"Selling does not spend purchase allowances")
 	if failures==0: print("PASS: Shop-only sales, invalid deck return, fresh and recovery drags")

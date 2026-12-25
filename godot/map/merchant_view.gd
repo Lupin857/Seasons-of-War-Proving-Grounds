@@ -9,10 +9,19 @@ const RATIO := preload("res://card_shape.gd").PRINT_RATIO
 const Stock = preload("res://map/tile_stock.gd")
 const Layout = preload("res://map_lab/layout.gd")
 const FLOOR := 0.29
-const FOLD_DISTANCE := 280.0
+const FOLD_DISTANCE := 272.0
 const DECK_Y := -102.0
 const SHEET_STEP := Stock.CARD_THICKNESS + 0.001
-const BELL_AT := Vector2(399,106)
+# Layout units follow the printed board height. The bottom row needs five
+# prints, four gutters and just enough end space for the bell and rolled rim.
+const PRINT_H := 154.0
+const PRINT_W := PRINT_H * RATIO
+const PITCH := PRINT_W + 18.0
+const BELL_SPACE := 94.0
+const ROW_W := PRINT_W + 4.0 * PITCH
+const TRAY_W := ROW_W + BELL_SPACE + 96.0
+const BELL_AT := Vector2(ROW_W * 0.5 + 6.0,106)
+var stacks: Array[Array] = []
 var well_height: float
 var deck_heights := {}
 var deck_tops := {}
@@ -33,6 +42,7 @@ var latest_gear := {}
 var slide: Tween
 var bell: Node3D
 var returning := false
+var tray_offset := 0.0
 var timing: Dictionary
 
 func reset_motion() -> void:
@@ -181,22 +191,34 @@ func _deck_inlay(s, cost: int) -> StandardMaterial3D:
 	return rim
 
 func _deck_rect(cost: int) -> Rect2:
-	return _rect((cost-2)*210,DECK_Y,112,157)
+	return _rect((cost-2)*210,DECK_Y,PRINT_W,PRINT_H)
+
+func _print_scale(s, center_at: Vector3) -> Vector3:
+	var span: Vector2 = s.board.stock_size(center_at) / Layout.Stock.FACE_SIZE
+	return Vector3(span.x,1.0,span.y)
+
+func _fit_stack(s, sheets: Array) -> void:
+	# Keep the stack aligned while its top travels to a different camera depth.
+	var top: MeshInstance3D = sheets.back()
+	if top.get_parent() != group: return
+	var scale := _print_scale(s,top.global_position)
+	for sheet in sheets:
+		sheet.scale = scale
 
 func _stack_base(s, rect: Rect2) -> Transform3D:
 	var rest := well_height + Stock.CARD_THICKNESS - Stock.FACE_Y + 0.002
-	var pose: Dictionary = s.board.plane_rect(Layout.rect(rect.get_center(), Vector2(rect.size.y * RATIO, rect.size.y)),rest)
-	var scale := Vector3(pose.span.x/Layout.Stock.FACE_SIZE.x,1.0,pose.span.y/Layout.Stock.FACE_SIZE.y)
-	return Transform3D(Basis.from_scale(scale),pose.origin)
+	var origin: Vector3 = s.table._project(rect.get_center(),rest)
+	return Transform3D(Basis.from_scale(_print_scale(s,origin)),origin)
 
 func _stack(s, rect: Rect2, art: String, layers: int) -> MeshInstance3D:
 	var top: MeshInstance3D
 	var base := _stack_base(s,rect)
+	var sheets := []
 	for i in layers:
 		var height := base.origin.y + i*SHEET_STEP
 		var sheet: MeshInstance3D = s.board.place_card(rect,art,height,Color.WHITE,Vector2.ZERO,group)
-		# Keep a common footprint and allow the camera to project the raised top.
 		sheet.transform = base.translated(Vector3.UP * (i*SHEET_STEP))
+		sheets.append(sheet)
 		if i < layers-1: sheet.rotation.y = sin(float(i)*1.63)*0.012
 		var contact := sheet.get_node("ContactShadow")
 		if i == 0 or i == layers-1:
@@ -204,6 +226,9 @@ func _stack(s, rect: Rect2, art: String, layers: int) -> MeshInstance3D:
 		else:
 			contact.hide()
 		top = sheet
+	if top:
+		stacks.append(sheets)
+		_fit_stack(s,sheets)
 	return top
 
 func _deck_hover(draw: Button, bezel: StandardMaterial3D, top: MeshInstance3D, raised: bool) -> void:
@@ -217,6 +242,8 @@ func _deck_hover(draw: Button, bezel: StandardMaterial3D, top: MeshInstance3D, r
 	tween.tween_property(top,"position:y",top.get_meta("deck_height") + (0.083 if raised else 0.0),0.13).set_trans(Tween.TRANS_SINE)
 
 func build(s) -> void:
+	# A fast purchase can redraw the market halfway through the pickup slide.
+	var return_from := tray_offset
 	timing = s.hover_preview.tuning.shop
 	var state = s.rules.state
 	var m = state.market
@@ -228,7 +255,8 @@ func build(s) -> void:
 	open = true
 	folded = ready
 	var viewport: Vector2 = s.rendered_size
-	unit = minf(viewport.x/1550.0, viewport.y/900.0)
+	unit = s.board.stock_footprint.y / PRINT_H
+	stacks.clear()
 	# Build every stage in the same expanded tray coordinates. Changing the
 	# projection point resized the shell and all its cards on the last draw.
 	center = Vector2(viewport.x*0.5, 274*unit)
@@ -239,7 +267,7 @@ func build(s) -> void:
 	controls.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	s._at_rect(s.content,controls,s.dock_rect)
 	_offset(s,0.0)
-	var area := _rect(0,0,940,442)
+	var area := _rect(0,0,TRAY_W,442)
 	var plane: Dictionary = s.board.plane_rect(area,FLOOR)
 	well_height = FLOOR + Tray.FLOOR_Y * minf(plane.span.x / 10.0, plane.span.y / 4.8)
 	tray_shadow = s.board.shadow_plane.material.duplicate()
@@ -260,9 +288,8 @@ func build(s) -> void:
 		for cost in range(1,4):
 			var spot := _deck_rect(cost)
 			var count: int = m.unit_decks[cost-1].size()
-			var first_sheet := group.get_child_count()
 			var top := _stack(s,spot,"oasis-back",mini(13,ceili(count*0.5)))
-			deck_sheets[cost] = group.get_children().slice(first_sheet)
+			deck_sheets[cost] = stacks.back() if top else []
 			deck_heights[cost] = top.position.y+Stock.FACE_Y if top else well_height
 			if top: deck_tops[cost] = top
 			var bezel := _deck_inlay(s,cost)
@@ -290,8 +317,8 @@ func build(s) -> void:
 	var count: int = offers.size()-start
 	for i in count:
 		var slot: int = i if special or i < count-1 else 4
-		var x: float = (slot - ((count-1)*0.5 if special else 2.0))*146
-		var rect := _rect(x,106,108,151)
+		var x: float = (slot - ((count-1)*0.5 if special else 2.0))*PITCH - BELL_SPACE*0.5
+		var rect := _rect(x,106,PRINT_W,PRINT_H)
 		var index := start+i
 		var private_offer: bool = special and not local
 		var art: String = "oasis-back" if private_offer else state.cards[offers[index]].art
@@ -324,7 +351,7 @@ func build(s) -> void:
 		_offset(s, -540.0 if entering else FOLD_DISTANCE)
 		_move(s,0,_seconds("tray_enter") if entering else _seconds("retract"),0.0 if entering else _seconds("deal"))
 	elif returning and not Motion.skip_visuals():
-		_offset(s,-370)
+		_offset(s,return_from)
 		_move(s,0,0.27)
 	# A new render destroys its old controls. Bind the guard to this render too.
 	if not Motion.skip_visuals() and (entering or retract or first_new >= 0 or returning):
@@ -406,17 +433,18 @@ func prepare_draw(s,cost:int) -> void:
 	deck_pose.origin.y += Stock.CARD_THICKNESS
 
 func _offset(s,amount:float) -> void:
+	tray_offset = amount
 	var pixel_delta := Vector2(0,amount*unit)
 	var target := center + pixel_delta
 	if folded: target.y -= FOLD_DISTANCE * unit
 	group.position = s.table._project(target,FLOOR)-s.table._project(center,FLOOR)
+	for sheets in stacks: _fit_stack(s,sheets)
 	controls.position = pixel_delta
 
-func _move(s,amount:float,seconds:float,delay:=0.0) -> Tween:
+func _move(s,amount:float,seconds:float,delay:=0.0,ease:=Tween.EASE_OUT) -> Tween:
 	if slide and slide.is_valid(): slide.kill()
-	var start := controls.position.y/unit
 	slide = group.create_tween()
-	slide.tween_method(func(v): _offset(s,v),start,amount,seconds).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	slide.tween_method(func(v): _offset(s,v),tray_offset,amount,seconds).set_delay(delay).set_trans(Tween.TRANS_CUBIC).set_ease(ease)
 	return slide
 
 
@@ -425,7 +453,10 @@ func start_purchase(s, card: MeshInstance3D, index:int) -> void:
 	var kind: String = s.rules.state.cards[s.rules.shop_offers()[index]].kind
 	if card.get_parent()==group: card.reparent(s.board.root)
 	Hand.retract(s,card)
-	_move(s,-370,_seconds("drag_clear"))
+	if card.has_meta("tray_slot"):
+		_move(s,-370,_seconds("tray_drag_ms"),0.0,Tween.EASE_IN_OUT)
+	else:
+		_move(s,-370,_seconds("drag_clear"))
 	var location: int = s.rules.state.order.at if kind=="unit" else 3
 	var quad: PackedVector2Array = s._order_target_quad(location)
 	if kind == "gear":
@@ -526,6 +557,7 @@ func start_sale(s,id:int) -> void:
 	# before the sale tray finishes unfolding so the glow and drop agree.
 	if deck_tops.has(cost):
 		var pose: Transform3D = deck_tops[cost].transform
+		pose.basis = Basis.from_scale(_print_scale(s,pose.origin))
 		quad = s.table._face_quad(pose)
 	var guide := preload("res://map/order_guide.gd").new()
 	s.add_child(guide)

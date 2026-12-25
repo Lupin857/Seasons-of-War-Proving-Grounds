@@ -16,8 +16,10 @@ float noise(vec2 p) {
 uniform vec2 erosion_axis = vec2(0.0, 1.0);
 uniform vec2 gust_seed;
 
-float release_time(vec2 q) {
-	float along = dot(q, erosion_axis) / (abs(erosion_axis.x) + abs(erosion_axis.y));
+float release_time(vec2 q, vec2 span_px) {
+	// Project in screen pixels so wide and tall prints preserve the exit angle.
+	vec2 axis = erosion_axis * span_px;
+	float along = dot(q, axis) / max(0.0001, abs(axis.x) + abs(axis.y));
 	vec2 st = q + gust_seed;
 	float ripples = 0.21 * (noise(st * 4.3) - 0.5) + 0.09 * (noise(st * 13.7) - 0.5)
 		+ 0.042 * (noise(st * 41.0) - 0.5);

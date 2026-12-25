@@ -10,6 +10,15 @@ func check(value: bool, message: String) -> void:
 		failures += 1
 		printerr("FAIL: ",message)
 
+func check_prints(s, first: int) -> void:
+	var cards: Array = s.merchant.deck_tops.values() if first == 0 else []
+	for index in s.shop_sources:
+		if index >= first: cards.append(s.shop_sources[index].mesh)
+	for mesh in cards:
+		var q: PackedVector2Array = s.table._face_quad(Transform3D(Basis.from_scale(mesh.scale),mesh.global_position))
+		var measured := Vector2((q[1].x-q[0].x+q[2].x-q[3].x)*0.5,q[3].y-q[0].y)
+		check(measured.distance_to(s.board.stock_footprint) < 1.5,"Tray print matches board stock at row %d" % first)
+
 func _run() -> void:
 	root.size = Vector2i(1600,900)
 	root.content_scale_size = root.size
@@ -38,6 +47,7 @@ func _run() -> void:
 	for id in poses: check(poses[id].is_equal_approx(s.unit_visuals[id].mesh.global_transform),"Shop entry keeps unit position")
 	check(field.is_equal_approx(s.field_cards[1].mesh.global_transform),"Shop entry keeps battlefield position")
 	await create_timer(1.05).timeout
+	check_prints(s,0)
 	s._draw_units(1)
 	await create_timer(0.8).timeout
 	var tray: MeshInstance3D = s.merchant.group.get_node("MerchantTray")
@@ -51,6 +61,7 @@ func _run() -> void:
 	check(support.is_equal_approx(s.shop_sources[4].mesh.global_transform),"Support stays put at last draw")
 	check(hand.is_equal_approx(s.hand_meshes[0][0].mesh.global_transform),"Existing hand begins at previous pose")
 	await create_timer(1.7).timeout
+	check_prints(s,4)
 	check(size.is_equal_approx(tray.get_aabb().size),"Tray retains physical size")
 	var shift := tray.global_position - expanded.origin
 	check(shift.z < 0,"Tray retracts")

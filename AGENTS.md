@@ -8,12 +8,16 @@ Use the shared Map game screen, card inspector and drag handlers for playtesting
 
 Run these from the repository root in Windows PowerShell.
 
+- For quick iteration use `.\Playtest-Oasis-Dev.cmd` to run the private desktop scene from source. Restart the dev game after edits. Leave a running match alone.
+- During active playtest sessions, check `node tools/playtest-backlog.cjs` at the start and before handoff. Run `node tools/playtest-watch.cjs` during longer sessions and check its output between tasks. Stop it when the session ends. The watcher covers new Sends only. Inspect the report and frame before assigning work. Treat the suggested owner as a hint. Track progress by report ID as described in docs/playtesting.md. Never treat a receipt as proof of a fix.
 - Launch the private build with `.\Playtest-Oasis.cmd`. Rebuild after source changes with `.\tools\build-playtest.ps1` using Godot 4.6.2 and matching Windows release templates.
 - List feedback with `node tools/playtest-inbox.cjs` when reviewing playtest reports. Local screenshots and notes in `.playtest/` are private and ignored by Git.
 - Test the feedback bridge with `node --test tools/playtest.test.cjs`. The tests use a stand-in for the live service.
 - Run focused Godot tests such as `godot --headless --path godot --script res://tests/map_match_test.gd`. Use the engine path in the build script if Godot is absent from PATH. The desktop capture test needs a real renderer.
 
 ## Collaboration
+
+For Oasis UI proposals, implementation and review, read and apply `skills/oasis-ui/SKILL.md`. Include that path in UI specialist assignments.
 
 Explain engineering decisions in terms of what the player sees, what changes in game state, and how to verify it. For delegated work, keep one integration owner and give each specialist a distinct scope. Collect findings, check the combined result and flag any untested behavior.
 

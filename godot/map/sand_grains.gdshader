@@ -24,7 +24,7 @@ void start() {
 	if (coverage < 0.02) { ACTIVE = false; }
 	float r = hash(cell + gust_seed + 21.0);
 	float speed = hash(cell + gust_seed + 93.0);
-	CUSTOM = vec4(release_time(q), r, speed, coverage);
+	CUSTOM = vec4(release_time(q, face), r, speed, coverage);
 	COLOR = vec4(ink.rgb, 0.0);
 	TRANSFORM[3].xy = center + q * face;
 	VELOCITY.xy = erosion_axis * gust_speed * (0.4 + speed * 1.35) + (jitter - 0.5) * face.y * 0.18;

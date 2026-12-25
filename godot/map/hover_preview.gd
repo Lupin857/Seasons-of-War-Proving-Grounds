@@ -4,6 +4,7 @@ extends CanvasLayer
 # receives a private texture, even for the duration of a peek.
 const HandMotion = preload("res://map/hand_motion.gd")
 var last_pointer := Vector2.INF
+var source_pointer := Vector2.INF
 var crossing_gap := false
 var tuning := preload("res://map/mirage_tuning.gd").new()
 var view := preload("res://map/mirage_preview.gd").new()
@@ -169,9 +170,16 @@ func suspend_until_motion() -> void:
 	reset()
 	resume_from = screen.pointer
 
+func begin_inspection() -> void:
+	# The owner is still viewing the same pile. Let the approved print
+	# dissipate while its physical cards spread, just as on pickup.
+	pickup()
+	resume_from = screen.pointer
+
 func pickup() -> void:
 	# Hand off the approved print to the normal erosion animation. Keep
 	# sampling pointer wind so the lifted card stirs the departing grains.
+	_record_exit()
 	_release_focus()
 	view.dismiss()
 
@@ -182,18 +190,50 @@ func reset() -> void:
 
 func _release_focus() -> void:
 	last_pointer = Vector2.INF
+	source_pointer = Vector2.INF
 	crossing_gap = false
 	_clear_tilt(true)
 	current = null
 	candidate = null
 	elapsed = 0.0
 
+# Intersect the whole pointer step with the visible print. A fast mouse
+# can cross a narrow order and land on another card in a single frame.
+static func exit_direction(face: PackedVector2Array, start: Vector2, finish: Vector2) -> Vector2:
+	# Diagonals meet at the projected print center even under perspective.
+	var intersection = Geometry2D.segment_intersects_segment(face[0],face[2],face[1],face[3])
+	if intersection == null: return (finish-start).normalized() # Edge-on during a flip.
+	var center: Vector2 = intersection
+	for i in 4:
+		var a := face[i]
+		var b := face[(i+1)%4]
+		var normal := (b-a).orthogonal().normalized()
+		if normal.dot(a-center) < 0.0: normal = -normal
+		if (finish-start).dot(normal) <= 0.0: continue
+		var hit = Geometry2D.segment_intersects_segment(start,finish,a,b)
+		if hit != null: return (hit - center).normalized()
+	# Occlusion or pickup can end hover before the physical edge is crossed.
+	return (finish-center).normalized()
+
+func _record_exit() -> void:
+	if not is_instance_valid(current) or source_pointer == Vector2.INF: return
+	var card = current.get_meta("mirage").mesh
+	if is_instance_valid(card):
+		view.exit_axis = exit_direction(screen.table._face_quad(visible_pose(card)),source_pointer,screen.pointer)
+
 func _process(delta: float) -> void:
 	view.wind.track(screen.pointer, delta, tuning.timings)
 	if not settling.is_empty(): _settle(delta)
-	if is_instance_valid(screen.board_fan) and (screen.board_fan.closing or not screen.board_fan.ready_for_input):
-		suspend_until_motion()
+	if not screen.is_visible_in_tree():
+		reset()
 		return
+	if is_instance_valid(screen.board_fan):
+		if screen.board_fan.closing:
+			suspend_until_motion()
+			return
+		if not screen.board_fan.ready_for_input:
+			resume_from = screen.pointer
+			return
 	if screen.has_meta("returning_hand"):
 		suspend_until_motion()
 		return
@@ -203,10 +243,11 @@ func _process(delta: float) -> void:
 	var viewport := get_viewport()
 	# Pickup already dismissed the preview. Keep sampling wind while dragging.
 	if is_instance_valid(screen.drag_mesh): return
-	if not screen.is_visible_in_tree() or screen.placing_order or screen.resolving_motion or viewport.gui_is_dragging():
+	if screen.placing_order or screen.resolving_motion or viewport.gui_is_dragging():
 		reset()
 		return
 	var hit := viewport.gui_get_hovered_control()
+	if hit != current: _record_exit()
 	var over_fan: bool = hit != null and hit.has_meta("fan_card") and screen.is_ancestor_of(hit)
 	# Only pointer travel can hand off focus. The fan's own tweens can
 	# move a face under a stationary cursor and generate GUI enter signals.
@@ -220,7 +261,7 @@ func _process(delta: float) -> void:
 	if crossing_gap: return
 	if over_fan:
 		var card: MeshInstance3D = hit.get_meta("fan_card")
-		if view.visible: view.dismiss(view.size.aspect() <= 1.0)
+		if is_instance_valid(current): view.dismiss()
 		current = null
 		candidate = null
 		if not is_instance_valid(card):
@@ -253,6 +294,7 @@ func _process(delta: float) -> void:
 		reset()
 		return
 	var pointer := _follow_pointer(area, delta)
+	source_pointer = screen.pointer
 	var bounds := viewport.get_visible_rect().size
 	var rect := _beside(area, bounds, data.ratio)
 	if current != hit:

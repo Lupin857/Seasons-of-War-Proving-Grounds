@@ -7,6 +7,8 @@ const DISTANCE := 5.0
 var timings := preload("res://map/mirage_tuning.gd").DEFAULTS.duplicate()
 var wind := preload("res://map/sand_wind.gd").new()
 var departing: GPUParticles2D
+var exit_axis := Vector2.ZERO
+var _older: Array[Dictionary] = []
 var erosion_ms := float(timings.dismiss)
 const SIDE_FADE_MS := 100.0
 var _placement := preload("res://map/preview_position.gd").new()
@@ -90,11 +92,33 @@ func place(rect: Rect2) -> void:
 		_transition_side()
 	position = rect.position
 	if _outgoing.visible: _outgoing.position = _outgoing_origin - position
+	for old in _older: old.image.position = old.origin - position
+
+func _retire(old: Dictionary) -> void:
+	old.image.hide()
+	old.image.queue_free()
+	old.stage.queue_free()
+
+func _preserve_exit() -> void:
+	# An overlapping third hover needs a fresh render target. Keep the
+	# previous texture frozen on the GPU until its own erosion finishes.
+	if not _outgoing.visible or _outgoing_erosion_ms <= 0: return
+	_older.append({"image":_outgoing, "stage":_spare, "origin":_outgoing_origin,
+		"elapsed":_fade_ms, "duration":_outgoing_erosion_ms})
+	if _older.size() >= wind.LIMIT: _retire(_older.pop_front())
+	_spare = null
+	_outgoing = TextureRect.new()
+	_outgoing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_outgoing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_outgoing.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_outgoing)
+	move_child(_outgoing,_image.get_index())
 
 func _transition_side(erode := false) -> void:
 	var changed := _placement.side != 0 and _placement.side != _placement.next_side
 	_placement.side = _placement.next_side
 	if not (changed or erode) or not visible or _amount <= 0: return
+	_preserve_exit()
 	_outgoing_erosion_ms = 0.0
 	if erode:
 		# Continue a dismissal already started in the gap between two hits.
@@ -151,11 +175,9 @@ func present(card: Node3D, rect: Rect2, switching: bool, art := "") -> void:
 		return
 	# Map battlefields are landscape and ordinary prints are portrait.
 	var format_changed := (size.aspect() > 1.0) != (rect.size.aspect() > 1.0) if visible else false
-	var erode: bool = format_changed and _amount > 0.0 and timings.dismiss > 0
-	if _leaving and visible and not erode:
-		_stop_erosion()
-		_placement.side = _placement.next_side
+	var erode: bool = (format_changed or _leaving) and visible and _amount > 0.0 and timings.dismiss > 0
 	_transition_side(erode)
+	exit_axis = Vector2.ZERO
 	_stage.stock.set_surface_override_material(0, Stock._face_ink(art, false) if art != "" else card.get_active_material(0))
 	_stage.stock.scale.x = rect.size.aspect() / Stock.FACE_SIZE.aspect()
 	place(rect)
@@ -179,6 +201,7 @@ func present(card: Node3D, rect: Rect2, switching: bool, art := "") -> void:
 		_tilt = Vector2.ZERO
 		_target = Vector2.ZERO
 	_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_image.show()
 	show()
 	set_process(true)
 	_process(0.0)
@@ -191,6 +214,17 @@ func _stop_erosion() -> void:
 
 func dismiss(immediate: bool = false) -> void:
 	if immediate or _amount <= 0.0 or timings.dismiss <= 0:
+		if not immediate and _amount <= 0.0 and (_outgoing_erosion_ms > 0 or not _older.is_empty()):
+			_image.hide()
+			_stage.clear_face()
+			_settled = true
+			_leaving = false
+			set_process(true)
+			return
+		for old in _older: _retire(old)
+		_older.clear()
+		exit_axis = Vector2.ZERO
+		_leaving = false
 		_stop_erosion()
 		hide()
 		set_process(false)
@@ -222,6 +256,13 @@ func _progress(start: float, duration: float) -> float:
 
 func _process(delta: float) -> void:
 	_elapsed += delta * 1000.0
+	for i in range(_older.size()-1,-1,-1):
+		var old := _older[i]
+		old.elapsed += delta * 1000.0
+		old.image.material.set_shader_parameter("drift",old.elapsed / old.duration)
+		if old.elapsed >= old.duration:
+			_retire(old)
+			_older.remove_at(i)
 	if not _settled:
 		_animate()
 		if not visible: return
@@ -246,7 +287,9 @@ func _process(delta: float) -> void:
 	if not _leaving and not _stage.stock.rotation.is_equal_approx(pose):
 		_stage.stock.rotation = pose
 		_stage.render_target_update_mode = SubViewport.UPDATE_ONCE
-	if _settled and _tilt == _target and not _outgoing.visible:
+	if _older.is_empty() and not _outgoing.visible and not _image.visible:
+		dismiss(true)
+	elif _settled and _tilt == _target and not _outgoing.visible and _older.is_empty():
 		set_process(false)
 
 func _animate() -> void:
@@ -258,7 +301,7 @@ func _animate() -> void:
 		drift = _progress(0, erosion_ms)
 		_amount = _departure * (1.0 - drift)
 		if _amount <= 0:
-			dismiss(true)
+			dismiss()
 			return
 	elif _switching:
 		var blend := 1.0 if _side_switch else _progress(0, timings.get("switch", 80))
