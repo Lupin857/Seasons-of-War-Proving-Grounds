@@ -1,0 +1,77 @@
+extends RefCounted
+
+const Orders = preload("res://map/order_rules.gd")
+const Config = preload("res://map/config.gd")
+const State = preload("res://map/game_state.gd")
+
+static func adjacent(origin: int, destination: int) -> bool:
+	if origin in Config.BASES: return destination in Config.BASE_NEIGHBORS
+	if destination in Config.BASES: return origin in Config.BASE_NEIGHBORS
+	return absi(origin - destination) == 1
+
+static func origins(state: State, seat: int, destination: int) -> Array:
+	return state.players[seat].units.filter(func(unit):
+		if state.order.has("pack_origin"): return unit.at == state.order.pack_origin
+		return destination >= 0 and destination < state.board.fields.size() and adjacent(unit.at, destination))
+
+# Preview and resolution must agree on the pack limit, origin and unique IDs.
+static func _staged_army(state: State, seat: int, destination: int, ids: Array) -> Array:
+	if state.phase != "move" or seat != state.active or destination != state.order.at: return []
+	if ids.is_empty() or ids.size() > state.order.get("pack_limit", Config.CAP): return []
+	var army := origins(state, seat, destination).filter(func(unit): return unit.id in ids)
+	return army if army.size() == ids.size() else []
+
+static func can_stage_move(state: State, seat: int, destination: int, ids: Array) -> bool:
+	return not _staged_army(state, seat, destination, ids).is_empty()
+
+static func move(state: State, ids: Array, keep: Array = []) -> bool:
+	var army := _staged_army(state, state.active, state.order.get("at", -1), ids)
+	if army.is_empty(): return false
+	var enemy := state.board.at(1 - state.active, state.order.at)
+	if not enemy.is_empty():
+		state.battle = {"at": state.order.at, "attacker": state.active, "armies": [[], []], "bonuses":[], "attack_size":army.size()}
+		state.battle.armies[state.active] = army
+		state.battle.armies[1 - state.active] = enemy
+		preload("res://map/combat_rules.gd").prepare_armies(state)
+		state.phase = "formation"
+		return true
+	var combined := state.board.at(state.active, state.order.at) + army
+	if combined.size() > Config.CAP:
+		if keep.size() != Config.CAP or combined.filter(func(unit): return unit.id in keep).size() != Config.CAP: return false
+		for unit in combined:
+			if unit.id not in keep: state.board.remove_unit(state.active, unit, State.Board.Removal.OVERFLOW)
+		combined = combined.filter(func(unit): return unit.id in keep)
+	for unit in combined: unit.at = state.order.at
+	state.note = "%s moved to %s." % [Config.SEATS[state.active], state.board.location_name(state.order.at)]
+	Orders.finish_order(state)
+	return true
+
+static func can_produce_shift(state: State, unit_id: int, destination: int) -> bool:
+	if state.phase != "produce_move" or destination < 0 or destination >= state.board.stacks.size(): return false
+	if state.produce_moves <= 0 or destination == Config.BASES[1-state.active]: return false
+	if state.board.at(state.active, destination).size() >= Config.CAP: return false
+	for unit in state.players[state.active].units:
+		if unit.id != unit_id or unit.at == destination: continue
+		if not adjacent(unit.at, destination): return false
+		if state.pack_route.is_empty(): return true
+		return state.pack_route.from == unit.at and state.pack_route.to == destination
+	return false
+
+static func produce_shift(state: State, unit_id: int, destination: int) -> bool:
+	if not can_produce_shift(state, unit_id, destination): return false
+	for unit in state.players[state.active].units:
+		if unit.id != unit_id: continue
+		if state.board.control(destination) == 1-state.active:
+			state.order.pack_home = state.order.at
+			state.order.at = destination
+			state.order.pack_origin = unit.at
+			state.order.pack_limit = 1 if not state.pack_route.is_empty() else 2
+			state.phase = "move"
+			return true
+		state.pack_route = {"from":unit.at, "to":destination}
+		unit.at = destination
+		state.produce_moves -= 1
+		if state.produce_moves % 2 == 0: state.pack_route.clear()
+		if state.produce_moves == 0: Orders.finish_order(state)
+		return true
+	return false

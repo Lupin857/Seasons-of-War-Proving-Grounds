@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Linen = preload("res://linen_stock.gd")
 const Shape = preload("res://card_shape.gd")
 const FACE_SIZE := Shape.SIZE
 const CARD_RADIUS := FACE_SIZE.x * Shape.CORNER_FRACTION
@@ -80,6 +81,7 @@ static func _face_ink(card_name: String, for_pile: bool) -> ShaderMaterial:
 	var ink := ShaderMaterial.new()
 	ink.shader = preload("res://pile_card_print.gdshader") if for_pile else preload("res://card_print.gdshader")
 	if for_pile: ink.render_priority = 1
+	else: ink.set_shader_parameter("linen", Linen.normal_map())
 	ink.set_shader_parameter("print_art", source_art(card_name))
 	materials[card_name] = ink
 	return ink

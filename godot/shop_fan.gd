@@ -33,6 +33,7 @@ var scroll_offset: = 0.0
 var scroll_max: = 0.0
 var camera_depth: = 0.0
 var card_pixels: = 0.0
+var map_inspection := false
 var ready_for_input: = false
 var closing: = false
 var dock: = Rect2()
@@ -75,7 +76,16 @@ func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3
 		var node: MeshInstance3D = table._card(self, names[i], stack.origin, true)
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_instance_shader_parameter(&"fan_shadow_strength", Vector3.ZERO)
+		if map_inspection:
+			for side in [0, 1]:
+				var ink: ShaderMaterial = node.get_surface_override_material(side).duplicate()
+				ink.shader = preload("res://map/inspector_print.gdshader")
+				ink.set_shader_parameter("linen", preload("res://linen_stock.gd").normal_map())
+				ink.set_shader_parameter("print_art", node.get_surface_override_material(side).get_shader_parameter("print_art"))
+				node.set_surface_override_material(side, ink)
+			if not physical_sources.is_empty(): node.set_meta("turn_from_back", true)
 		node.global_transform = stack
+		if node.has_meta("turn_from_back"): node.rotate_object_local(Vector3.BACK, PI)
 		var visible_in_stack: = i >= first_visible or (visible_layers == 0 and i == names.size() - 1)
 		node.visible = visible_in_stack
 		stack_order.append({"node": node, "name": names[i], "home": stack, "visible_in_stack": visible_in_stack, "rank": i})
@@ -253,12 +263,20 @@ func _glide(tween: Tween, node: Node3D, target: Transform3D, duration: float, de
 # clearance before the face tilts or travels sideways toward its fan slot.
 func _pile_glide(tween: Tween, node: Node3D, stack: Transform3D, fan_pose: Transform3D,
 		duration: float, delay: float, opening: bool) -> void :
+	var progress: float = node.get_meta("open_progress", 1.0) if not opening else 1.0
 	tween.tween_method( func(time: float):
-		var t: = time if opening else 1.0 - time
+		var t: = time if opening else (1.0 - time) * progress
+		if opening and node.has_meta("turn_from_back"): node.set_meta("open_progress", time)
 		var move := smoothstep(0.04, 1.0, t)
 		var lift := 16.0 * t * t * (1.0 - t) * (1.0 - t)
 		var pose := stack.interpolate_with(fan_pose, move)
 		pose.origin.y += PILE_LIFT * lift
+		if node.has_meta("turn_from_back"):
+			# Start with the same face-down silhouette as the source. Lift
+			# toward the camera before turning, then settle into the fan.
+			var turn := smoothstep(0.15, 0.83, t)
+			var basis := pose.basis.orthonormalized()
+			pose.basis = (basis * Basis(Vector3.BACK, PI * (1.0 - turn))).scaled_local(pose.basis.get_scale())
 		node.global_transform = pose
 		, 0.0, 1.0, duration).set_delay(delay)
 
@@ -320,6 +338,7 @@ func scroll(amount: float) -> void:
 	_assign(true)
 
 func close(animate: bool) -> void:
+	var was_ready := ready_for_input
 	ready_for_input = false
 	closing = true
 	if active_motion and active_motion.is_valid(): active_motion.kill()
@@ -339,7 +358,9 @@ func close(animate: bool) -> void:
 	var duration := .618-minf(.20,spread)
 	for i in stack_order.size():
 		var card: Dictionary = stack_order[i]
-		_pile_glide(active_motion,card.node,card.home,card.node.global_transform,duration,gap*i,false)
+		var open_pose: Transform3D = card.node.global_transform
+		if card.node.has_meta("turn_from_back") and not was_ready: open_pose = card.node.get_meta("slot_pose")
+		_pile_glide(active_motion,card.node,card.home,open_pose,duration,gap*i,false)
 		if not card.visible_in_stack:
 			active_motion.tween_callback(card.node.hide).set_delay(duration+gap*i)
 	active_motion.tween_callback(_restore).set_delay(duration+spread if not cards.is_empty() else .28)
