@@ -9,7 +9,14 @@ float overlap_shade(vec2 point, vec4 caster) {
 	vec2 aligned = vec2(dot(relative, caster.zw), dot(relative, vec2(-caster.w, caster.z)));
 	vec2 extent = abs(aligned) - vec2(0.5805, 0.8275);
 	float rim = length(max(extent, vec2(0.0))) + min(max(extent.x, extent.y), 0.0) - 0.0645;
+#ifdef MAP_INSPECTOR
+	// A narrow contact band and a softer falloff on the receiving print.
+	float contact = 1.0 - smoothstep(-0.008, 0.046, rim);
+	float diffuse = 1.0 - smoothstep(-0.025, 0.116, rim);
+	return mix(contact, diffuse, 0.54);
+#else
 	return 1.0 - smoothstep(-0.015, 0.068, rim);
+#endif
 }
 
 float fan_transmission(vec2 uv) {

@@ -48,7 +48,7 @@ func _run() -> void:
 	s.players[0].units[0].at = 2
 	await ai.think(game,self)
 	first = ai.last_report.duplicate(true)
-	defender.name = "Drifter"
+	defender.name = "Slinger" # Same ordinary back. Drifters have distinct backs.
 	await ai.think(game,self)
 	check(ai.last_report == first,"Changing unseen defender cannot alter any evaluation")
 	defender.name = "Namaki Fishmonger"

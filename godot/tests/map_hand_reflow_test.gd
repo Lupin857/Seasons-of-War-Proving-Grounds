@@ -38,14 +38,20 @@ func run() -> void:
 	await create_timer(1.1).timeout
 	tuning.pages.current_tab = 2
 	var tray_slider: HSlider = tuning._sliders.tray_drag_ms
-	check(tray_slider.value == 470 and tray_slider.max_value >= 1500,"F6 tray pickup range and default")
+	var tray_return: HSlider = tuning._sliders.tray_return_ms
+	var pickup: HSlider = tuning._sliders.tray_pickup_ms
+	check(tray_slider.value == 920 and tray_slider.max_value >= 1500,"F6 tray pickup range and default")
+	check(tray_return.value == 470 and tray_return.max_value >= 1500,"F6 tray return range and default")
+	check(pickup.value == 300 and pickup.max_value == 1000,"F6 tray lift range and default")
 	tray_slider.value = 1200
-	check(tuning.current_settings().tray_drag_ms == 1200 and tuning.shop.drag_clear == 190,"Shop exports independent tray and hand timings")
+	tray_return.value = 900
+	check(tuning.current_settings().tray_drag_ms == 1200 and tuning.shop.drag_clear == 950,"Shop exports independent tray and hand timings")
+	check(tuning.current_settings().tray_return_ms == 900 and tuning.current_settings().tray_pickup_ms == 300,"Shop includes tray return and lift settings")
 	for slot in [1,4,8]:
 		await check_cancel(s,slot,false)
 		await check_cancel(s,slot,true)
 	tuning._reset()
-	check(tray_slider.value == 470,"Reset restores tray travel")
+	check(tray_slider.value == 920 and tray_return.value == 470,"Reset restores tray travel")
 	tuning.pages.current_tab = 4
 	for slot in [1,8]:
 		s.shop_lab.start(s,2)
@@ -54,6 +60,7 @@ func run() -> void:
 		s.render()
 		await create_timer(1.1).timeout
 		var played: MeshInstance3D = s.shop_sources[slot].mesh
+		tray_return.value = 850
 		slider.value = 800 if slot == 1 else 100
 		s.merchant.start_purchase(s,played,slot)
 		await check_retraction(s, s.hand_meshes[0][0], int(slider.value))
@@ -67,9 +74,16 @@ func run() -> void:
 			check(entries[i].mesh.global_transform.is_equal_approx(old[i]),"No jump on purchase %d" % slot)
 		var card: MeshInstance3D = entries[0].mesh
 		var rest: Transform3D = s.table._rest_pose(card)
-		await create_timer(0.21).timeout
+		if slot == 8:
+			await create_timer(0.30).timeout
+			check(card.global_transform.is_equal_approx(old[0]),"Hand stays clear of the incoming support")
+			await create_timer(0.36).timeout
+		else:
+			await create_timer(0.21).timeout
+		check(s.merchant.controls.position.y < 0,"Purchased card uses the F6 tray return time")
 		check(not card.global_transform.is_equal_approx(old[0]) and not card.global_transform.is_equal_approx(rest),"Intermediate return pose")
-		await create_timer(0.6).timeout
+		await create_timer(0.7).timeout
+		check(s.merchant.controls.position.is_zero_approx(),"Tray reaches rest after purchase")
 		check(card.global_transform.is_equal_approx(rest),"Exact landing after reflow")
 		check(not s.resolving_motion,"Purchase completes")
 	tuning._reset()
@@ -119,25 +133,53 @@ func check_cancel(s, slot: int, partial: bool) -> void:
 	s.table._follow_held(0.03)
 	await create_timer(0.08 if partial else 0.45).timeout
 	if shop and not partial:
-		check(s.merchant.slide.is_running() == (slot >= 4),"Only tray offers use slower tray pickup")
+		check(s.merchant.slide.is_running(),"Both pickup timings exceed 450ms")
 		check(s.merchant.controls.position.y < 0,"Tray moves during pickup")
+		await s.merchant.slide.finished
+		var rim: Vector3 = s.merchant.group.position + s.merchant.tray_corners[2]
+		check(absf(s.table.cam.unproject_position(rim).y - s.board_access.STRIP) < 1.0,"Rim stays visible during purchase")
 	var neighbor: MeshInstance3D = hand[2].mesh
+	var origin: Vector3 = neighbor.global_position
 	var goal: Transform3D = s.table._rest_pose(neighbor)
 	var motion: Tween = s._end_drag()
-	var duration := float(Hand.Feel.values.return_ms)*0.001
+	var duration := Hand.Feel.return_seconds(played)
 	var closing := false
 	while motion.is_valid() and motion.is_running():
 		await process_frame
 		if not played.has_meta("hand_slot"): continue
-		var depth: float = s.table._low_edge_depth(played.global_basis)
-		var separation := absf(played.global_position.y - neighbor.global_position.y)
-		if separation < depth + s.Tabletop.L.TileStock.CARD_THICKNESS:
-			var span := Hand._half_span(played.global_transform) + Hand._half_span(neighbor.global_transform)
-			check(neighbor.global_position.x - played.global_position.x >= span, "Higher sheet clears returning card")
+		for side in [-1,1]:
+			var other: MeshInstance3D = hand[slot+side].mesh
+			check(_separated(played.global_transform,other.global_transform),"Neighbor %d clears returning card at %.3f" % [side,motion.get_total_elapsed_time()/duration])
 		var t := motion.get_total_elapsed_time() / duration
+		if t > 0.15 and t < 0.85 and absf(goal.origin.x-origin.x) > 0.001:
+			var horizontal := inverse_lerp(origin.x, goal.origin.x, neighbor.global_position.x)
+			var rise := inverse_lerp(origin.z, goal.origin.z, neighbor.global_position.z)
+			check(absf(horizontal-rise) < 0.01,"Hand rises and closes continuously at the same rate")
 		if t > 0.76 and t < 0.93:
 			closing = neighbor.global_position.x < goal.origin.x + Hand._half_span(goal) * 0.75 and neighbor.global_position.z > goal.origin.z
 	if played.has_meta("hand_slot"): check(closing,"Fan rises while closing")
+	if shop:
+		if played.has_meta("tray_slot"):
+			check(played.get_parent() == s.merchant.group and played.transform.is_equal_approx(played.get_meta("tray_slot")),"Tray offer returns to its own slot")
+		else:
+			check(s.merchant.controls.position.y < 0,"Cancelled hand purchase keeps the slower tray return")
+			await create_timer(0.52).timeout
+		check(s.merchant.controls.position.is_zero_approx(),"Cancelled purchase restores tray")
 	for entry in hand:
 		check(entry.mesh.global_transform.is_equal_approx(s.table._rest_pose(entry.mesh)), "Exact resting pose at return deadline")
 	check(not s.has_meta("returning_hand"),"No second settling phase")
+
+# A tilted sheet's vertical bounding box overlaps the next even at rest.
+# Check the actual oriented boxes against all face and cross-product axes.
+func _separated(a: Transform3D,b: Transform3D) -> bool:
+	var size := preload("res://card_stock.gd").FACE_SIZE
+	var half := Vector3(size.x,preload("res://map/tile_stock.gd").CARD_THICKNESS,size.y) * 0.5
+	var axes := [a.basis.x,a.basis.y,a.basis.z,b.basis.x,b.basis.y,b.basis.z]
+	for i in 3:
+		for j in 3: axes.append(a.basis[i].cross(b.basis[j]))
+	for axis: Vector3 in axes:
+		if axis.length_squared() < 0.000001: continue
+		var n := axis.normalized()
+		var radii := (a.basis.transposed()*n).abs() + (b.basis.transposed()*n).abs()
+		if absf((a.origin-b.origin).dot(n)) >= radii.dot(half) - 0.0001: return true
+	return false

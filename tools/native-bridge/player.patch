@@ -1,0 +1,360 @@
+diff --git a/godot/map_screen.gd b/godot/map_screen.gd
+index 58314cc..053f2a2 100644
+--- a/godot/map_screen.gd
++++ b/godot/map_screen.gd
+@@ -5,7 +5,9 @@ signal exited
+ const Rules = preload("res://map_rules.gd")
+ const ShopView = preload("res://map/shop_view.gd")
+ const SupportRow = preload("res://map/support_row.gd")
+-const Rival = preload("res://map_ai.gd")
++const Rival = preload("res://rival.gd")
++const NativeRules = preload("res://native_rules.gd")
++const FixtureRival = preload("res://map_ai.gd")
+ const Editor = preload("res://mobilize_screen.gd")
+ const Draft = preload("res://mobilize_draft.gd")
+ const Playback = preload("res://battle_screen.gd")
+@@ -52,7 +54,8 @@ var previous_sun_energy: float
+ var on_map := false
+ var fixture := false
+ var rules: Rules
+-var ai := Rival.new()
++var ai = Rival.new()
++var _native_stopped := false
+ var content: Control
+ var modal: Control
+ var choice := ""
+@@ -109,6 +112,7 @@ class PhysicalHit extends Button:
+ 		return front_card.call(get_global_transform_with_canvas() * point) == self
+ 
+ func open(goal: int, bazaar: Node3D = null, preset: Rules = null) -> void :
++	if _native_stopped: return
+ 	if not is_instance_valid(board):
+ 		table = bazaar
+ 		board = Board.new()
+@@ -149,7 +153,18 @@ func open(goal: int, bazaar: Node3D = null, preset: Rules = null) -> void :
+ 		get_window().files_dropped.connect(_load_surfaces)
+ 	if opening.running: opening.finish(self)
+ 	fixture = preset != null
+-	rules = preset if fixture else Rules.new(goal)
++	if fixture:
++		if ai is Rival: ai.cancel()
++		if rules is NativeRules: rules.close()
++		rules = preset
++		ai = FixtureRival.new(ai.difficulty)
++	else:
++		var entropy := RandomNumberGenerator.new()
++		entropy.randomize()
++		if not _open_native(goal,entropy.seed):
++			push_error("Unable to start the native match.")
++			_stop_native()
++			return
+ 	match_wear = WearHistory.new()
+ 	wear_sequence = 0
+ 	CardBacks.install(rules.state.cards,rules.state.order_art)
+@@ -178,9 +193,39 @@ func _refresh_resized_board() -> void:
+ func _refresh_resized_board() -> void:
++	if _native_stopped: return
+ 	if not rules or placing_order or resolving_motion or not drag_action.is_empty(): return
+ 	if is_instance_valid(modal) or rules.state.phase in ["formation", "battle"]: return
+ 	if rendered_size != get_viewport_rect().size: render()
+ 
++func _open_native(goal: int, seed_value: int) -> bool:
++	if _native_stopped: return false
++	var next := NativeRules.new(goal,seed_value,true)
++	var challenger := Rival.new(ai.difficulty)
++	if not next.is_ready() or not challenger.bind_match(next):
++		next.close()
++		return false
++	if ai is Rival: ai.cancel()
++	if rules is NativeRules: rules.close()
++	ai = challenger
++	rules = next
++	next.projection_failed.connect(_stop_native)
++	return true
++
++func _stop_native(owner = null) -> void:
++	if _native_stopped or (owner != null and owner != rules): return
++	_native_stopped = true
++	if ai is Rival: ai.cancel()
++	pending_ai = false
++	resolving_motion = true
++	process_mode = Node.PROCESS_MODE_DISABLED
++	hide()
++	# shop.gd owns the layer. Let this input callback unwind before release.
++	exited.emit.call_deferred()
++
+ func _exit_tree() -> void :
++	battle_lab.release_saved()
++	shop_lab.release_saved()
++	if ai is Rival: ai.cancel()
++	if rules is NativeRules: rules.close()
+ 	if is_instance_valid(table):
+ 		if is_instance_valid(table.cam): table._reset_zoom()
+ 		if map_environment and is_instance_valid(table.cam) and table.cam.environment == map_environment:
+@@ -225,6 +270,7 @@ func clear(preserve_fan: = false) -> void :
+ 	choice_guides.clear()
+ 
+ func render(prepare_motion: = false, preserve_fan: = false) -> void :
++	if _native_stopped: return
+ 	if placing_order or (resolving_motion and not prepare_motion): return
+ 	active_order.sync(self)
+ 	if rules.state.phase == "battle" and is_instance_valid(confirmation.playback): return
+@@ -405,6 +451,7 @@ func _decision_panel(hand: Rect2) -> void :
+ 	hint.clip_text = true
+ 	hint.tooltip_text = _instruction()
+ func _continue_map() -> void :
++	if _native_stopped: return
+ 	if rules.state.active == 0 and not rules.state.deployment.is_empty():
+ 		var sheet := _overlay("Deploy Pipewalker")
+ 		for id in rules.state.deployment.options:
+@@ -790,6 +837,7 @@ func _reveal_order(location: int) -> void :
+ 	if not rules.reveal(location):
+ 		blocker.queue_free()
+ 		active_order.clear()
++		if _native_stopped: return
+ 		resolving_motion = false
+ 		render()
+ 		return
+@@ -1377,12 +1425,14 @@ func _buy(index: int, replace_id: = -1) -> void :
+ 	if rules.buy(index, replace_id):
+ 		if on_map and rules.state.cards[name].kind == "support":
+ 			support_motion.prepare_purchase(self,pickup,replace_id)
++			if _native_stopped: return
+ 		_carry_purchase(pickup)
+ 		_end_drag(false)
+ 		table._show_hover(null)
+ 		hover_preview.reset()
+ 		_present_unit_changes(previous, pickup)
+ 		return
++	if _native_stopped: return
+ 	var card: Dictionary = rules.state.cards[name]
+ 	var menu := _overlay("Make room for " + name)
+ 	if card.kind == "unit":
+@@ -1437,6 +1487,7 @@ func _finish_order() -> void :
+ 		shop_lab.restore(self)
+ 		return
+ 	rules.finish_order()
++	if _native_stopped: return
+ 	render()
+ 
+ func _holdings(seat: int) -> void :
+@@ -1579,9 +1630,21 @@ func _score() -> void :
+ 	if chooser == 1:
+ 		var score_modal := modal
+ 		var state := rules.state
+-		await ai.think(rules, get_tree())
++		var responder = ai
++		var stamp: int = rules.client.revision if rules is NativeRules else -1
++		var ready_action := true
++		if rules is NativeRules:
++			ready_action = await responder.think(rules,get_tree())
++		else: await responder.think(rules,get_tree())
+ 		if not is_inside_tree() or state != rules.state or not is_instance_valid(score_modal) or score_modal != modal: return
++		if responder != ai or (rules is NativeRules and rules.client.revision != stamp): return
++		if not ready_action:
++			_rival_retry()
++			return
+ 		starter = ai.choose_starter(rules)
++		if starter < 0:
++			_rival_retry()
++			return
+ 		label(sheet, "Rival chose to go first." if starter == 1 else "Rival chose to go second. You start.", 17)
+ 	else:
+ 		label(sheet, "Tied score. You start next round." if rules.automatic_starter() == 0 else "Tied score. Rival starts next round.", 17)
+@@ -1668,7 +1731,7 @@ func _formation(staged := {}) -> void:
+ 		_legacy_overlay()
+ 	var player: Dictionary = rules.state.players[0]
+ 	var bonus := rules.battle_bonuses(0)
+-	var draft := Draft.new()
++	var draft: Draft = rules.make_draft() if rules is NativeRules else Draft.new()
+ 	draft.configure_map(rules.state.combat, rules.state.battle.armies[0],
+ 		{"arm": player.arm + bonus.arm, "sh": player.sh + bonus.sh}, player.gear)
+ 	var screen = FormationView.new() if on_map else Editor.new()
+@@ -1679,12 +1742,27 @@ func _formation(staged := {}) -> void:
+ 	confirmation.formation = screen
+ 	confirmation.refresh(self,true)
+ 
++func _release_failed_formation(editor) -> void:
++	if _native_stopped: return
++	resolving_motion = false
++	if not is_inside_tree(): return
++	if rules.state == null:
++		_stop_native()
++		return
++	if rules.state.phase == "formation" and is_instance_valid(editor) and editor == confirmation.formation:
++		if editor is FormationView: editor.committed = false
++		confirmation.refresh(self,true)
++
+ func _launch_battle(editor, draft: Draft) -> void:
+ 	if resolving_motion or rules.state.phase != "formation": return
+ 	resolving_motion = true
+-	if ai.difficulty == "hard":
++	if rules is NativeRules or ai.difficulty == "hard":
+ 		var state := rules.state
+-		await ai.think(rules,get_tree(),1)
++		if rules is NativeRules:
++			if not await ai.think(rules,get_tree(),1):
++				_release_failed_formation(editor)
++				return
++		else: await ai.think(rules,get_tree(),1)
+ 		if not is_inside_tree() or state != rules.state or not is_instance_valid(editor) or state.phase != "formation":
+ 			resolving_motion = false
+ 			return
+@@ -1698,7 +1776,13 @@ func _launch_battle(editor, draft: Draft) -> void:
+ 			sources[0] = editor.gather_face.get_global_rect()
+ 	var formations := [draft.deck, ai.formation(rules, 1)]
+ 	resolving_motion = false
++	if formations[1].is_empty():
++		_release_failed_formation(editor)
++		return
+ 	var result := rules.enter_battle(formations)
++	if result.is_empty():
++		_release_failed_formation(editor)
++		return
+ 	if on_map and wear_history():
+ 		match_wear.commit_gear(editor.extras)
+ 		wear_sequence += 1
+@@ -1745,6 +1829,9 @@ func _playback(state: Dictionary, sources := {}) -> void:
+ 			previous[unit.id] = {"at": field, "rect": slots[index], "height": 0.23, "ready": true}
+ 		var last_id: int = rules.state.board.next_id
+ 		rules.finish_battle(state.battle)
++		if _native_stopped or rules.state == null or rules.state.phase == "battle":
++			_stop_native()
++			return
+ 		var winner: int = state.battle.winner
+ 		if on_map and wear_history() and winner in [0,1] and rules.state.board.next_id > last_id:
+ 			var spawned := rules.at(winner,field).filter(func(unit): return unit.id > last_id and unit.name == "Drifter")
+@@ -1763,6 +1850,20 @@ func _playback(state: Dictionary, sources := {}) -> void:
++func _rival_retry() -> void:
++	if not rules is NativeRules: return
++	if not rules.is_ready():
++		_stop_native()
++		return
++	# Redraw the current decision. Never replay a command or choose for the rival.
++	var sheet := _overlay("Rival could not finish this turn")
++	button(sheet,"Retry",_return_to_map)
++	button(sheet,exit_label,func(): exited.emit())
++
+ func _schedule_ai() -> void :
++	if _native_stopped: return
+ 	if pending_ai or placing_order or resolving_motion or focused_field >= 0 or is_instance_valid(modal): return
+ 	pending_ai = true
++	var current := rules
++	var thinking_rival = ai
++	var stamp: int = rules.client.revision if rules is NativeRules else -1
+ 	await get_tree().create_timer(0.73 if merchant.open else 0.37).timeout
+ 	# Redraws can replace a tween before it signals completion.
+ 	while is_inside_tree() and merchant.open and merchant.slide and merchant.slide.is_valid() and merchant.slide.is_running():
+@@ -1770,24 +1871,38 @@ func _schedule_ai() -> void :
+ 	if not is_inside_tree():
+ 		pending_ai = false
+ 		return
+-	if rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal) or rules.state.phase in ["formation", "battle", "score"]:
++	if rules.state == null or rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal) or rules.state.phase in ["formation", "battle", "score"]:
+ 		pending_ai = false
+ 		return
+-	var current := rules
+-	var thinking_rival := ai
+-	await ai.think(rules,get_tree())
++	if current != rules or thinking_rival != ai or (rules is NativeRules and rules.client.revision != stamp):
++		pending_ai = false
++		_schedule_ai()
++		return
++	var ready_action := true
++	if rules is NativeRules: ready_action = await thinking_rival.think(rules,get_tree())
++	else: await thinking_rival.think(rules,get_tree())
+ 	pending_ai = false
+-	if not is_inside_tree() or current != rules or rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal): return
+-	if thinking_rival != ai:
++	if not is_inside_tree() or current != rules or rules.state == null or rules.state.active != 1 or focused_field >= 0 or is_instance_valid(modal): return
++	if thinking_rival != ai or (rules is NativeRules and rules.client.revision != stamp):
+ 		_schedule_ai()
+ 		return
++	if not ready_action:
++		_rival_retry()
++		return
+ 	if rules.state.phase == "draft":
+-		_draft_pick(ai.pick_draft(rules))
++		var pick: int = ai.pick_draft(rules)
++		if pick >= 0: _draft_pick(pick)
++		else: _rival_retry()
+ 	elif rules.state.phase == "planning":
+-		var next := ai.plan_order(rules)
++		var next: Dictionary = ai.plan_order(rules)
++		if next.is_empty():
++			_rival_retry()
++			return
+ 		_submit_order(next.action, next.at, 1)
+ 	elif rules.state.phase == "resolve":
+-		_reveal_order(ai.reveal_at(rules))
++		var at: int = ai.reveal_at(rules)
++		if at >= 0: _reveal_order(at)
++		else: _rival_retry()
+ 	else:
+ 		var previous := unit_visuals.duplicate()
+ 		var rival := location_rects[Rules.BASES[1]] as Rect2
+@@ -1796,7 +1911,10 @@ func _schedule_ai() -> void :
+ 		var old_count: int = rules.state.market.hand.size()
+ 		var old_costs := merchant.hand_costs(self) if merchant.open else []
+ 		var offers: Array = rules.shop_offers()
+-		var committed := ai.resolve_action(rules)
++		var committed: Array = ai.resolve_action(rules)
++		if committed.is_empty():
++			_rival_retry()
++			return
+ 		var pickup := {"rect":source}
+ 		if merchant.open and not committed.is_empty() and committed[0] == "buy":
+ 			pickup = _purchase_source(1,committed[1],offers[committed[1]])
+@@ -1834,7 +1952,16 @@ func _menu() -> void :
+ 	strength.select(Rival.LEVELS.find(ai.difficulty))
+ 	Hud.apply(strength, "secondary", get_viewport_rect().size.x <= 640)
+ 	sheet.add_child(strength)
+-	strength.item_selected.connect(func(index): ai = Rival.new(Rival.LEVELS[index]))
++	strength.item_selected.connect(func(index):
++		if not rules is NativeRules:
++			ai = FixtureRival.new(Rival.LEVELS[index])
++			return
++		var replacement := Rival.new(Rival.LEVELS[index])
++		if replacement.bind_match(rules):
++			ai.cancel()
++			ai = replacement
++		elif not rules.is_ready(): _stop_native()
++		else: strength.select(Rival.LEVELS.find(ai.difficulty)))
+ 	if battle_lab.active():
+ 		button(sheet, "Return to match", battle_lab.restore.bind(self))
+ 	elif shop_lab.active():
+diff --git a/godot/map_lab/sandbox_session.gd b/godot/map_lab/sandbox_session.gd
+index 2fb3408..63f3094 100644
+--- a/godot/map_lab/sandbox_session.gd
++++ b/godot/map_lab/sandbox_session.gd
+@@ -6,9 +6,15 @@ var _saved := {}
+ func active() -> bool:
+ 	return not _saved.is_empty()
+ 
++func release_saved() -> void:
++	if not active(): return
++	if _saved.ai.has_method("cancel"): _saved.ai.cancel()
++	if _saved.rules.has_method("close") and not _saved.rules.close(): push_error("Suspended native match release failed")
++	_saved.clear()
++
+ func suspend(s, game) -> void:
+ 	if not active():
+-		_saved = {"rules":s.rules, "fixture":s.fixture, "choice":s.choice, "index":s.choice_index,
++		_saved = {"rules":s.rules, "ai":s.ai, "fixture":s.fixture, "choice":s.choice, "index":s.choice_index,
+ 			"selected":s.selected.duplicate(), "cue":s.order_cue.duplicate(), "round":s.animated_score_round}
+ 	s.choice = ""
+ 	s.choice_index = -1
+@@ -16,11 +22,13 @@ func suspend(s, game) -> void:
+ 	s.order_cue.clear()
+ 	s.fixture = true
+ 	s.rules = game
++	s.ai = preload("res://map_ai.gd").new(s.ai.difficulty)
+ 	s.map_glossary = game.inspection_glossary()
+ 	s.merchant.reset_motion()
+ 
+ func resume(s) -> void:
+ 	s.rules = _saved.rules
++	s.ai = _saved.ai
+ 	s.fixture = _saved.fixture
+ 	s.map_glossary = s.rules.inspection_glossary()
+ 	s.choice = _saved.choice

@@ -13,9 +13,7 @@ const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oasis-release-'));
 const project = path.join(work,'godot');
 const output = path.join(work,'package');
 const dist = path.join(root,'dist');
-const native = fs.existsSync(path.join(root,'native/map'));
-const mode = native ? 'Native' : 'Reference';
-const label = 'Oasis-' + (mac ? 'macOS-arm64-' : 'Windows-x64-') + mode;
+const label = 'Oasis-' + (mac ? 'macOS-arm64-' : 'Windows-x64-') + 'Native';
 const archive = path.join(dist,label+'.zip');
 const app = path.join(output,'Oasis.app');
 const windowsExe = path.join(output,'Oasis.exe');
@@ -32,14 +30,14 @@ function godot(binary,args,name) {
 console.log('Building '+label);
 fs.mkdirSync(output);
 fs.mkdirSync(dist,{recursive:true});
-assert(!fs.existsSync(archive),'Use a fresh output directory');
+assert.equal(fs.readdirSync(dist).length,0,'Use a fresh output directory');
 fs.cpSync(path.join(root,'godot'),project,{recursive:true,filter:file=>{
   if (['.godot','.git','.playtest','export_credentials.cfg'].includes(path.basename(file))) return false;
   assert(!fs.lstatSync(file).isSymbolicLink(),file);
   return true;
 }});
-if (native) run(process.execPath,[path.join(__dirname,'native.cjs'),engine,project],root);
-else assert(!fs.existsSync(path.join(root,'tools/native-bridge/player.patch')), 'Incomplete native sources');
+require('./restore.cjs')(project);
+run(process.execPath,[path.join(__dirname,'native.cjs'),engine,project],root);
 // A standalone playtest has no adjacent Studio checkout. Keep feedback out
 // of the signed app bundle and out of any neighbouring source directory.
 const reports = path.join(project,'playtest/reports.gd');
@@ -74,11 +72,11 @@ const exe = mac ? path.join(app,'Contents/MacOS',execFileSync('plutil',
   ['-extract','CFBundleExecutable','raw','-o','-',path.join(app,'Contents/Info.plist')],
   {encoding:'utf8'}).trim()) : windowsExe;
 assert(fs.statSync(exe).size>0);
-if (native) assert(fs.existsSync(mac ? path.join(app,'Contents/Frameworks/libbridge.dylib') : path.join(output,'bridge.dll')));
+assert(fs.existsSync(mac ? path.join(app,'Contents/Frameworks/libbridge.dylib') : path.join(output,'bridge.dll')));
 if (mac) {
   run('lipo',[exe,'-thin','arm64','-output',exe]);
   run('chmod',['+x',exe]);
-  if (native) run('codesign',['--force','--sign','-',path.join(app,'Contents/Frameworks/libbridge.dylib')]);
+  run('codesign',['--force','--sign','-',path.join(app,'Contents/Frameworks/libbridge.dylib')]);
   run('codesign',['--force','--sign','-',app]);
   run('codesign',['--verify','--deep','--strict',app]);
 }

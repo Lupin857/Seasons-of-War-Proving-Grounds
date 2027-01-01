@@ -20,6 +20,22 @@ func show_card(mesh: MeshInstance3D, x: float) -> void:
 	view.present(mesh, rect, view.visible)
 	view.place(rect)
 
+func capture_cancel(card: MeshInstance3D) -> void:
+	var strip := Image.create(1080,500,false,Image.FORMAT_RGB8)
+	view.present(card,Rect2(480,140,320,440),false)
+	view._process((view.timings.shimmer + .80*view.timings.reveal)/1000.)
+	for i in 3:
+		if i == 1:
+			view.dismiss()
+			view._process(.05)
+		if i == 2: view._process(.08)
+		for frame in 4: await RenderingServer.frame_post_draw
+		var shot := root.get_texture().get_image()
+		shot.convert(Image.FORMAT_RGB8)
+		strip.blit_rect(shot,Rect2i(460,110,360,500),Vector2i(i*360,0))
+	check(strip.save_png(ProjectSettings.globalize_path("res://../.playtest/preview-cancel.png")) == OK,"Capture cancellation")
+	view.dismiss(true)
+
 func _run() -> void:
 	var quad := PackedVector2Array([Vector2(-50,-80),Vector2(50,-80),Vector2(50,80),Vector2(-50,80)])
 	for direction in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
@@ -37,6 +53,8 @@ func _run() -> void:
 	view.process_mode = Node.PROCESS_MODE_DISABLED
 	var first := Stock.make("res://art/map/dec22/088.png")
 	var second := Stock.make("oasis-back")
+	if "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name() != "headless":
+		await capture_cancel(first)
 	show_card(first, 370)
 	view._process(0.4)
 	check(view.position.x == 504, "Initial preview favors center")
@@ -88,12 +106,54 @@ func _run() -> void:
 	show_card(first, 450)
 	check(view.wind.gusts.has(grains), "Grains survive a fresh preview")
 	check(view.position.x > 450, "Choose fresh side after normal dismissal")
-	# Leave mid-reveal, then interrupt the dust with a new face.
-	view._process((view.timings.shimmer + view.timings.reveal * 0.5) / 1000.0)
+	# Walk back through the same shimmer and reveal without a second clock.
+	view._process(0.09)
+	view.dismiss()
+	view._process(0.05)
+	check(view.visible and is_equal_approx(view._effect.get_shader_parameter("haze"),40./view.timings.shimmer),"Shimmer retraces its clock")
+	view._process(0.04)
+	check(not view.visible,"Cancelled shimmer clears in the elapsed time")
+	show_card(first,450)
+	view._process((view.timings.shimmer + view.timings.reveal * .25) / 1000.)
+	var scale_at_quarter := view._image.scale
+	var angle_at_quarter := view._stage.stock.rotation
+	view._process(view.timings.reveal * .00025)
+	var partial: float = view._effect.get_shader_parameter("amount")
+	view.dismiss()
+	view._process(0.)
+	check(view.departing == null and is_equal_approx(view._effect.get_shader_parameter("amount"),partial), "Cancel starts on the current frame without grains")
+	view.dismiss()
+	view._process(view.timings.reveal * .00025)
+	check(is_equal_approx(view._amount,.25) and not view._effect.get_shader_parameter("dismissing"),"Partial reveal retraces the mask")
+	check(view._image.scale.is_equal_approx(scale_at_quarter) and view._stage.stock.rotation.is_equal_approx(angle_at_quarter),"Scale and reveal kick rewind together")
+	view._process(.4)
+	check(not view.visible and not view._stage.stock.get_surface_override_material(0),"No leftover partial face")
+	show_card(second,450)
+	view._process(.22)
+	view.set_pointer(Vector2.RIGHT)
+	view._process(.01)
+	var last_tilt := view._tilt
+	view.dismiss()
+	view._process(.02)
+	check(last_tilt.x > 0. and view._tilt == last_tilt,"Interrupted preview stops steering")
+	show_card(first,450)
+	view._process(.4)
+	check(view._amount == 1. and not view._leaving and view._stage.stock.get_surface_override_material(0) == first.get_active_material(0),"Fresh hover interrupts reversal")
+	view.dismiss()
+	view._process(.02)
+	show_card(second,450)
+	view._process(.08)
+	view.dismiss()
+	view._process(.081)
+	check(not view._image.visible and view._outgoing.visible and view.visible,"Reversing a partial leaves earlier erosion running")
+	view._process(.5)
+	check(not view.visible,"Earlier erosion clears independently")
+	show_card(first,450)
+	view._process(0.4)
 	view.dismiss()
 	check(view._effect.get_shader_parameter("gust_seed") != seed_a, "Each release varies")
 	view._process(0.100)
-	check(view.visible, "Partial reveal can dissipate")
+	check(view.visible, "Complete print can dissipate")
 	show_card(second, 450)
 	check(view._outgoing.visible and view._fade_ms == 100 and view._outgoing_erosion_ms == 645,"Same-format handoff keeps the original clock")
 	view._process(0.55)
@@ -115,7 +175,7 @@ func _run() -> void:
 	view.dismiss()
 	view._process(0.05)
 	show_card(first, 270)
-	view._process(0.20)
+	view._process(0.35)
 	view.dismiss()
 	view._process(0.05)
 	show_card(second, 600)

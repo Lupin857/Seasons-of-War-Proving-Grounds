@@ -58,7 +58,7 @@ func _play(key: int, eco: int) -> int:
 				print("Winner ",s.winner," round ",s.round_number," final scores ",s.scores)
 				return s.winner
 			var keep := game.strongest(game.recovering(0)).map(func(unit): return unit.id)
-			if not game.next_round(keep): return -1
+			if not game.next_round(keep, game.first_chooser(), ai.choose_starter(game)): return -1
 		else:
 			ai.resolve(game)
 	return -1

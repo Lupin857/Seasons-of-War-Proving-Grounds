@@ -45,6 +45,16 @@ var insertion := Line2D.new()
 var current_slot := {}
 var glossary: Dictionary
 var lock_button: Button
+var external_confirmation := false
+
+func can_lock_formation() -> bool:
+	return not locked_for_animation and not waiting and not is_instance_valid(overlay) and not is_instance_valid(dragged_card) and model.lock_error().is_empty()
+
+func lock_formation() -> void:
+	if locked_for_animation or waiting: return
+	model.error=model.lock_error()
+	if model.error.is_empty(): locked.emit()
+	else: render_editor()
 var action_row: HBoxContainer
 var waiting := false
 var active_hover: Button
@@ -219,11 +229,8 @@ func render_editor() -> void:
 	var spacer := Control.new()
 	spacer.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	footer.add_child(spacer)
-	var lock := button(footer,lock_label,func():
-		if locked_for_animation or waiting: return
-		model.error=model.lock_error()
-		if model.error.is_empty(): locked.emit()
-		else: render_editor())
+	var lock := button(footer,lock_label,lock_formation)
+	lock.visible = not external_confirmation
 	lock_button=lock
 	lock.disabled=locked_for_animation or waiting
 	var viewport_size := get_viewport_rect().size

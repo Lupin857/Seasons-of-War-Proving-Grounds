@@ -7,6 +7,9 @@ const BattleFlow = preload("res://battle_flow.gd")
 
 var catalog: Dictionary
 var sides: Array = []
+# The shared rules always resolve hits and effects. Only visible combat
+# builds presentation events and text.
+var capture_frames := true
 var frames: Array = []
 var lines: Array = []
 var events: Array = []
@@ -60,7 +63,7 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 		var u = _top(p)
 		if u:
 			sides[p].revealed = u.uid
-			lines.append("%s is revealed as the Vanguard." % _title(u))
+			if capture_frames: lines.append("%s is revealed as the Vanguard." % _title(u))
 	_frame("Battle start", true)
 	for p in 2:
 		if sides[p].drill:
@@ -70,8 +73,8 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 					u.tr = maxi(u.tr, sides[p].drill)
 					var gained = _level(u) - previous
 					_note("Ration Line", p, null, u)
-					if gained: _event("buff", -1, u, gained, "+%d level" % gained)
-					lines.append("Ration Line trains %s." % _title(u))
+					if capture_frames and gained: _event("buff", -1, u, gained, "+%d level" % gained)
+					if capture_frames: lines.append("Ration Line trains %s." % _title(u))
 	for p in 2:
 		var u = _top(p)
 		if sides[p].yard and u:
@@ -87,7 +90,7 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 	_casualties()
 	for step in range(1, 301):
 		if not _left(0) or not _left(1): break
-		prefix = "Step %d · " % step
+		if capture_frames: prefix = "Step %d · " % step
 		_advance()
 		_casualties()
 		if not _left(0) or not _left(1): break
@@ -102,7 +105,7 @@ func resolve(game: Dictionary, formations: Array, cards: Dictionary) -> Dictiona
 	if winner >= 0:
 		if map_mode: reason = "%s won with %d units remaining." % [sides[winner].label, left[winner]]
 		else: reason = "%s ran out of units. %s has %d remaining." % [sides[1 - winner].label, sides[winner].label, left[winner]]
-	lines.append(reason)
+	if capture_frames: lines.append(reason)
 	prefix = ""
 	_frame("Result", true)
 	var result: = {"winner": winner, "reason": reason, "left": left, "frames": frames}
@@ -166,6 +169,7 @@ func _power(u):
 	return total
 
 func _title(u):
+	if not capture_frames: return ""
 	return "%s’s %s" % [sides[u.owner].label,u.name]
 
 func _snap(u):
@@ -174,6 +178,7 @@ func _snap(u):
 		"gear":u.gear,"arm":u.arm,"sh":u.sh,"tr":u.tr,"sp":u.sp.duplicate(),"sw":u.wind}
 
 func _frame(label,force=false):
+	if not capture_frames: return
 	if not lines and notes.is_empty() and moves.is_empty() and not force: return
 	var snap = []
 	for side in sides:
@@ -186,11 +191,13 @@ func _frame(label,force=false):
 	notes = {}
 
 func _move(u: Dictionary, kind: String, from: String, to: String, index := 0) -> void:
+	if not capture_frames: return
 	moves.append({"uid":u.uid,"seat":u.owner,"kind":kind,"from":from,"to":to,"index":index})
 
 # The source card identifies its own trigger only once in a step, even when
 # several targets are hit. Gear and Shields are distinct sources on the wearer.
 func _note(title,seat,unit=null,target=null):
+	if not capture_frames: return
 	var kind = "unit" if unit and title==unit.name else "building"
 	if title=="Shield": kind="shield"
 	elif catalog.get(title,{}).get("gear",false): kind="gear"
@@ -204,34 +211,37 @@ func _note(title,seat,unit=null,target=null):
 	if target and not notes[key].targets.has(target.uid): notes[key].targets.append(target.uid)
 
 func _unit_note(u,target=null):
+	if not capture_frames: return
 	_note(u.name,u.owner,u,target)
 
 func _grant_note(source,from_uid,target):
+	if not capture_frames: return
 	var unit = units_by_id.get(from_uid)
 	if unit: _unit_note(unit,target)
 	else: _note(source,target.owner,null,target)
 
 func _event(kind,from_uid,target,value,label):
+	if not capture_frames: return
 	events.append({"kind":kind,"from_uid":from_uid,"to_uid":target.uid,"value":value,"text":label})
 
 func _give(u,kind,count,source,from_uid=-1):
 	if not u or count <= 0: return
 	if u.gear == "Zweihander":
 		_note(u.gear,u.owner,u,u)
-		lines.append("%s cannot receive tokens while holding Zweihander." % _title(u))
+		if capture_frames: lines.append("%s cannot receive tokens while holding Zweihander." % _title(u))
 		return
 	_grant_note(source,from_uid,u)
 	u[kind] += count
 	var token = "Might" if kind=="arm" else "Shield"
-	_event("buff",from_uid,u,count,"+%d %s" % [count,token])
-	lines.append("%s gives %s %d %s." % [source,_title(u),count,token])
+	if capture_frames: _event("buff",from_uid,u,count,"+%d %s" % [count,token])
+	if capture_frames: lines.append("%s gives %s %d %s." % [source,_title(u),count,token])
 
 func _train(u,source,from_uid=-1):
 	if u: _grant_note(source,from_uid,u)
 	if u and _level(u) < catalog[u.name].p.size():
 		u.tr += 1
 		_event("buff",from_uid,u,1,"+1 level")
-		lines.append("%s trains %s to level %d." % [source,_title(u),_level(u)])
+		if capture_frames: lines.append("%s trains %s to level %d." % [source,_title(u),_level(u)])
 
 func _hit(u,amount,source,caption,attack=false,shieldbreak=false,spill=null,from_uid=-1):
 	if u and amount > 0:
@@ -246,7 +256,7 @@ func _flush():
 		if a.brk != b.brk: return a.brk
 		return a.order < b.order)
 	for h in hits:
-		var remaining = _power(h.u)-h.u.dmg
+		var remaining = _power(h.u)-h.u.dmg if h.spill else 0
 		var dealt = _damage(h)
 		if h.spill and remaining >= 0 and dealt > remaining:
 			var spill = h.duplicate()
@@ -262,27 +272,27 @@ func _damage(h):
 	var u = h.u
 	var actor = h.source if h.source else units_by_id.get(h.from_uid)
 	if h.get("overrun",false): actor=h.source
-	if actor:
+	if capture_frames and actor:
 		if h.get("overrun",false) and h.attack and actor.gear=="Lance" and _key(actor)!="Mounted Lancer":
 			_note("Lance",actor.owner,actor,u)
 		elif not h.attack or h.get("overrun",false) or (_key(actor)=="Executioner" or (_key(actor)=="Marksman" and h.source!=sides[actor.owner].charge)) or (_key(actor)=="Sump Underdog" and h.amount>_power(actor)) or (_key(actor)=="Assassin" and u!=sides[u.owner].charge):
 			_unit_note(actor,u)
-	elif h.caption.begins_with("Ballistae Wagon"): _note("Ballistae Wagon",1-u.owner,null,u)
-	elif h.caption=="Ambush": _note("Ambush",1-u.owner,null,u)
+	elif capture_frames and h.caption.begins_with("Ballistae Wagon"): _note("Ballistae Wagon",1-u.owner,null,u)
+	elif capture_frames and h.caption=="Ambush": _note("Ambush",1-u.owner,null,u)
 	if h.brk and u.sh:
 		if actor and actor.gear=="Battle Axe": _note("Battle Axe",actor.owner,actor,u)
-		lines.append("%s breaks %s’s Shields." % [h.caption,_title(u)])
+		if capture_frames: lines.append("%s breaks %s’s Shields." % [h.caption,_title(u)])
 		u.sh = 0
 	if u.sh:
 		u.sh -= 1
 		_note("Shield",u.owner,u,u)
-		_event("shield",h.from_uid,u,h.amount,"Blocked %d" % h.amount)
-		lines.append("%s’s Shield blocks %s." % [_title(u),h.caption])
+		if capture_frames: _event("shield",h.from_uid,u,h.amount,"Blocked %d" % h.amount)
+		if capture_frames: lines.append("%s’s Shield blocks %s." % [_title(u),h.caption])
 		return 0
 	var amount = maxi(0,h.amount-(_value(u,"v") if _key(u)=="Namaki Warrior" else 0))
 	u.dmg += amount
-	_event("hit",h.from_uid,u,amount,"−%d" % amount)
-	lines.append("%s deals %d damage to %s." % [h.caption,amount,_title(u)])
+	if capture_frames: _event("hit",h.from_uid,u,amount,"−%d" % amount)
+	if capture_frames: lines.append("%s deals %d damage to %s." % [h.caption,amount,_title(u)])
 	if amount and u.dmg < _power(u):
 		if h.source and not u.lethal and (_key(h.source)=="Executioner" or h.source.gear=="Poison Oil"):
 			u.lethal = h.source.uid
@@ -300,7 +310,7 @@ func _mark_reveals():
 	for u in pair:
 		if u:
 			sides[u.owner].revealed = u.uid
-			lines.append("%s is revealed." % _title(u))
+			if capture_frames: lines.append("%s is revealed." % _title(u))
 	return pair
 
 func _hush(pair):
@@ -309,7 +319,7 @@ func _hush(pair):
 		if hushed[1 - p]:
 			_unit_note(pair[p], sides[1 - p].charge)
 			_unit_note(pair[p], _top(1 - p))
-			lines.append("%s silences enemy Reveal and Charge abilities this step." % _title(pair[p]))
+			if capture_frames: lines.append("%s silences enemy Reveal and Charge abilities this step." % _title(pair[p]))
 
 func _reveal_round(pair):
 	for p in 2:
@@ -317,7 +327,7 @@ func _reveal_round(pair):
 		if not u or not sides[p].deck.has(u): continue
 		if sides[p].silence:
 			sides[p].silence -= 1
-			lines.append("%s’s Reveal is silenced." % _title(u))
+			if capture_frames: lines.append("%s’s Reveal is silenced." % _title(u))
 			continue
 		if hushed[p]:
 			if not u.failed and _key(u) in REVEAL_ABILITIES and ( not map_mode or _key(u) != "Sand Sailor"): _unit_note(hushed[p], u)
@@ -346,12 +356,12 @@ func _reveal(u, p):
 		_unit_note(u, target)
 		if not target or (target.name == "Foolish Wanderer" and not target.copy):
 			u.failed = true
-			lines.append("%s finds nothing to copy." % _title(u))
+			if capture_frames: lines.append("%s finds nothing to copy." % _title(u))
 		else:
 			u.copy = _key(target)
 			for note in notes.values():
 				if note.uid == u.uid and note.kind == "unit": note.copy = u.copy
-			lines.append("%s copies %s." % [_title(u), u.copy])
+			if capture_frames: lines.append("%s copies %s." % [_title(u), u.copy])
 	if u.failed: return
 	var v = _value(u, "v")
 	var source = _title(u)
@@ -374,7 +384,7 @@ func _reveal(u, p):
 				deck.append(u)
 				_move(u, "back", "deck", "deck_bottom", index)
 				_unit_note(u, u)
-				lines.append("%s moves to the back." % source)
+				if capture_frames: lines.append("%s moves to the back." % source)
 		"Scholar":
 			for k in v: _train(c, source, u.uid)
 
@@ -406,7 +416,7 @@ func _charge(u, p):
 				sides[p].deck.push_front(recruit)
 				_move(recruit, "arrive", "new", "deck")
 			sides[p].revealed = _top(p).uid
-			lines.append("%s adds %d Drifters to the front." % [source, v])
+			if capture_frames: lines.append("%s adds %d Drifters to the front." % [source, v])
 
 func _charges(pair):
 	for p in 2:
@@ -424,20 +434,20 @@ func _spell(layer):
 	for p in 2:
 		if not layer[p]: continue
 		_note(layer[p],p)
-		lines.append("%s’s %s surfaces." % [sides[p].label,layer[p]])
+		if capture_frames: lines.append("%s’s %s surfaces." % [sides[p].label,layer[p]])
 		if sides[p].silence:
 			sides[p].silence -= 1
 			layer[p] = ""
-			lines.append("Silence cancels the miracle.")
+			if capture_frames: lines.append("Silence cancels the miracle.")
 	var caught = [false,false]
 	for p in 2:
 		if layer[p] and catalog[layer[p]].bat=="silence":
 			if layer[1-p]:
 				caught[1-p] = true
-				lines.append("Silence cancels %s." % layer[1-p])
+				if capture_frames: lines.append("Silence cancels %s." % layer[1-p])
 			else:
 				sides[1-p].silence += int(catalog[layer[p]].get("bn",1))
-				lines.append("%s’s next Reveal is silenced." % sides[1-p].label)
+				if capture_frames: lines.append("%s’s next Reveal is silenced." % sides[1-p].label)
 	for effect in ["shield","wind","sabotage","ambush"]:
 		for p in 2:
 			var n = layer[p]
@@ -451,11 +461,11 @@ func _spell(layer):
 					if own:
 						_note(n,p,null,own)
 						own.wind += 1
-						lines.append("Second Wind attaches to %s." % _title(own))
+						if capture_frames: lines.append("Second Wind attaches to %s." % _title(own))
 				"sabotage":
 					if enemy:
 						_note(n,p,null,enemy)
-						lines.append("Sabotage strips %s of Might and Shields." % _title(enemy))
+						if capture_frames: lines.append("Sabotage strips %s of Might and Shields." % _title(enemy))
 						enemy.arm = 0
 						enemy.sh = 0
 				"ambush": _hit(enemy,v,null,n)
@@ -480,7 +490,7 @@ func _advance():
 			side.charge = side.deck.pop_front()
 			_move(side.charge, "charge", "deck", "charge")
 			chargers[p] = side.charge
-			lines.append("%s charges." % _title(side.charge))
+			if capture_frames: lines.append("%s charges." % _title(side.charge))
 	var incoming = [_revealed(0), _revealed(1)]
 	var has_spells = not _waiting(0).is_empty() or not _waiting(1).is_empty()
 	var reveals = [] if has_spells else _mark_reveals()
@@ -512,7 +522,7 @@ func _fight():
 		if _key(pair[p])=="Fencer" and pair[1-p].arm:
 			_unit_note(pair[p],pair[1-p])
 			pair[1-p].arm = 0
-			lines.append("%s removes the opposing charger’s Might." % _title(pair[p]))
+			if capture_frames: lines.append("%s removes the opposing charger’s Might." % _title(pair[p]))
 	_frame("Before the fight")
 	for p in 2:
 		var u = pair[p]
@@ -558,7 +568,7 @@ func _save(u,source):
 	side.tail = []
 	u.dmg = 0
 	u.wind = 0
-	lines.append("%s saves %s and sends it to the back." % [source,_title(u)])
+	if capture_frames: lines.append("%s saves %s and sends it to the back." % [source,_title(u)])
 
 func _casualties():
 	for h in spills:
@@ -572,16 +582,16 @@ func _casualties():
 				if _key(source)=="Executioner": _unit_note(source,u)
 				else: _note("Poison Oil",source.owner,source,u)
 				u.dmg = _power(u)
-				lines.append("Lethal defeats %s." % _title(u))
+				if capture_frames: lines.append("Lethal defeats %s." % _title(u))
 			u.lethal = false
 	_frame("Lethal")
 	for p in 2:
 		for u in _in_play(p):
-			if not _dead(u) and (u.brawl or u.balm):
+			if (u.brawl or u.balm) and not _dead(u):
 				if u.brawl or (map_mode and _key(u) == "Brawler"): _unit_note(u,u)
 				else: _note("Healing Balm",p,u,u)
 				u.dmg = 0 if u.brawl else maxi(0,u.dmg-u.balm)
-				lines.append("%s heals after surviving an attack." % _title(u))
+				if capture_frames: lines.append("%s heals after surviving an attack." % _title(u))
 			u.brawl = false
 			u.balm = 0
 	_frame("Survival heals")
@@ -589,7 +599,7 @@ func _casualties():
 		for p in 2:
 			var c = sides[p].charge
 			var t = _top(p)
-			if _dead(c) and t and _key(t)=="Field Medic" and t.saves<_value(t,"v"):
+			if c and t and _key(t)=="Field Medic" and _dead(c) and t.saves<_value(t,"v"):
 				t.saves += 1
 				_unit_note(t,c)
 				_save(c,_title(t))
@@ -603,7 +613,7 @@ func _casualties():
 						break
 		for p in 2:
 			for u in _in_play(p):
-				if _dead(u) and u.wind:
+				if u.wind and _dead(u):
 					_note("Second Wind",p,null,u)
 					_save(u,"Second Wind")
 		var dying = []
@@ -639,7 +649,7 @@ func _replacements(u):
 		first.gear = u.gear
 		u.gear = ""
 		first.wind = u.wind
-		lines.append("%s is replaced by %d Drifter(s)." % [_title(u),result.size()])
+		if capture_frames: lines.append("%s is replaced by %d Drifter(s)." % [_title(u),result.size()])
 	return result
 
 func _defeats(dying):
@@ -660,7 +670,7 @@ func _defeats(dying):
 		behind[u.uid] = after.filter(func(x):return not dying.has(x))
 		var from_charge: bool = side.charge==u
 		_move(u,"defeat","charge" if from_charge else "deck","grave",0 if from_charge else side.deck.find(u))
-		lines.append("%s is defeated." % _title(u))
+		if capture_frames: lines.append("%s is defeated." % _title(u))
 	for side in sides:
 		var deck = []
 		if side.charge and dying.has(side.charge):
@@ -698,7 +708,7 @@ func _defeats(dying):
 					_note("Heirloom Blade",u.owner,u,t)
 					t.gear = u.gear
 					u.gear = ""
-					lines.append("Heirloom Blade passes to %s." % _title(t))
+					if capture_frames: lines.append("Heirloom Blade passes to %s." % _title(t))
 					break
 	_frame("When-defeated abilities")
 	for u in dying:

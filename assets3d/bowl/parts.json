@@ -1,0 +1,24 @@
+{
+  "asset": "water_bowl",
+  "revision": 2,
+  "stage": "neutral geometry study",
+  "units": "Fractions of the original bowl diameter before applying the live uniform scale",
+  "axes": "Godot +Y up. Blender (x,y,z) maps to Godot (x,z,-y). Profiles use [radius,height].",
+  "origin": [0,0,0],
+  "bounds": {"min":[-0.5,0,-0.5],"max":[0.5,0.402,0.5]},
+  "anchors": {"rug_contact":[0,0,0],"coin_floor":[0,0.0675,0],"lip_top":[0,0.402,0],"coin_parent":"WaterBowl","count":"Keep existing screen-space badge"},
+  "shell": {
+    "name": "WaterBowl",
+    "construction": "Continuous lathe. Traverse outer profile upward, lip from outer to inner, and inner profile downward. Weld joins and cap both centers.",
+    "angular_segments": 96,
+    "outer_to_flare": [[0.200,0],[0.231,0.0008],[0.255,0.004],[0.277,0.011],[0.298,0.022],[0.317,0.038],[0.334,0.060],[0.351,0.086],[0.369,0.118],[0.386,0.155],[0.401,0.195],[0.413,0.233],[0.425,0.272474]],
+    "flare": {"inner_bezier":[[0.413,0.272474],[0.427,0.319906],[0.487,0.371],[0.487,0.3955]],"segments":14,"start_width":0.012},
+    "lip": {"center":[0.4935,0.3955],"radius":0.0065,"angle_degrees":[0,180],"segments":10,"radial_width":0.013},
+    "forming": {"max_radial_drift":0.003,"max_height_drop":0.004,"start_height":0.272474,"full_height":0.389},
+    "contact_curve": {"owner":"godot/map/water_pile.gd::wall_height","r_start":0.413,"r_end":0.292,"segments":24,"flat_floor_y":0.0675},
+    "material_intent": "Unadorned brushed brass. Fine hammered variation in normals above contact only. Thin rounded edge, no applied foot.",
+    "uv0": "Local XZ projection in diameter units around zero, unchanged for slots and contact.",
+    "uv1": "U = azimuth around Y / one revolution, V = cumulative profile arc length / total profile length. Split only at rear azimuth, weld normals. No baked light."
+  },
+  "coin_constraints": {"radius":0.102,"thickness":0.044,"nominal_center_limit":0.305,"flat_center_limit":0.190,"shown_cap":28}
+}

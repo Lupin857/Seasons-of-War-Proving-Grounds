@@ -13,6 +13,16 @@ func check(ok: bool, detail: String) -> void:
 		failures += 1
 		printerr("FAIL: ", detail)
 
+func check_print_edge(mesh: MeshInstance3D, ink: ShaderMaterial) -> void:
+	var face: PackedVector3Array = mesh.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var cut := Vector2.ZERO
+	for point in face:
+		cut = cut.max(Vector2(absf(point.x), absf(point.z)))
+	var half_size: Vector2 = ink.get_shader_parameter("half_size")
+	var inset: float = ink.get_shader_parameter("print_inset")
+	var edge := Stock.FACE_SIZE * 0.5 * (half_size - Vector2.ONE * inset) / half_size
+	check(edge.distance_to(cut) < 0.0001, "Stroke ends at the printed cut on both axes")
+
 func check_guide(screen, location: int) -> void:
 	var guide = screen._make_guide(screen, location, true)
 	check(guide.polygon == screen._order_target_quad(location), "Rim never changes the drop area")
@@ -20,7 +30,10 @@ func check_guide(screen, location: int) -> void:
 	var vertices: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var uv: PackedVector2Array = data[Mesh.ARRAY_TEX_UV]
 	var half_size: Vector2 = guide.mesh.surface_get_material(0).get_shader_parameter("half_size")
-	# Sample the centerline of the shader's luminous stroke, excluding halo padding.
+	var ink: ShaderMaterial = guide.mesh.surface_get_material(0)
+	check(ink.get_shader_parameter("cloth") == (location >= 3), "Wide glints apply to rugs only")
+	if location < 3: check_print_edge(screen.field_cards[location].mesh, ink)
+	# Sample the physical outline used for picking, excluding halo padding.
 	for i in 4:
 		var t := (Vector2.ONE + half_size / uv[i]) * 0.5
 		var p := vertices[0].lerp(vertices[1], t.x).lerp(vertices[3].lerp(vertices[2], t.x), t.y)
@@ -71,6 +84,7 @@ func _run() -> void:
 	var action: String = screen.hand_meshes[0][0].action
 	var held = screen.hand_meshes[0][0].mesh
 	var held_fx = held.get_node("SelectionFX")
+	check_print_edge(held, held_fx._ink)
 	var half_size: Vector2 = held_fx._ink.get_shader_parameter("half_size")
 	var rim_size: Vector2 = held_fx.mesh.size * half_size / (half_size + Vector2.ONE * 25.0)
 	check(rim_size.is_equal_approx(Stock.FACE_SIZE) and held_fx.position.y > Stock.CARD_THICKNESS * 0.5, "Rim follows physical print size and height")
@@ -95,7 +109,7 @@ func _run() -> void:
 		await process_frame
 		check(trail.process_material.get_shader_parameter(setting) == 0.0, "F6 adjusts " + setting)
 	tuning._reset()
-	check(Feel.values.fade_in_ms == 140 and Feel.values.fade_out_ms == 330,"Glow timings reset")
+	check(Feel.values.fade_in_ms == Feel.SELECTION.fade_in_ms and Feel.values.fade_out_ms == Feel.SELECTION.fade_out_ms, "Glow timings reset to the saved F6 preset")
 	var guide = screen._make_guide(screen, 1, false)
 	await create_timer(0.18).timeout
 	var dust = guide._wake
@@ -114,7 +128,7 @@ func _run() -> void:
 	var preview = screen.hover_preview
 	var field = screen.field_cards[1].mesh
 	preview.view.present(field, Rect2(120,110,360,240),false)
-	await create_timer(0.25).timeout
+	await create_timer(0.40).timeout
 	preview.pickup()
 	screen.drag_mesh = held
 	await create_timer(0.2).timeout

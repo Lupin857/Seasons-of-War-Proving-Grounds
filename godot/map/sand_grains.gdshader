@@ -13,6 +13,9 @@ uniform float lifetime_max;
 uniform float color_time;
 uniform float pitch;
 uniform float cutoff = 1.0;
+uniform bool projected = false;
+uniform vec4 top_edge;
+uniform vec4 bottom_edge;
 #include "res://map/sand_flow.gdshaderinc"
 
 void start() {
@@ -24,9 +27,18 @@ void start() {
 	if (coverage < 0.02) { ACTIVE = false; }
 	float r = hash(cell + gust_seed + 21.0);
 	float speed = hash(cell + gust_seed + 93.0);
-	CUSTOM = vec4(release_time(q, face), r, speed, coverage);
+	float birth = release_time(q, face);
+	CUSTOM = vec4(birth, r, speed, coverage);
 	COLOR = vec4(ink.rgb, 0.0);
 	TRANSFORM[3].xy = center + q * face;
+	if (projected) {
+		// The public order print lives on an angled stack. Start each grain
+		// on that same face and exclude the sampling grid's oversized margin.
+		vec2 uv = q + 0.5;
+		if (max(abs(q.x),abs(q.y)) > 0.5) { ACTIVE = false; }
+		TRANSFORM[3].xy = mix(mix(top_edge.xy,top_edge.zw,uv.x),
+			mix(bottom_edge.xy,bottom_edge.zw,uv.x),uv.y);
+	}
 	VELOCITY.xy = erosion_axis * gust_speed * (0.4 + speed * 1.35) + (jitter - 0.5) * face.y * 0.18;
 }
 

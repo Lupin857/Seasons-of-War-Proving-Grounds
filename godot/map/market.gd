@@ -76,7 +76,10 @@ func can_sell() -> bool:
 	return not workshop and fence_offers.is_empty()
 
 func ready() -> bool:
-	return draws >= DRAW_COUNT or unit_decks.all(func(deck): return deck.is_empty())
+	if draws >= DRAW_COUNT: return true
+	for deck in unit_decks:
+		if not deck.is_empty(): return false
+	return true
 
 func can_draw(cost: int) -> bool:
 	if ready() or cost < 1 or cost > unit_decks.size(): return false
@@ -96,10 +99,19 @@ func offers() -> Array:
 	if not fence_offers.is_empty(): return fence_offers.duplicate()
 	return hand + public_cards()
 
+# Index a validated purchase without materializing the full offer array
+# for every candidate. Harvester always occupies the slot after the live row.
+func offer_at(index: int) -> String:
+	if not fence_offers.is_empty(): return fence_offers[index]
+	if index < hand.size(): return hand[index]
+	var slot := index - hand.size()
+	return HARVESTER if slot == row.size() else row[slot]
+
 func allows(index: int) -> bool:
-	if not ready() or index < 0 or index >= offers().size(): return false
-	if not fence_offers.is_empty(): return true
-	return unit_buys > 0 if index < hand.size() else market_buys > 0
+	if not ready() or index < 0: return false
+	if not fence_offers.is_empty(): return index < fence_offers.size()
+	if index < hand.size(): return unit_buys > 0
+	return market_buys > 0 and index - hand.size() <= row.size()
 
 func take(index: int, cards: Dictionary) -> void:
 	if not fence_offers.is_empty():

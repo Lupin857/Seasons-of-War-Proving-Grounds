@@ -8,8 +8,8 @@ const State = preload("res://map/game_state.gd")
 static func legal_order(state: State, seat: int, action: String, location: int) -> bool:
 	if action not in Config.ACTIONS or location < 0 or location >= state.board.stacks.size(): return false
 	if action == "Produce": return location < state.board.fields.size() or location == Config.BASES[seat]
-	if action == "Shop": return location == Config.BASES[seat] or location in [0, 1]
-	return location < 3
+	if action == "Shop": return location == Config.BASES[seat] or state.board.can_deploy(location)
+	return location < state.board.fields.size()
 
 static func can_place_order(state: State, seat: int, action: String, location: int) -> bool:
 	if state.phase != "planning" or seat != state.active: return false
@@ -22,7 +22,9 @@ static func place_order(state: State, seat: int, action: String, location: int) 
 	order_pool[action] -= 1
 	state.board.stacks[location].append({"seat": state.active, "action": action, "at": location})
 	state.active = 1 - state.active
-	if state.board.stacks.reduce(func(total, stack): return total + stack.size(), 0) == 2 * Config.ORDERS_PER_ROUND:
+	var placed := 0
+	for stack in state.board.stacks: placed += stack.size()
+	if placed == 2 * Config.ORDERS_PER_ROUND:
 		state.phase = "resolve"
 		state.active = state.first
 		_skip_blocked(state)
@@ -30,19 +32,31 @@ static func place_order(state: State, seat: int, action: String, location: int) 
 
 static func exposed(state: State, seat: int) -> Array:
 	var result := []
+	if seat < 0: return result
 	for location in state.board.stacks.size():
-		if not state.board.stacks[location].is_empty() and state.board.stacks[location].back().seat == seat:
+		if _exposed_seat(state.board.stacks[location]) == seat:
 			result.append(location)
 	return result
 
+static func _exposed_seat(stack: Array) -> int:
+	return -1 if stack.is_empty() else stack.back().seat
+
 static func _skip_blocked(state: State) -> void:
-	if not exposed(state, state.active).is_empty(): return
+	var opponent_exposed := false
+	for stack in state.board.stacks:
+		var seat := _exposed_seat(stack)
+		if seat == state.active: return
+		if seat == 1 - state.active: opponent_exposed = true
 	state.active = 1 - state.active
-	if exposed(state, state.active).is_empty(): Rounds.score_round(state)
+	if not opponent_exposed: Rounds.score_round(state)
 
 static func reveal(state: State, location: int) -> bool:
-	if state.phase != "resolve" or location not in exposed(state, state.active): return false
+	if state.phase != "resolve" or state.active < 0 or location < 0 or location >= state.board.stacks.size(): return false
+	if _exposed_seat(state.board.stacks[location]) != state.active: return false
 	state.order = state.board.stacks[location].pop_back()
+	# Only turning over a token spends its public copy. Follow-up effects
+	# can change the current action without revealing another token.
+	state.unrevealed_orders[state.active][state.order.action] -= 1
 	match state.order.action:
 		"Produce":
 			var water := Effects.new(state, state.active, "PRODUCE").produce()

@@ -17,6 +17,8 @@ var tilt := Vector2.ZERO
 var settling := {}
 var aim := Vector2.ZERO
 var elapsed := 0.0
+var _revealing: MeshInstance3D
+var _reveal_face := PackedVector2Array()
 
 func setup(host: Control) -> void:
 	screen = host
@@ -59,7 +61,7 @@ func _render_lean(card: MeshInstance3D, angle: Vector2) -> void:
 func _tilt_room(card: MeshInstance3D) -> float:
 	var inspector := card.has_meta("inspector_slot")
 	if inspector and not is_instance_valid(screen.board_fan): return 0.0
-	var entries: Array = screen.board_fan.cards if inspector else screen.hand_meshes[0]
+	var entries := HandMotion.row_entries(screen,card)
 	var next: int = card.get_meta("inspector_slot" if inspector else "hand_slot") + 1
 	if next >= entries.size(): return 1.0
 	var higher: MeshInstance3D = entries[next].node if inspector else entries[next].mesh
@@ -83,6 +85,8 @@ func _lean_pose(card: MeshInstance3D, angle: Vector2) -> Transform3D:
 	if card.has_meta("inspector_slot"):
 		var camera: Basis = screen.table.cam.global_basis
 		frame = Basis(camera.x, camera.z, -camera.y)
+	elif card.has_meta("hand_slot"):
+		frame = screen.board.hand_basis(0.0)
 	var pose := card.global_transform
 	var local := frame.inverse() * pose.basis
 	var depth: float = screen.table._low_edge_depth(local)
@@ -154,6 +158,7 @@ func _beside(area: Rect2, bounds: Vector2, ratio: float) -> Rect2:
 # Only the uppermost piece can lean safely. Decide once per hover using the
 # printed footprint so neighboring cards never shift to make room.
 func _may_tilt(mesh: MeshInstance3D) -> bool:
+	if mesh.has_meta("tucked"): return false
 	if not screen.on_map: return true
 	for field in screen.field_cards.values():
 		if field.mesh == mesh: return false
@@ -169,6 +174,36 @@ func _may_tilt(mesh: MeshInstance3D) -> bool:
 func suspend_until_motion() -> void:
 	reset()
 	resume_from = screen.pointer
+
+# Keep only an already approved, visible preview of this exact local order.
+# The hit control is rebuilt during resolution and the turning card briefly
+# goes edge-on. Use its stationary footprint until the pointer leaves.
+func reveal_order(source: MeshInstance3D, exposed: MeshInstance3D) -> void:
+	if not is_instance_valid(source) or not is_instance_valid(current) or not view.visible \
+			or current.get_meta("mirage").mesh != source:
+		suspend_until_motion()
+		return
+	_release_focus()
+	_reveal_face = screen.table._face_quad(source.global_transform)
+	_revealing = exposed
+	source_pointer = screen.pointer
+
+func _over_order() -> bool:
+	return is_instance_valid(_revealing) and screen.active_order.card == _revealing \
+		and not tuning.contains_pointer() and Geometry2D.is_point_in_polygon(screen.pointer,_reveal_face) \
+		and not _over_standard()
+
+# Cover only the mirage lookup. The original control continues to receive
+# clicks and drops, and the wind still samples the entire pointer movement.
+func _over_standard() -> bool:
+	if not screen.on_map or not is_instance_valid(screen.board.root): return false
+	for site in screen.tabletop.flags:
+		var marker = screen.board.root.get_node_or_null("Standard%d" % site)
+		if marker and marker.covers_pointer(screen.pointer): return true
+	return false
+
+func redraw() -> void:
+	if not _over_order(): reset()
 
 func begin_inspection() -> void:
 	# The owner is still viewing the same pile. Let the approved print
@@ -186,9 +221,11 @@ func pickup() -> void:
 func reset() -> void:
 	_release_focus()
 	view.dismiss(true)
-	view.wind.clear()
+	view.wind.clear(screen.rules.state.get_instance_id() if screen.is_visible_in_tree() else -1)
 
 func _release_focus() -> void:
+	_revealing = null
+	_reveal_face.clear()
 	last_pointer = Vector2.INF
 	source_pointer = Vector2.INF
 	crossing_gap = false
@@ -227,6 +264,19 @@ func _process(delta: float) -> void:
 	if not screen.is_visible_in_tree():
 		reset()
 		return
+	if _over_order():
+		var area := Rect2(_reveal_face[0],Vector2.ZERO)
+		for corner in _reveal_face: area = area.expand(corner)
+		view.set_pointer(_follow_pointer(area,delta))
+		source_pointer = screen.pointer
+		return
+	if not _reveal_face.is_empty():
+		view.exit_axis = exit_direction(_reveal_face,source_pointer,screen.pointer)
+		_release_focus()
+		view.dismiss()
+		if screen.resolving_motion:
+			resume_from = screen.pointer
+			return
 	if is_instance_valid(screen.board_fan):
 		if screen.board_fan.closing:
 			suspend_until_motion()
@@ -247,16 +297,27 @@ func _process(delta: float) -> void:
 		reset()
 		return
 	var hit := viewport.gui_get_hovered_control()
+	# Godot caches the Control under a still mouse. Its 3D face can slide
+	# away without another input event, even after the user nudges the mouse.
+	if hit is Button and hit.has_meta("mirage") and hit in screen.card_hits:
+		var mesh: MeshInstance3D = hit.get_meta("mirage").mesh
+		if not is_instance_valid(mesh) or mesh.has_meta("returning_to_slot") or screen._front_card(screen.pointer) != hit:
+			hit = null
+		elif not mesh.has_meta("hand_slot") and not mesh.has_meta("inspector_slot") and not mesh.has_meta("tray_slot") and _over_standard():
+			hit = null
 	if hit != current: _record_exit()
 	var over_fan: bool = hit != null and hit.has_meta("fan_card") and screen.is_ancestor_of(hit)
 	# Only pointer travel can hand off focus. The fan's own tweens can
 	# move a face under a stationary cursor and generate GUI enter signals.
 	if last_pointer != screen.pointer:
 		last_pointer = screen.pointer
-		crossing_gap = not over_fan and HandMotion.in_gap(screen, screen.pointer)
+		# A lifted fighter carries its tucked titles. Keep the row still
+		# while reading one of them so the target stays under the pointer.
+		var tucked: bool = hit is Button and hit in screen.card_hits and is_instance_valid(hit.card) and hit.card.has_meta("tucked")
+		crossing_gap = not over_fan and not tucked and HandMotion.in_gap(screen, screen.pointer)
 		if over_fan:
 			HandMotion.focus_card(screen, hit.get_meta("fan_card"))
-		elif not crossing_gap:
+		elif not crossing_gap and not tucked:
 			HandMotion.release_focus(screen)
 	if crossing_gap: return
 	if over_fan:

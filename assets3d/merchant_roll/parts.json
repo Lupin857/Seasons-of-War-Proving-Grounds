@@ -1,0 +1,24 @@
+{
+  "revision": 1,
+  "units": "Godot world units, one Blender unit per Godot unit",
+  "axes": "Godot X right, Y up, Z toward viewer. Blender (x,y,z) exports as (x,z,-y).",
+  "origin": [0, 0, 0],
+  "datum": "Top of the lining, centered on the shop well",
+  "bounds": {"min": [-4.27,-0.036,-2.4525475], "max": [4.27,0.324,2.4525475]},
+  "assumed": ["roller radius and cap profile","binding gauge","cloth thickness","dock handedness"],
+  "parts": {
+    "Velvet": {"x": 4.09, "half_depth": 2.235, "thickness": 0.036, "material": "emerald pile"},
+    "Binding": {"width": 0.054, "rise": 0.01, "material": "dark fine bound edges"},
+    "Roll": {"x": 4.09, "y": 0.144, "radius": 0.143, "half_length": 2.235, "material": "dark wound outer face"},
+    "Cap": {"radius": 0.18, "end": 2.4525475, "material": "restrained turned brass"}
+  },
+  "anchors": {
+    "Deck1": [-2.142383,0,-1.127528], "Deck2": [0,0,-1.127528], "Deck3": [2.142383,0,-1.127528],
+    "Stock": [-3.189033,0,1.176339], "Public1": [-1.913420,0,1.176339], "Public2": [-0.6378065,0,1.176339],
+    "Public3": [0.6378065,0,1.176339], "Public4": [1.913420,0,1.176339], "Harvester": [3.189033,0,1.176339],
+    "PullLeft": [-4.09,0.144,2.34], "PullRight": [4.09,0.144,2.34]
+  },
+  "card": [1.169646,1.637511],
+  "clearances": {"min_card_to_roller":0.12, "min_card_to_binding":0.18, "table_contact_y":-0.036, "rest_y":0.0},
+  "attachments": {"RollLeft":"left hand winding pivot", "RollRight":"right hand winding pivot", "Caps":"rigid with their roller", "BindingNear":"near cloth edge", "BindingFar":"far cloth edge"}
+}

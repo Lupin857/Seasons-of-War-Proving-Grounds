@@ -4,7 +4,7 @@ const LegacyShop = preload("res://shop_rules.gd")
 const Config = preload("res://map/config.gd")
 const State = preload("res://map/game_state.gd")
 
-static func load_cards(state: State) -> void:
+static func load_cards(state: State, deal_fields: bool) -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://map_catalog.json"))
 	state.order_art = data.orders
 	var old_shop := LegacyShop.new()
@@ -32,10 +32,17 @@ static func load_cards(state: State) -> void:
 		if spec.has("map_art"): spec.v = [1]
 	for name in ["Ambusher", "Warden"]: state.combat[name].v = [2]
 	for name in ["Scrap Cannon", "Sand Sailor"]: state.combat[name].v = [3]
-	for name in Config.MAP_FIELDS:
-		for field in data.fields:
-			if field.name == name: state.board.fields.append(field)
 	state.market.setup(state.cards, state.rng)
+	# Draw after shuffling the market so existing seeds retain their unit offers.
+	# The layout lab and prepared rules tests need stable battlefield identities.
+	var fields := {}
+	for field in data.fields: fields[field.name] = field
+	if deal_fields:
+		var deck := fields.values()
+		for slot in Config.FIXTURE_FIELDS.size():
+			state.board.fields.append(deck.pop_at(state.rng.randi_range(0, deck.size() - 1)))
+	else:
+		for title in Config.FIXTURE_FIELDS: state.board.fields.append(fields[title])
 
 static func inspection_glossary(state: State) -> Dictionary:
 	var glossary: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://inspect_keywords.json"))

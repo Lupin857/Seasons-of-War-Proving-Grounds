@@ -2,7 +2,8 @@ extends RefCounted
 ## A single closed brass shell. The root sits on the supporting surface.
 ## Dimensions are world units, measured over the outermost part of the roll.
 
-const BRASS = preload("res://art/map/table/brass.png")
+const Brass = preload("res://map/brass.gd")
+const BRASS = Brass.COLOR
 const ENGRAVING = preload("res://art/map/table/tray-reference.png")
 const MATERIAL = preload("res://map/merchant_brass.gdshader")
 const RADIUS := 0.36
@@ -22,16 +23,25 @@ const PROFILE := [
 	Vector2(0.279, FLOOR_Y), Vector2(0.315, FLOOR_Y)
 ]
 
+static func unit_scale(width: float, depth: float) -> float:
+	return minf(width / 10.0, depth / 4.8)
+
+static var _last_shell: ArrayMesh
+static var _last_size: Vector2
+
 static func make(width: float, depth: float) -> Node3D:
 	assert(width > 0 and depth > 0)
 	var tray := MeshInstance3D.new()
+	tray.layers |= preload("res://map/cursor_lamp.gd").BRASS
 	tray.name = "MerchantTray"
-	var unit := minf(width / 10.0, depth / 4.8)
+	var unit := unit_scale(width, depth)
 	var dimensions := Vector2(width, depth) / unit
-	tray.mesh = _shell(dimensions, unit)
-	var brass := ShaderMaterial.new()
-	brass.shader = MATERIAL
-	brass.set_shader_parameter("brass", BRASS)
+	# Only share immutable geometry. Each tray retains its own brass settings.
+	if _last_shell == null or _last_size != Vector2(width, depth):
+		_last_shell = _shell(dimensions, unit)
+		_last_size = Vector2(width, depth)
+	tray.mesh = _last_shell
+	var brass := Brass.finish(MATERIAL)
 	brass.set_shader_parameter("engraving", ENGRAVING)
 	brass.set_shader_parameter("dimensions", dimensions)
 	tray.material_override = brass

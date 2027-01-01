@@ -1,11 +1,20 @@
 name: Oasis playtest
 on:
+  push:
+    branches: [main]
+    paths: ['.github/playtest-version']
   release:
     types: [published]
   workflow_dispatch:
   pull_request:
     paths:
       - '.github/workflows/playtest.yml'
+      - '.github/playtest-version'
+      - 'godot/**'
+      - 'art/packed/godot/**'
+      - 'native/**'
+      - 'tools/native-bridge/**'
+      - 'tools/native-*.cjs'
       - 'tools/release/**'
 
 permissions:
@@ -40,14 +49,14 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: Oasis-${{ matrix.platform }}
-          path: dist/Oasis-*.zip
+          path: dist/Oasis-*-Native.zip
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
   publish:
     needs: build
-    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'playtest-')
+    if: github.event_name == 'push' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'playtest-'))
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -62,8 +71,15 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          files=(Oasis-Windows-*.zip Oasis-macOS-*.zip)
-          [[ ${#files[@]} == 2 ]]
-          for file in "${files[@]}"; do test -s "$file"; done
+          files=(Oasis-Windows-x64-Native.zip Oasis-macOS-arm64-Native.zip)
+          for file in "${files[@]}"; do unzip -tq "$file"; done
           sha256sum "${files[@]}" > Oasis-SHA256.txt
-          gh release upload "$TAG" "${files[@]}" Oasis-SHA256.txt --repo "$GITHUB_REPOSITORY"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            TAG=$(gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.github/playtest-version?ref=$GITHUB_SHA")
+            [[ "$TAG" =~ ^playtest-[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]+$ ]]
+            gh release create "$TAG" "${files[@]}" Oasis-SHA256.txt --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --title "Oasis Map · $TAG" \
+              --notes "Native C++ Map simulation and Hard AI. Download and extract the complete ZIP for Windows x64 or Apple Silicon macOS. The Mac app is ad hoc signed and has not been notarized. Feedback stays local. Both packages passed automated headless startup checks."
+          else
+            gh release upload "$TAG" "${files[@]}" Oasis-SHA256.txt --repo "$GITHUB_REPOSITORY"
+          fi

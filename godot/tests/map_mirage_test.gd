@@ -37,6 +37,25 @@ func visible_point(card: MeshInstance3D) -> Vector2:
 			if hit and hit.card == card: return point
 	return Vector2.ZERO
 
+func check_light_controls(tuning) -> void:
+	var pages: TabContainer = tuning.pages
+	pages.current_tab = pages.get_tab_idx_from_control(pages.get_node("Lighting"))
+	var saved: Dictionary = tuning.current_settings()
+	check(saved.size() == tuning.LIGHT_OPTIONS.size(), "Lighting settings cover every F6 lighting slider")
+	tuning._sliders.light_ssao_radius.value = .235
+	tuning._sliders.light_resolution.value = 1.
+	for i in tuning.EFFECT_VIEWS.size():
+		tuning._compare_effects(i)
+		var selected: String = tuning.EFFECT_VIEWS.values()[i]
+		for switch_key in tuning.EFFECT_SWITCHES:
+			check(bool(tuning.lighting[switch_key]) == (selected == "all" or selected == switch_key),"Compare effect " + switch_key)
+		check(tuning.lighting.light_ssao_radius == .235 and tuning.lighting.light_resolution == 1., "Effect comparisons preserve tuning")
+	check(JSON.parse_string(tuning.tab_note().trim_prefix("Oasis Lighting ")) == tuning.lighting, "Lighting Send retains all settings")
+	tuning._balanced_board()
+	check(tuning.lighting.light_probe and not tuning.lighting.light_ssil and tuning.lighting.light_bias == 1.5 and tuning.lighting.light_soft_blur == .5 and is_equal_approx(tuning.lighting.light_fabric_weave,.15),"Balanced board")
+	tuning._reset()
+	check(tuning.current_settings() == saved, "Lighting reset restores exact defaults")
+
 func _run() -> void:
 	root.size = Vector2i(1440, 810)
 	root.content_scale_size = root.size
@@ -56,9 +75,36 @@ func _run() -> void:
 		await process_frame
 		var sliders := tuning.find_children("*", "HSlider", true, false) as Array
 		var feel = preload("res://map/feel.gd")
-		var expected: int = tuning.DEFAULTS.size() + tuning.SHOP.size() + feel.values.size() + tuning.CAMERA.size()
+		var expected: int = tuning.DEFAULTS.size() + tuning.SHOP.size() + feel.values.size() + tuning.CAMERA.size() + tuning.BATTLE.size() + tuning.opening.size() + tuning.STANDARD_OPTIONS.size() + (tuning.finishes.size() - 1) + tuning.LIGHT_OPTIONS.size() + 1 # Opening timeline
+		for key in tuning.ATTACK:
+			if not key.ends_with("_on"): expected += 1
+		for control in sliders:
+			check(not control.tooltip_text.is_empty(), "Slider help " + str(control.get_path()))
+			if tuning.attack_rows.is_ancestor_of(control): expected += 1
 		check(sliders.size() == expected and sliders[0].is_visible_in_tree(), "F6 exposes every setting")
 		if not sliders.is_empty():
+			check_light_controls(tuning)
+			tuning.pages.current_tab = 7
+			var previous_motion: Dictionary = feel.values.duplicate()
+			check(tuning.attack_sliders.size() == tuning.ATTACK.size(),"Every attack setting has a control")
+			for key in tuning.ATTACK:
+				var widget: Control = tuning.attack_sliders[key]
+				if widget is CheckButton:
+					widget.button_pressed = not widget.button_pressed
+					check(tuning.current_settings()[key] == int(widget.button_pressed),"Numeric switch " + key)
+				elif widget is HSlider:
+					check(is_equal_approx(widget.value,tuning.ATTACK[key]),"Saved value within limits for " + key)
+					widget.value = widget.max_value if widget.value == widget.min_value else widget.min_value
+					check(is_equal_approx(tuning.current_settings()[key],widget.value),"Attack slider " + key)
+			check(feel.values == previous_motion,"Attack does not change Card Motion")
+			tuning._reset()
+			check(tuning.current_settings() == tuning.ATTACK,"Reset restores all attack values")
+			tuning.pages.current_tab = 6
+			tuning._sliders.step_pause_ms.value = 1250
+			check(tuning.current_settings().size() == tuning.BATTLE.size() and tuning.current_settings().step_pause_ms == 1250, "Battle tab sends only its own settings")
+			tuning._reset()
+			check(tuning.battle == tuning.BATTLE, "Battle reset restores saved settings")
+			tuning.pages.current_tab = 0
 			sliders[0].value = 300
 			check(tuning.timings.hover == 300, "Slider adjusts live hover delay")
 			sliders[0].value = 150
@@ -74,9 +120,11 @@ func _run() -> void:
 				tuning._sliders[setting].value = tuning.SAND_LIMITS[setting]
 				check(tuning.timings[setting] == tuning.SAND_LIMITS[setting], "Adjust preview " + setting)
 			tuning._reset()
+			check(is_equal_approx(tuning.timings.cursor_force, tuning.DEFAULTS.cursor_force), "Cursor influence resets")
+			check(is_equal_approx(tuning.timings.inspector_tilt,7.3), "Sand reset preserves Hover")
+			tuning.pages.current_tab = 0
+			tuning._reset()
 			check(tuning.timings == tuning.DEFAULTS, "Preview settings reset after maximum sand values")
-			check(is_equal_approx(tuning.timings.cursor_force, 1.35), "Cursor influence resets")
-			check(tuning.timings.inspector_tilt == 6.0, "Inspector tilt resets")
 			tuning.pages.current_tab = 2
 			tuning._sliders.deal.value = 400
 			check(tuning.shop.deal == 400,"Shop timings are live")
@@ -122,7 +170,7 @@ func _run() -> void:
 	var own_home := own.global_transform
 	await hover(own, true, "Own face-down unit")
 	check(own.global_transform.is_equal_approx(own_home) and preview.tilt.length() > 0, "Exposed unit tilts without moving its slot")
-	check(own.get_surface_override_material(0).get_shader_parameter("print_art") == preload("res://art/oasis-back.webp"), "Private peek leaves physical card face down")
+	check(own.get_surface_override_material(0).get_shader_parameter("print_art") == load(screen.CardBacks.UNIT), "Private peek leaves physical card face down")
 	screen._unit_click(screen.rules.at(0,0).back(), 0)
 	check(preview.view._leaving and not is_instance_valid(preview.current), "Pile opening releases the approved preview")
 	var pile = screen.board_fan
@@ -148,6 +196,8 @@ func _run() -> void:
 	check(preview.tilt == Vector2.ZERO, "Rival hover clears tilt")
 	await hover(screen.order_tops[0].mesh, false, "Rival order")
 	await hover(screen.order_meshes[0][0], true, "Own buried order")
+	# Let this print finish revealing so the test exercises full erosion.
+	await create_timer(0.15).timeout
 	check(preview.tilt == Vector2.ZERO, "Buried order cannot tilt through the top card")
 	var order: MeshInstance3D = screen.hand_meshes[0][0].mesh
 	await hover(order, false, "Planning hand")
@@ -192,7 +242,7 @@ func _run() -> void:
 	check(screen.rules.state.board.stacks[2].size() == 1, "Produce placed at a battlefield")
 	if screen.order_tops.has(2):
 		await hover(screen.order_tops[2].mesh, true, "Own placed Produce")
-		check(preview.current != null and preview.current.get_meta("mirage").art == screen.rules.state.order_art.Produce, "Private preview matches Produce")
+		check(preview.current != null and preview.current.get_meta("mirage").art == screen.OrderPrints.face(0, "Produce"), "Private preview matches Produce")
 	if failures == 0: print("PASS: Mirage controls, private visibility and drag cancellation")
 	quit(1 if failures else 0)
 

@@ -1,0 +1,64 @@
+extends RefCounted
+## Private package check. Use the live match after its first draft reply.
+const Backs = preload("res://map/card_backs.gd")
+const Orders = preload("res://map/order_prints.gd")
+
+# Inspect the actual print on each side, including the underside of a turn.
+static func concealed(mesh: MeshInstance3D, back: String) -> bool:
+	if not is_instance_valid(mesh) or not mesh.is_visible_in_tree(): return false
+	var texture := load(back) as Texture2D
+	if texture == null: return false
+	for side in 2:
+		var ink := mesh.get_active_material(side) as ShaderMaterial
+		if ink == null or ink.get_shader_parameter("print_art") != texture: return false
+	return true
+
+static func permission(hit: Button, mesh: MeshInstance3D, seat: int, face: String, title: String) -> bool:
+	if not is_instance_valid(hit) or not hit.is_visible_in_tree(): return false
+	if seat == 0:
+		var preview: Dictionary = hit.get_meta("mirage",{})
+		return preview.get("mesh") == mesh and preview.get("art") == face
+	if hit.has_meta("mirage") or mesh.has_meta("wear_owner_profile"): return false
+	var label := hit.tooltip_text + " " + hit.accessibility_name
+	return label.findn(title) == -1 and label.findn(face) == -1
+
+static func check(screen) -> String:
+	var live = screen.rules
+	var state = live.state
+	if screen.fixture or screen.pending_ai or screen.resolving_motion or screen.placing_order: return "visibility busy"
+	if state.phase != "draft" or state.active != 0 or state.draft.size() != 2: return "visibility opening"
+	for seat in 2:
+		if not live.pick_draft(seat,0): return "visibility draft"
+	# Two different actions for each seat, including a buried rival order.
+	for action in ["Produce","Mobilize","Mobilize","Produce"]:
+		if not live.place_order(state.active,action,0): return "visibility order"
+	if state.phase != "planning" or state.active != 0: return "visibility turn"
+	var revision: int = live.client.revision
+	screen.render()
+	var hits := {}
+	for hit in screen.card_hits:
+		hits[hit.card] = hit
+	for seat in 2:
+		var units: Array = state.players[seat].units
+		if units.size() != 2: return "visibility roster"
+		for unit in units:
+			var visual: Dictionary = screen.unit_visuals.get(unit.id,{})
+			if visual.get("art") != Backs.UNIT or not concealed(visual.mesh,Backs.UNIT): return "unit print"
+			var hit: Button = hits.get(visual.mesh)
+			if not permission(hit,visual.mesh,seat,state.cards[unit.name].art,unit.name): return "unit preview"
+			if seat == 1:
+				hit.pressed.emit()
+				if is_instance_valid(screen.modal) or is_instance_valid(screen.board_fan): return "rival inspector"
+	var stack: Array = state.board.stacks[0]
+	var meshes: Array = screen.order_meshes.get(0,[])
+	if stack.size() != 4 or meshes.size() != stack.size(): return "order stack"
+	for i in stack.size():
+		var order: Dictionary = stack[i]
+		if not concealed(meshes[i],Orders.back(order.seat)): return "order print"
+		var face := Orders.face(order.seat,order.action)
+		if not permission(hits.get(meshes[i]),meshes[i],order.seat,face,order.action): return "order preview"
+	if screen.hand_meshes[1].size() != 4: return "rival hand count"
+	for entry in screen.hand_meshes[1]:
+		if entry.action != "" or hits.has(entry.mesh) or not concealed(entry.mesh,Orders.back(1)): return "rival hand"
+	if live.client.revision != revision: return "visibility changed match"
+	return ""

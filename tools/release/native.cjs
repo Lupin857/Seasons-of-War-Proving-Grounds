@@ -109,7 +109,13 @@ for (const name of checks) test(name);
 
 for (const file of [...runtime, lib,'identity.gd','bridge.gdextension']) copy(join(fixture,file),join(stage,file));
 const parent = path.dirname(stage);
-command('git',['apply',template('player.patch')],parent,
+for (const file of ['map_screen.gd','map_lab/sandbox_session.gd']) {
+  const target = join(stage,file);
+  fs.writeFileSync(target,read(target).replace(/\r\n/g,'\n'));
+}
+const patch = join(run,'player.patch');
+write(patch,read(template('player.patch')).replace(/\r\n/g,'\n'));
+command('git',['apply',patch],parent,
   {...process.env,GIT_CEILING_DIRECTORIES:path.dirname(parent)});
 assert.match(read(join(stage,'map_screen.gd')), /NativeRules\.new\(/);
 console.log('PASS native playtest staging', lib, identity);

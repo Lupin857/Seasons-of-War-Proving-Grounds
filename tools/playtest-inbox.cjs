@@ -26,7 +26,8 @@ function readReport(dir, id) {
 }
 
 function summary({id,time,status,category,view,image,message}) {
-  return {id,time,status,category,phase:view.phase,round:view.round,image,summary:message.slice(0,140)};
+  const saved = typeof view.defaults_saved === 'boolean' ? {defaultsSaved:view.defaults_saved} : {};
+  return {id,time,status,category,phase:view.phase,round:view.round,image,...saved,summary:message.slice(0,140)};
 }
 
 // A triage hint only. A report can still need several different owners.

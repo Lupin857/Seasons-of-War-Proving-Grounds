@@ -34,6 +34,10 @@ var scroll_max: = 0.0
 var camera_depth: = 0.0
 var card_pixels: = 0.0
 var map_inspection := false
+var print_size := SIZE
+const MAP_DIM := 0.17
+var retracted := false
+var shade_motion: Tween
 var ready_for_input: = false
 var closing: = false
 var dock: = Rect2()
@@ -47,18 +51,19 @@ func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3
 	table = owner_table
 	cam = table.cam
 	dock = placement
+	if map_inspection: print_size = preload("res://map_lab/layout.gd").WORLD_CARD
 
 
 	var rect: = get_viewport().get_visible_rect()
-	var stock_pixel_width: = cam.unproject_position(fallback + Vector3.RIGHT * SIZE.x).distance_to(cam.unproject_position(fallback))
+	var stock_pixel_width: = cam.unproject_position(fallback + Vector3.RIGHT * print_size.x).distance_to(cam.unproject_position(fallback))
 	card_pixels = minf(rect.size.x / 3.75, clampf(stock_pixel_width * 1.13, 128, 168)) * 1.35
 	if dock.has_area():
 		var width: = maxf(1, float(names.size() - 1) * SPACING + 1.15)
-		card_pixels = minf(dock.size.x / width, dock.size.y / (SIZE.y / SIZE.x + 0.18))
-	camera_depth = rect.size.y * SIZE.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * card_pixels)
+		card_pixels = minf(dock.size.x / width, dock.size.y / (print_size.y / print_size.x + 0.18))
+	camera_depth = rect.size.y * print_size.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * card_pixels)
 	dock_projection_depth = camera_depth
 	camera_depth = minf(camera_depth, cam.position.distance_to(fallback) * 0.78)
-	if not dock.has_area(): card_pixels = rect.size.y * SIZE.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * camera_depth)
+	if not dock.has_area(): card_pixels = rect.size.y * print_size.x / (2 * tan(deg_to_rad(cam.fov) * 0.5) * camera_depth)
 	if not physical_sources.is_empty():
 		source_sheets.assign(physical_sources)
 	elif is_instance_valid(group):
@@ -74,14 +79,15 @@ func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3
 		if visible_layers > 0:
 			stack = source_sheets[maxi(0, source_sheets.size() - names.size() + i)].global_transform
 		var node: MeshInstance3D = table._card(self, names[i], stack.origin, true)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if map_inspection else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_instance_shader_parameter(&"fan_shadow_strength", Vector3.ZERO)
 		if map_inspection:
+			preload("res://map/tile_stock.gd").apply(node, false)
 			for side in [0, 1]:
 				var ink: ShaderMaterial = node.get_surface_override_material(side).duplicate()
 				ink.shader = preload("res://map/inspector_print.gdshader")
 				ink.set_shader_parameter("linen", preload("res://linen_stock.gd").normal_map())
-				ink.set_shader_parameter("print_art", node.get_surface_override_material(side).get_shader_parameter("print_art"))
+				preload("res://card_stock.gd").bind_print(ink,node.get_surface_override_material(side).get_shader_parameter("print_art"))
 				node.set_surface_override_material(side, ink)
 			if not physical_sources.is_empty(): node.set_meta("turn_from_back", true)
 		node.global_transform = stack
@@ -108,7 +114,7 @@ func build(owner_table: Node3D, names: Array, ordered_names: Array, group: Node3
 	var spread: = gap * maxi(0, cards.size() - 1)
 	var duration: = 0.553 - minf(0.2, spread)
 	active_motion = GameMotion.tween(self).set_parallel(true)
-	active_motion.tween_property(shade, "albedo_color:a", 0.0 if dock.has_area() else 0.68, 0.22)
+	active_motion.tween_property(shade, "albedo_color:a", 0.0 if dock.has_area() else (MAP_DIM if map_inspection else 0.68), 0.22)
 	for i in cards.size():
 		var card: Dictionary = cards[i]
 		var delay := GameMotion.deal_delay(cards.size() - 1 - int(card.rank), cards.size(), spread)
@@ -200,13 +206,13 @@ func _layout() -> void :
 	var screen: = get_viewport().get_visible_rect()
 	var columns: = mini(8, maxi(1, cards.size()))
 	var area: = dock if dock.has_area() else screen
-	while columns > 1 and fan_row(columns, card_pixels).bounds.size.x > area.size.x - (8 if dock.has_area() else 76):
+	while columns > 1 and fan_row(columns, card_pixels, SPACING, TURN, DROP, print_size.aspect()).bounds.size.x > area.size.x - (8 if dock.has_area() else 76):
 		columns -= 1
 	var rows: = []
 	var total: = 0.0
 	var width: = 0.0
 	for start in range(0, cards.size(), columns):
-		var row: = fan_row(mini(columns, cards.size() - start), card_pixels)
+		var row: = fan_row(mini(columns, cards.size() - start), card_pixels, SPACING, TURN, DROP, print_size.aspect())
 		rows.append(row)
 		total += row.bounds.size.y + 18
 		width = maxf(width, row.bounds.size.x)
@@ -230,10 +236,10 @@ func _layout() -> void :
 			point += Vector2(area.get_center().x - bounds.get_center().x, y - bounds.position.y)
 			var angle: float = row.angles[j]
 			var depth: float = (minf(camera_depth, cam.far - 5.0) if dock.has_area() else camera_depth) - int(cards[slots.size()].rank) * 0.038
-			poses.append({"center": point, "angle": angle, "size": Vector2(card_pixels, card_pixels * SIZE.y / SIZE.x) * (1.0 if dock.has_area() else camera_depth / depth)})
+			poses.append({"center": point, "angle": angle, "size": Vector2(card_pixels, card_pixels / print_size.aspect()) * (1.0 if dock.has_area() else camera_depth / depth)})
 			slots.append(cam.project_position(point, depth))
 			var scale_factor: = depth / dock_projection_depth if dock.has_area() else 1.0
-			rotations.append((face_up * Basis(Vector3.UP, - angle)).scaled_local(Vector3.ONE * scale_factor))
+			rotations.append((face_up * Basis(Vector3.UP, - angle)).scaled_local(Vector3(print_size.x / SIZE.x, 1.0, print_size.y / SIZE.y) * scale_factor))
 		y += bounds.size.y + 18
 	_assign(false)
 
@@ -317,7 +323,7 @@ func update_docked(names: Array, removed_index: int) -> void :
 		if index >= 0: entry = pool.pop_at(index)
 		else:
 			var node: MeshInstance3D = table._card(self, art, source.origin, true)
-			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if map_inspection else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.global_transform = source
 			entry = {"node": node, "name": art, "home": source, "visible_in_stack": false}
 		entry.rank = cards.size()
@@ -331,8 +337,28 @@ func update_docked(names: Array, removed_index: int) -> void :
 	_layout()
 	_assign(true)
 
+func retract_inspection(value: bool, held: Node3D, duration: float) -> void:
+	if not map_inspection or not ready_for_input or closing or retracted == value: return
+	retracted = value
+	captions.visible = not value
+	if shade_motion and shade_motion.is_valid(): shade_motion.kill()
+	shade_motion = GameMotion.tween(self)
+	shade_motion.tween_property(shade, "albedo_color:a", 0.0 if value else MAP_DIM, minf(duration, 0.18))
+	for i in cards.size():
+		var node: Node3D = cards[i].node
+		if node == held: continue
+		stop_shift(node)
+		var goal: Transform3D = node.get_meta("slot_pose")
+		if value:
+			# These sheets are camera-facing. Keep their original depth and
+			# expose a title strip without projecting onto the table plane.
+			var center: Vector2 = poses[i].center
+			center.y = get_viewport().get_visible_rect().end.y + poses[i].size.y * 0.30
+			goal.origin = cam.project_position(center, (cam.global_position - goal.origin).dot(cam.global_basis.z))
+		table._move_card_to(node, goal, duration)
+
 func scroll(amount: float) -> void:
-	if not ready_for_input or scroll_max<=0: return
+	if retracted or not ready_for_input or scroll_max<=0: return
 	scroll_offset = clampf(scroll_offset+amount,0,scroll_max)
 	_layout()
 	_assign(true)
@@ -341,6 +367,7 @@ func close(animate: bool) -> void:
 	var was_ready := ready_for_input
 	ready_for_input = false
 	closing = true
+	if shade_motion and shade_motion.is_valid(): shade_motion.kill()
 	if active_motion and active_motion.is_valid(): active_motion.kill()
 	for shift in shifts.values():
 		if shift.is_valid(): shift.kill()
@@ -400,13 +427,16 @@ func _update_overlap_shadows(receiver_index: int) -> void:
 			if absf(center.x)>SIZE.x*1.32 or absf(center.z)>SIZE.y*1.26: continue
 			var right := Vector2(local.basis.x.x,local.basis.x.z).normalized()
 			var offset := Vector2(.036,.044)*(1.0 + center.y*2.0)
+			if map_inspection:
+				# Sun handles direction. Only darken the contact seam.
+				offset = Vector2.ZERO
 			var plane := Vector4(center.x+offset.x,center.z+offset.y,right.x,right.y)
 			candidates.append({"plane":plane,"gap":center.y})
 		candidates.sort_custom(func(a,b): return a.gap<b.gap)
 		for i in mini(SHADOW_PLANES.size(),candidates.size()):
 			var caster: Dictionary = candidates[i]
 			receiver.set_instance_shader_parameter(SHADOW_PLANES[i],caster.plane)
-			strengths[i] = .29*(1.0-smoothstep(.05,SHADOW_REACH,float(caster.gap)))
+			strengths[i] = (.60 if map_inspection else .29)*(1.0-smoothstep(.05,SHADOW_REACH,float(caster.gap)))
 	receiver.set_instance_shader_parameter(&"fan_shadow_strength",strengths)
 
 func _restore() -> void:

@@ -3,6 +3,7 @@ extends MeshInstance3D
 const Layout = preload("res://map_lab/layout.gd")
 const Sand = preload("res://map/order_guide.gdshader")
 const FX = preload("res://map/selection_fx.gd")
+const Tray = preload("res://map/merchant_tray.gd")
 var _settings := -1
 
 # Keep the exact input polygon. Only the effect extends beyond the drop zone.
@@ -11,6 +12,7 @@ var _screen: Control
 var _follow_pointer := false
 var _wake: FX.Wake
 var _rim := PackedVector2Array()
+var _tray_bead := PackedVector3Array()
 var _height := 0.0
 var _ink := ShaderMaterial.new()
 var _targeted := false
@@ -30,17 +32,18 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 	# Project the rim onto a plane just above the destination, below the drag.
 	var height := Layout.PAPER_Y + 0.005
 	var corners := PackedVector3Array()
-	var print_outline := false
+	var field: MeshInstance3D
+	var cloth := false
 	if height_override > 0.0:
 		height = height_override
 	elif location < 3:
-		var field: MeshInstance3D = screen.field_cards[location].mesh
-		print_outline = true
+		field = screen.field_cards[location].mesh
 		for uv in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]:
 			var xy: Vector2 = (uv - Vector2.ONE * 0.5) * FX.Stock.FACE_SIZE
 			corners.append(field.global_transform * Vector3(xy.x, FX.RIM_Y, xy.y))
 		height = corners[0].y
 	elif screen.on_map and location in [3,4] and quad == screen._order_target_quad(location):
+		cloth = true
 		# The gear slot also uses the base location but supplies its own quad.
 		# Clear the stitched seam's maximum 0.013 displacement.
 		for point in screen.tabletop.rug_corners[location - 3]:
@@ -50,12 +53,26 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 	var length := quad[0].distance_to(quad[3])
 	var unit := clampf(minf(width, length) / 115.0, 0.85, 2.2)
 	var half := Vector2(width, length) / (unit * 2.0)
-	if print_outline:
+	if field:
 		half = FX.HALF_PRINT
 	# Pad the halo in world space. Extrapolating a perspective-projected
 	# rectangle in screen space makes the rim drift from its printed edges.
 	_height = height
-	if corners.is_empty():
+	_ink.shader = Sand
+	if location == screen.DropReceiver.SALE:
+		# Trace the crest of the rolled brass bead. The legal sale region
+		# still reaches all the way out to the rectangular tray bounds.
+		var edge: PackedVector3Array = screen.merchant.tray_corners
+		var size := Vector2(edge[0].distance_to(edge[1]),edge[0].distance_to(edge[3]))
+		var scale_unit := Tray.unit_scale(size.x,size.y)
+		var inset: float = Tray.PROFILE[10].x * scale_unit
+		var pixels := width / size.x / unit
+		half = (size * 0.5 - Vector2.ONE * inset) * pixels
+		_ink.set_shader_parameter("corner",(Tray.RADIUS - Tray.PROFILE[10].x) * scale_unit * pixels)
+		for i in 4:
+			corners.append(edge[i] + Vector3(1 if i in [0,3] else -1,0,1 if i < 2 else -1) * inset)
+		_tray_bead = corners
+	elif corners.is_empty():
 		for point in quad: corners.append(screen.table._project(point, height))
 	for point in corners:
 		_rim.append(screen.table.cam.unproject_position(point))
@@ -74,8 +91,8 @@ func setup(screen: Control, location: int, quad: PackedVector2Array, follow_poin
 	arrays[Mesh.ARRAY_INDEX] = PackedInt32Array([0,1,2,0,2,3])
 	var plane := ArrayMesh.new()
 	plane.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_ink.shader = Sand
-	if print_outline: _ink.set_shader_parameter("corner", FX.CORNER)
+	if field: FX.fit_print(_ink,field)
+	_ink.set_shader_parameter("cloth", cloth)
 	_ink.set_shader_parameter("half_size", half)
 	_ink.set_shader_parameter("phase", location * 1.73)
 	plane.surface_set_material(0, _ink)
@@ -99,6 +116,12 @@ func _sync_visibility() -> void:
 func set_targeted(value: bool) -> void:
 	if _targeted == value: return
 	_targeted = value
+
+func follow_tray(offset: Vector3, quad: PackedVector2Array) -> void:
+	position = offset
+	polygon = quad
+	for i in _tray_bead.size():
+		_rim[i] = _screen.table.cam.unproject_position(_tray_bead[i] + offset)
 
 func fade_out() -> void:
 	if _leaving: return

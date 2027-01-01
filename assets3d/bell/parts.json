@@ -1,0 +1,16 @@
+{
+  "revision": 2,
+  "units": "bell stage units, foot diameter 2",
+  "axes": "Blender (x,y,z) to Godot (x,z,-y), profiles [radius,height]",
+  "origin": [0,0,0],
+  "bounds": {"min":[-1,0,-1],"max":[1,1.69,1]},
+  "clearances": {"lip_gap":0.12,"travel":0.18,"rock_radians":0.115,"stage_side":2.87,"shaft_radial":0.012,"pressed_head_vertical":0.03},
+  "material": "Approved geometry. Keep GLB neutral. Assign the bowl albedo, normal, roughness and metallic maps at runtime.",
+  "uv0": "Godot local XZ divided by diameter. Add half a tile in each axis before sampling.",
+  "uv1": "Rear seam at local -Z. U wraps one revolution. V follows normalized profile arc length. Normal slopes use the local derivative frame of each projection.",
+  "parts": {
+    "BellPlate":{"radius":1,"bottom":0,"deck_height":0.25,"deck_radius":0.91,"well_radii":[0.66,0.893],"floor":0.086,"plinth_radius":0.59,"support_at_lip":0.385,"post_radius":0.126,"top":1.05,"attachment":"post to internal shell boss"},
+    "BellShell":{"radius":0.805,"bottom":0.37,"boss_bottom":1.05,"socket_radius":0.066,"top":1.18,"attachment":"rests on central post"},
+    "Striker":{"radius":0.239,"bottom":1.00,"shaft_radius":0.054,"head_bottom":1.39,"top":1.69,"attachment":"slides in axial bore through shell and post, closed floor at 0.75"}
+  }
+}

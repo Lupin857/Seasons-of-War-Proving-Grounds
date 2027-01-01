@@ -1,0 +1,110 @@
+extends RefCounted
+
+# Private, serial timing pilot. Both this lookup and the extension must match
+# the catalog emitted by map_native_combat_test.gd with the same build.
+const Config = preload("res://map/config.gd")
+const Gear = preload("res://map/equipment.gd")
+@CATALOG@
+
+static var calls := 0
+static var shadow_check := "--shadow-check" in OS.get_cmdline_user_args()
+
+# The state can be forked or modified in place. Check each consumed card,
+# including summoned Drifters. Do not cache success by dictionary identity.
+static func _index(title: String, gear: bool, combat: Dictionary) -> int:
+	var expected: Array = SPEC.get(title, [])
+	if expected.is_empty() or expected[1] != gear or not combat.has(title): return -1
+	var spec: Dictionary = combat[title]
+	if spec.get("gear", false) != gear or (not gear and spec.has("bat")): return -1
+	var amount: Array = spec.get("lv" if gear else "p", [])
+	var value: Array = spec.get("v", [])
+	if amount.is_empty() or amount[0] != expected[2] or value.is_empty() or value[0] != expected[3]:
+		return -1
+	return expected[0]
+
+static func _fail(message: String) -> Dictionary:
+	push_error("Native projection: " + message)
+	assert(false, message)
+	return {}
+
+static func run(formations: Array, combat: Dictionary) -> Dictionary:
+	if OasisCombat.fingerprint() != CATALOG_SHA_PREFIX or _index("Drifter", false, combat) < 0:
+		return _fail("Unsupported combat catalog")
+	if formations.size() != 2: return _fail("Expected exactly two armies")
+	var input := PackedInt32Array()
+	for army in formations:
+		if army.size() > Config.CAP: return _fail("Formation over capacity")
+		input.append(army.size())
+		for entry in army:
+			var index := _index(entry.name, false, combat)
+			if index < 0 or entry.get("copies", 1) != 1 or entry.get("tr", 0) != 0:
+				return _fail("Unsupported unit or rules change: " + entry.name)
+			var uid = entry.get("map_id", -1)
+			var arm = entry.get("arm", 0)
+			var sh = entry.get("sh", 0)
+			if not uid is int or uid < -2147483648 or uid > 2147483647 \
+					or not arm is int or arm < 0 or arm > 2147483647 \
+					or not sh is int or sh < 0 or sh > 2147483647:
+				return _fail("Invalid formation integer")
+			var items := Gear.items(entry)
+			if items.size() > Gear.capacity(entry) or (not items.is_empty() and entry.get("gear", "") == ""):
+				return _fail("Invalid equipment slots")
+			input.append(uid)
+			input.append(index)
+			input.append(arm)
+			input.append(sh)
+			input.append(items.size())
+			for item in items:
+				var gear_id := _index(item, true, combat)
+				if gear_id < 0: return _fail("Unsupported gear or rules change: " + item)
+				input.append(gear_id)
+	calls += 1
+	return _decode(OasisCombat.resolve(input))
+
+static func _decode(packet: PackedInt32Array) -> Dictionary:
+	if packet.size() < 11: return _fail("Missing or incomplete combat response")
+	var winner := packet[0]
+	var left := [packet[1], packet[2]]
+	if winner < -1 or winner > 1 or left[0] < 0 or left[1] < 0 \
+			or packet[3] < 0 or packet[4] < 0 or packet[5] < 0 or packet[6] < 0:
+		return _fail("Invalid combat totals")
+	if (winner == 0) != (left[0] > 0 and left[1] == 0) or (winner == 1) != (left[1] > 0 and left[0] == 0):
+		return _fail("Winner disagrees with survivor counts")
+	var reason := "Both armies ran out at the same time." if left[0] == 0 else "Stalemate after 300 steps."
+	if winner >= 0:
+		reason = "%s won with %d units remaining." % [Config.SEATS[winner], left[winner]]
+	var result := {"winner":winner, "reason":reason, "left":left, "frames":[],
+		"map_survivors":[[], []], "defeated_gear":{}, "discarded":{},
+		"water":[packet[3], packet[4]], "losses":[packet[5], packet[6]]}
+	var cursor := 7
+	for group in 4:
+		if cursor >= packet.size(): return _fail("Missing group count")
+		var count := packet[cursor]
+		cursor += 1
+		if count < 0 or (group < 2 and count != left[group]) or count * 2 > packet.size() - cursor:
+			return _fail("Invalid group count")
+		for i in count:
+			if cursor + 2 > packet.size(): return _fail("Truncated equipment row")
+			var uid := packet[cursor]
+			var slots := packet[cursor + 1]
+			cursor += 2
+			if slots < 0 or slots > 3 or cursor + slots > packet.size(): return _fail("Invalid gear count")
+			var items := []
+			for j in slots:
+				var item := packet[cursor]
+				cursor += 1
+				if item < 0 or item >= NAMES.size() or not SPEC[NAMES[item]][1]:
+					return _fail("Invalid native equipment")
+				items.append(NAMES[item])
+			if group < 2:
+				var survivor := {"map_id":uid}
+				Gear.assign(survivor, items)
+				result.map_survivors[group].append(survivor)
+			else:
+				# Native maps are sorted by id. Their iteration order has no
+				# effect on recovery, which walks the original army in order.
+				var by_id: Dictionary = result.defeated_gear if group == 2 else result.discarded
+				if by_id.has(uid): return _fail("Duplicate map key")
+				by_id[uid] = items
+	if cursor != packet.size(): return _fail("Trailing native response")
+	return result

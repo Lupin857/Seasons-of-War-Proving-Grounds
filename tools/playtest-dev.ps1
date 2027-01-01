@@ -42,6 +42,17 @@ if ($RefreshImports -or (Test-OasisImportNeeded)) {
     }
 }
 
+# Loading the desktop scene alone can leave the legacy table visible when
+# a Map dependency fails to compile. Check its entry script before launch.
+$checkLog = Join-Path $output "dev-check-$PID.log"
+$check = Start-Process -FilePath $Engine -WindowStyle Hidden -Wait -PassThru -ArgumentList (
+    "--headless --path `"$project`" --check-only --script res://shop.gd --log-file `"$checkLog`""
+)
+if ($check.ExitCode -ne 0 -or !(Test-Path -LiteralPath $checkLog) -or
+    (Select-String -LiteralPath $checkLog -Pattern 'SCRIPT ERROR|Failed to load (resource|script)' -Quiet)) {
+    throw "Map scripts are not ready. Retry after the current edits finish. See $checkLog"
+}
+
 $revision = 'source'
 if (Get-Command git.exe -ErrorAction SilentlyContinue) {
     # Git metadata is optional. Windows PowerShell can throw on redirected

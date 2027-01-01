@@ -58,6 +58,10 @@ var next_button: Button
 var auto_button: Button
 var speed_button: Button
 var continue_button: Button
+var external_confirmation := false
+
+func can_return_to_map() -> bool:
+	return step == frames.size()-1 and not entrance_active and not waiting_for_motion and not is_instance_valid(popup)
 var popup: ColorRect
 var printed_size := Vector2.ZERO
 var tuck_step := 0.0
@@ -242,7 +246,7 @@ func _draw_step() -> void :
 	back_button.disabled = step == 0
 	next_button.disabled = last
 	next_button.visible = not last
-	continue_button.visible = last
+	continue_button.visible = last and not external_confirmation
 	if last:
 		auto_play = false
 		timer.stop()
@@ -639,10 +643,13 @@ func _finish_entrance() -> void:
 	ghosts.clip_contents = true
 	_set_entrance_controls(false)
 
+func _new_wounds() -> Wounds:
+	return Wounds.new()
+
 func _wounds(card: Control, uid: int, amount: int) -> Wounds:
 	var layer := card.get_node_or_null("Wounds") as Wounds
 	if layer: return layer
-	layer=Wounds.new()
+	layer=_new_wounds()
 	layer.name="Wounds"
 	card.add_child(layer)
 	layer.setup(uid,card.size,amount)
@@ -724,7 +731,7 @@ func _physical_changes(before:Dictionary, after:Dictionary, seat:int, old:Dictio
 		if old_damage!=int(unit.dmg):
 			var face:Button=slot_faces[seat][zone]
 			var layer:=_wounds(face,unit.uid,old_damage)
-			layer.set_counts(old_damage,unit.dmg,_impact_time(after),_motion_rate(),face.global_position)
+			layer.set_counts(old_damage,unit.dmg,_damage_time(after),_motion_rate(),face.global_position)
 			wound_tracks.append(layer)
 	# A Shield remains visible during the step it absorbed; on the next
 	# forward step the old strip splits even if the wearer moved or died.
@@ -855,6 +862,9 @@ func _deck_tuck(unit: Dictionary, seat: int, start: Vector2, sideways: bool) -> 
 	travel.tween_property(face,"position",target.position,.22).set_ease(Tween.EASE_IN)
 	travel.parallel().tween_property(face,"modulate:a",0.0,.19).set_delay(.03)
 	travel.tween_callback(face.queue_free)
+
+func _damage_time(frame: Dictionary) -> float:
+	return _impact_time(frame)
 
 func _impact_time(frame: Dictionary) -> float:
 	return CLASH_CONTACT if frame.get("kind",str(frame.label).get_slice(" · ",1))=="Fight" else ABILITY_CONTACT
@@ -1031,7 +1041,7 @@ func _draw_ink(frame: Dictionary, places: Dictionary, animate: bool) -> void:
 		var target: Vector2i = places[target_id]
 		if source==target: continue
 		var time := later
-		if event.kind in ["hit","shield"] and contact==CLASH_CONTACT:
+		if event.kind in ["hit","shield"] and (frame.get("kind","")=="Fight" or contact==CLASH_CONTACT):
 			time = contact
 		else:
 			later += .10
@@ -1153,7 +1163,7 @@ func _motion_running() -> bool:
 
 	for index in range(wound_tracks.size() - 1, -1, -1):
 		var layer = wound_tracks[index]
-		if not is_instance_valid(layer) or not layer.is_inside_tree() or not layer.animated:
+		if not is_instance_valid(layer) or not layer.is_inside_tree() or not layer.blocks_playback():
 			wound_tracks.remove_at(index)
 	return not motion_tracks.is_empty() or not wound_tracks.is_empty()
 
@@ -1168,10 +1178,13 @@ func _schedule_next() -> void:
 	waiting_for_motion = _motion_running()
 	if not waiting_for_motion: _start_reading_pause()
 
+func _reading_hold() -> float:
+	return .70 if speed==1 else .15
+
 func _start_reading_pause() -> void:
 	waiting_for_motion = false
 	var count: int = frames[step].get("notes",[]).size() if show_ability_notes else 0
-	var hold := .70 if speed==1 else .15
+	var hold := _reading_hold()
 	if count>0: hold = maxf(hold, minf(4.3,2.5+(count-1)*.45)/speed)
 	timer.start(hold*GameMotion.duration("battle_read",1.0))
 

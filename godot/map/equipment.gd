@@ -15,6 +15,7 @@ static func assign(unit: Dictionary, gear: Array) -> void:
 	unit.extra_gear = gear.slice(1)
 
 static func bonus(unit: Dictionary, catalog: Dictionary) -> int:
+	if unit.get("gear", "") == "" and (not unit.has("extra_gear") or unit.extra_gear.is_empty()): return 0
 	var total := 0
 	for name in items(unit):
 		total += int(catalog[name].get("lv", [0])[0])

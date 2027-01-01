@@ -33,13 +33,14 @@ func drag(id: int, end: Vector2, capture := false) -> void:
 	mouse(start+Vector2.UP*20,true,true)
 	await process_frame
 	mouse(end,true,true)
-	await create_timer(0.36).timeout
+	await create_timer(screen.hover_preview.tuning.shop.tray_drag_ms * 0.001 + 0.10).timeout
 	check(root.gui_is_dragging() and root.gui_get_drag_data().get("id")==id,"Pick up correct base or recovery unit")
 	if capture and "--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png(ProjectSettings.globalize_path("res://../.playtest/Oasis-sale.png"))
 	mouse(end,false)
-	await create_timer(0.90).timeout
+	var timing: Dictionary = screen.hover_preview.tuning.shop
+	await create_timer((timing.tray_drag_ms + timing.deck_return + timing.tray_return_ms) * 0.001 + 0.25).timeout
 
 func _run() -> void:
 	root.size = Vector2i(1600,900)
@@ -73,8 +74,8 @@ func _run() -> void:
 	await create_timer(timing.tray_enter * 0.001 + 0.10).timeout
 	check(not r.sell(fresh.id,3),"Reject wrong deck in rules")
 	check(not r.sell(player.units[0].id,1),"Drifters have no matching deck")
-	await drag(fresh.id,screen.merchant._deck_rect(3).get_center())
-	check(market.unit_decks==initial and player.water==budget and fresh in player.units,"Wrong deck returns unchanged")
+	await drag(fresh.id,Vector2(100,100))
+	check(market.unit_decks==initial and player.water==budget and fresh in player.units,"Off-tray release returns unchanged")
 	# The sale drag reopens the tray. Aim just inside the expanded deck's lower edge.
 	var top: MeshInstance3D = screen.merchant.deck_tops[1]
 	var corners: PackedVector2Array = screen.table._face_quad(top.global_transform)
@@ -87,8 +88,8 @@ func _run() -> void:
 	check(fresh not in player.units and player.water==budget+1 and market.unit_decks[0]==initial[0]+[fresh.name],"Fresh unit bottomed exactly once")
 	check(not r.sell(fresh.id,1) and player.discard.is_empty(),"Cannot double sell and does not discard")
 	check(screen.merchant.controls.position.is_zero_approx(),"Tray retracted to market row")
-	await drag(wounded.id,screen.merchant._deck_rect(2).get_center())
-	check(wounded not in player.recover and player.water==budget+2 and market.unit_decks[1].back()==wounded.name,"Sell recovering unit")
+	await drag(wounded.id,screen.merchant._deck_rect(3).get_center())
+	check(wounded not in player.recover and player.water==budget+2 and market.unit_decks[1].back()==wounded.name,"Sale over another deck still routes recovering unit to correct deck")
 	check(market.unit_buys==2 and market.market_buys==1,"Selling does not spend purchase allowances")
 	if failures==0: print("PASS: Shop-only sales, invalid deck return, fresh and recovery drags")
 	quit(failures)
