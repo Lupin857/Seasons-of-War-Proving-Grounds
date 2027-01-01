@@ -91,7 +91,7 @@ command(compiler || 'clang++', [...(compiler ? ['c++'] : []), '-std=c++17','-O3'
   '-DOASIS_CATALOG_SHA60='+identity,'-I',bridge,join(tree,'map/bridge.cpp'),'-o',out],run);
 const descriptor = read(template('bridge.gdextension.in')).replace('oasis_combat_init','oasis_map_init');
 write(join(fixture,'bridge.gdextension'),win ? descriptor :
-  descriptor.replace('windows.x86_64 = "res://bridge.dll"','macos.arm64 = "res://libbridge.dylib"'));
+  descriptor.replace('windows.x86_64 = "res://bridge.dll"','macos = "res://libbridge.dylib"'));
 
 // Generate the full differential trace before enabling the extension.
 fs.mkdirSync(join(run,'session/.playtest/native-map'),{recursive:true});
