@@ -20,7 +20,7 @@ const archive = path.join(dist,label+'.zip');
 const app = path.join(output,'Oasis.app');
 const windowsExe = path.join(output,'Oasis.exe');
 function run(bin,args,cwd=work) {
-  execFileSync(bin,args,{cwd,stdio:'inherit',windowsHide:true,timeout:600000});
+  execFileSync(bin,args,{cwd,stdio:'inherit',windowsHide:true,timeout:1200000});
 }
 function godot(binary,args,name) {
   const log = path.join(work,name+'.log');
@@ -40,6 +40,13 @@ fs.cpSync(path.join(root,'godot'),project,{recursive:true,filter:file=>{
 }});
 if (native) run(process.execPath,[path.join(__dirname,'native.cjs'),engine,project],root);
 else assert(!fs.existsSync(path.join(root,'tools/native-bridge/player.patch')), 'Incomplete native sources');
+// A standalone playtest has no adjacent Studio checkout. Keep feedback out
+// of the signed app bundle and out of any neighbouring source directory.
+const reports = path.join(project,'playtest/reports.gd');
+const source = fs.readFileSync(reports,'utf8');
+const location = 'repo = OS.get_executable_path().get_base_dir().get_base_dir()';
+assert(source.includes(location),'Review standalone feedback storage');
+fs.writeFileSync(reports,source.replace(location,'repo = OS.get_user_data_dir()'));
 const presetFile = path.join(project,'export_presets.cfg');
 const preset = fs.readFileSync(presetFile,'utf8').replace(/\r\n/g,'\n')
   .split(/(?=^\[preset\.\d+\]$)/m).find(p=>p.includes('name="Map Playtest"'));
@@ -50,7 +57,12 @@ if (mac) {
     .replace(/^export_path=.*$/m,'export_path=""').replace(',rival/*.exe','');
   fs.writeFileSync(presetFile,common+'[preset.0.options]\napplication/bundle_identifier="com.lupin857.oasis.playtest"\nbinary_format/architecture="arm64"\ncodesign/codesign=3\n');
 }
-godot(engine,['--import'],'import');
+// Godot loads the custom theme before importing its font on a clean checkout.
+const config = path.join(project,'project.godot');
+const settings = fs.readFileSync(config,'utf8');
+fs.writeFileSync(config,settings.replace(/^theme\/custom=.*$/m,''));
+try { godot(engine,['--import'],'import'); }
+finally { fs.writeFileSync(config,settings); }
 godot(engine,['--export-release','Map Playtest',mac ? app : windowsExe],'export');
 const exe = mac ? path.join(app,'Contents/MacOS',execFileSync('plutil',
   ['-extract','CFBundleExecutable','raw','-o','-',path.join(app,'Contents/Info.plist')],
