@@ -19,6 +19,15 @@ func _unit(entry, p):
 func _map_unit(u) -> Dictionary:
 	return {"map_id":u.map_id, "gear":u.gear, "extra_gear":u.extra_gear}
 
+# The playback uid follows a card through combat. map_id reconnects it to
+# its original field or recovery slot, even with duplicate unit names.
+func _snap(u):
+	var snapshot = super._snap(u)
+	if snapshot:
+		snapshot.map_id = u.map_id
+		snapshot.extra_gear = u.extra_gear.duplicate()
+	return snapshot
+
 func _key(u):
 	return "Silenced" if u.get("silenced", false) else super._key(u)
 
@@ -40,7 +49,7 @@ func _hush(pair):
 			if target:
 				target.silenced = true
 				_unit_note(u, target)
-				lines.append("%s silences %s." % [_title(u), _title(target)])
+				if capture_frames: lines.append("%s silences %s." % [_title(u), _title(target)])
 
 func _reveal_round(pair):
 	if sides[0].grave.is_empty() and sides[1].grave.is_empty() and not sides[0].charge and not sides[1].charge:
@@ -54,12 +63,18 @@ func _reveal_round(pair):
 	_flush()
 
 func _charges(pair):
+	# A charger may face an incumbent who isn't in this trigger pair.
+	# Read both powers before either Charge or its repetitions can grant Might.
+	var opposing_power := [0, 0]
+	for p in 2:
+		if pair[p] and _key(pair[p]) == "Challenger" and sides[1-p].charge:
+			opposing_power[p] = _power(sides[1-p].charge)
 	for p in 2:
 		var u = pair[p]
 		if not u or u.get("silenced", false): continue
 		var times := 1 + Gear.items(u).count("Dowser's Blessing")
 		if _top(p): times += Gear.items(_top(p)).count("War Drums")
-		for i in times: _charge(u, p)
+		for i in times: _map_charge(u, p, opposing_power[p])
 
 func _reveal(u, p):
 	var front = sides[p].charge
@@ -91,7 +106,7 @@ func _reveal(u, p):
 		if item == "War Banner": _give(front, "arm", 2, item, u.uid)
 		if item == "Buckler": _give(u, "sh", 1, item, u.uid)
 
-func _charge(u, p):
+func _map_charge(u, p, opposing_power: int):
 	var other = _top(p)
 	var n: String = _title(u)
 	match _key(u):
@@ -99,8 +114,7 @@ func _charge(u, p):
 		"Dowser Oracle": _give(other, "sh", 1, n, u.uid)
 		"Dowser Evangelist": _give(other, "arm", _power(u), n, u.uid)
 		"Skeleton": _give(u, "arm", losses[p], n, u.uid)
-		"Challenger":
-			if sides[1-p].charge: _give(u, "arm", _power(sides[1-p].charge), n, u.uid)
+		"Challenger": _give(u, "arm", opposing_power, n, u.uid)
 		"Warden": _give(u, "sh", 2, n, u.uid)
 		"Twin Drifters":
 			var token = _drifter(p)
@@ -117,9 +131,12 @@ func _damage(h):
 	var previous = u.dmg
 	var amount = super._damage(h)
 	if amount > 0:
-		if actor and "Poison Oil" in Gear.items(actor) and not _dead(u): u.lethal = actor.uid
-		if actor and previous < _power(u) and _dead(u): u.killer = actor.uid
-		if h.attack and not _dead(u):
+		# Power is stable only within this hit. Recompute after the next effect.
+		var power = _power(u)
+		var died = u.dmg >= power
+		if actor and not died and "Poison Oil" in Gear.items(actor): u.lethal = actor.uid
+		if actor and died and previous < power: u.killer = actor.uid
+		if h.attack and not died:
 			u.brawl = false
 			u.balm = 2 * (int(_key(u) == "Brawler") + Gear.items(u).count("Healing Balm"))
 	return amount
@@ -127,6 +144,18 @@ func _damage(h):
 func _fight():
 	var pair := [sides[0].charge, sides[1].charge]
 	var powers := [_power(pair[0]), _power(pair[1])]
+	# Lock in conditional effects before either side strips gear or moves a unit.
+	var gains := []
+	var defeats := []
+	for p in 2:
+		var u = pair[p]
+		match _key(u):
+			"Sump Underdog":
+				if powers[1-p] > powers[p]: gains.append(u)
+			"Dread-Mount":
+				if powers[1-p] < powers[p]: defeats.append([u, pair[1-p]])
+				var next = _top(1-p)
+				if next and _power(next) < powers[p]: defeats.append([u, next])
 	for p in 2:
 		var u = pair[p]
 		var target = pair[1-p]
@@ -138,13 +167,6 @@ func _fight():
 					Gear.assign(target, [])
 				_unit_note(u, target)
 			"Shieldbreaker": target.sh = 0
-			"Sump Underdog":
-				if powers[1-p] > powers[p]: _give(u, "arm", 2, _title(u), u.uid)
-			"Dread-Mount":
-				for foe in [target, _top(1-p)]:
-					if foe and _power(foe) < powers[p]:
-						foe.dmg = _power(foe)
-						_unit_note(u, foe)
 			"Tactician":
 				if sides[p].deck.size() > 1:
 					var next = sides[p].deck.pop_front()
@@ -155,6 +177,11 @@ func _fight():
 					sides[p].deck.append(u)
 					sides[p].charge = null
 					_move(u, "back", "charge", "deck_bottom")
+	# Discard existing Might first. A locked-in defeat still applies after gains.
+	for u in gains: _give(u, "arm", 2, _title(u), u.uid)
+	for defeat in defeats:
+		defeat[1].dmg = _power(defeat[1])
+		_unit_note(defeat[0], defeat[1])
 	_frame("Before the fight")
 	if not sides[0].charge or not sides[1].charge or _dead(pair[0]) or _dead(pair[1]): return
 	for p in 2:

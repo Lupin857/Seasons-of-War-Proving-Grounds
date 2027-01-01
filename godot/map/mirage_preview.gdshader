@@ -1,6 +1,8 @@
 shader_type canvas_item;
 render_mode unshaded;
 
+global uniform vec4 oasis_contact;
+global uniform vec2 oasis_sun_slope;
 uniform bool dismissing = false;
 uniform float drift = 0.0;
 uniform float amount = 0.0;
@@ -8,6 +10,7 @@ uniform float haze = 0.0;
 uniform float sand = 1.0;
 uniform float overscan = 1.2;
 uniform vec2 face_size = vec2(256.0, 354.0);
+uniform vec2 shadow_slope = vec2(0.);
 
 #include "res://map/sand_edge.gdshaderinc"
 
@@ -48,7 +51,16 @@ void fragment() {
 			* smoothstep(0.45, 0.9, amount) * (1.0 - sand);
 	}
 	vec4 print_color = texture(TEXTURE, clamp(uv, vec2(0.0), vec2(1.0)));
-	float shadow = (1.0 - smoothstep(-5.0, 18.0, edge(p - vec2(2.0, 7.0)))) * 0.53 * amount;
+	// Project the tilted sheet along the table sun. Invert the projection
+	// at this shadow pixel so the higher edge travels farther and softens.
+	vec2 direction = oasis_sun_slope / max(1.0,length(oasis_sun_slope));
+	float margin = max(.01, .5 * (overscan - 1.) * min(face_size.x,face_size.y));
+	vec2 slope = .38 * shadow_slope;
+	float lift = (.30 * margin + dot(slope,p)) / (1. + dot(slope,direction));
+	// Offset plus penumbra stays below one margin in either orientation.
+	lift = clamp(lift,.05 * margin,.55 * margin);
+	float blur = .24 * margin + .35 * lift;
+	float shadow = (1. - smoothstep(-.30 * blur, blur, edge(p - direction * lift))) * .53 * amount * oasis_contact.y;
 	vec3 gold = vec3(1.0, 0.79, 0.40);
 	float alpha = print_color.a * mask;
 	vec3 rgb = mix(print_color.rgb, gold, spark * 0.65 + haze * 0.08) * alpha;

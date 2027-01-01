@@ -1,0 +1,259 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Oasis · Card wear studio</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171a19;color:#ede8da;font:14px system-ui;--br:#ffffff1c;--gold:#edc78a;--mut:#aaa99e}
+header,footer,.row{display:flex;align-items:center;gap:12px}header{height:68px;border-bottom:1px solid var(--br);padding:0 24px}header b{font:23px Georgia;letter-spacing:5px;color:var(--gold)}header span{border-left:1px solid #ffffff38;padding-left:18px;margin-left:6px}button,select,input{font:inherit;color:inherit;accent-color:var(--gold);cursor:pointer;min-width:0}button,select,input[type=number]{background:#242825;border:1px solid #ffffff28;border-radius:6px;padding:9px 12px}button:hover,select:hover,button.on{color:var(--gold);border-color:#d2b27e}button:active{background:#554631}select{max-width:45vw}main{display:grid;grid-template-columns:242px minmax(0,1fr) 280px;height:calc(100dvh - 68px)}aside{padding:20px;overflow:auto;scrollbar-width:thin;scrollbar-color:#53564f transparent}aside:first-child{padding:20px 12px;border-right:1px solid var(--br)}aside:last-child{border-left:1px solid var(--br)}small,h3{font:600 10.5px system-ui;color:var(--mut);letter-spacing:1.6px;text-transform:uppercase}h3{margin:5px 0 17px}nav button{display:flex;gap:11px;width:100%;background:none;border:1px solid transparent;text-align:left;padding:13px 9px;align-items:center;margin:3px 0}nav button.active{background:#392f22;border-color:#957649;color:var(--gold)}nav i{font:13px monospace;color:#bdab8e}nav em{display:block;font:12px system-ui;color:var(--mut);margin-top:4px}h2{font:28px Georgia;margin:8px 0}p{font-size:13px;line-height:1.55;color:#b9bbb1}hr{border:0;border-top:1px solid var(--br);margin:20px 0}.row{justify-content:space-between}input[type=range]{width:100%;margin:10px 0 14px;height:5px}output{color:var(--gold);font:12px monospace}label{font-size:13px;display:flex;gap:6px;align-items:center}section{position:relative;background:radial-gradient(ellipse at 45% 35%,#424744,#272c2b 65%,#1e2322);overflow:hidden;display:grid;grid-template-rows:1fr auto}
+#stage{display:grid;place-items:center;position:relative;touch-action:none;overflow:hidden;cursor:grab;user-select:none;perspective:1500px}#stage:active{cursor:grabbing}
+#card{position:absolute;aspect-ratio:.723;border-radius:5% / 3.62%;box-shadow:0 1px #fff8,0 3px #b6a58a,0 6px 7px #0006,0 22px 45px #0007;overflow:hidden;pointer-events:none;background:#dfcba4}img,canvas{position:absolute;inset:0;width:100%;height:100%}
+#card.clean #base{display:none}#card.mask img{visibility:hidden}#card.mask{background:#212324}#badge{position:absolute;top:14px;left:14px;padding:7px 10px;font-size:12px;background:#151816e6;border-radius:5px;color:var(--gold);pointer-events:none}footer{justify-content:center;flex-wrap:wrap;background:#191d1ccf;padding:12px 6px;gap:6px}footer button{font-size:13px;padding:8px}#hint{text-align:center;font-size:12px;color:#bdbfb8;margin:0;padding:8px 4px;background:#191d1ccf}#layers .row{margin:11px 0}#layers button{font-size:11px;padding:3px 7px}#seed{width:100px;cursor:text}#sweep{width:100%;margin:0 0 8px}#count{font:13px monospace;min-width:45px;text-align:center}
+@media(max-width:980px){main{grid-template-columns:184px minmax(0,1fr) 220px}aside,aside:first-child{padding:12px}nav button{gap:6px;padding:10px 4px}body{font-size:13px}}
+@media(max-width:720px){main{display:flex;flex-direction:column;height:auto}nav{display:flex;overflow:auto}nav button{min-width:170px}section{height:72dvh}header span,aside:first-child h3{display:none}aside:first-child{padding:3px}header{height:54px;padding:0 10px}#layers{display:grid;grid-template-columns:1fr 1fr;gap:8px}}
+#card{isolation:isolate}#linen{mix-blend-mode:overlay}#card.mask #linen{display:none}
+</style>
+<header><b>OASIS</b><span>Card wear studio</span><select aria-label="Card artwork" id="art" style="margin-left:auto"><option value="18.webp">Moisture Harvester</option><option value="dec22/090.png">Smithy</option><option value="dec22/034.png">Assassin</option><option value="dec22/000.png">Dew Collector</option><option value="dec22/088.png">Ration Line</option><option value="prints/red.png">Red order back</option><option value="prints/blue.png">Blue order back</option><option value="prints/unit.png">Unit back</option></select></header>
+<main><aside><h3 style="padding-left:10px">Specimens</h3><nav></nav></aside>
+<section><div id="stage"><div id="card"><img id="print" alt="Oasis card"><canvas id="base"></canvas><canvas id="shine"></canvas><canvas id="linen"></canvas></div><div id="badge" hidden></div></div>
+<footer><button id="less" aria-label="Zoom out">−</button><span id="count"></span><button id="more" aria-label="Zoom in">+</button><button id="table">Table size</button><button id="band">Narrow gloss</button><button id="reset">Reset view</button><button id="clean">Clean</button><button id="mask">Wear only</button></footer>
+<div id="hint">Drag to tilt · Scroll to zoom · Shift + drag to pan · ← → specimens · Hold Space for clean</div></section>
+<aside><small id="condition"></small><h2 id="name"></h2><p id="desc"></p>
+<div class="row"><label>Seed <input type="number" min="1" max="999999" id="seed"></label><button id="roll">Reroll</button></div>
+<hr><div class="row"><label for="angle">Light position</label><output id="deg"></output></div><input id="angle" type="range" min="-100" max="100" value="10">
+<button id="sweep">Sweep light</button>
+<div class="row"><label for="grain">Linen relief</label><output id="grainVal"></output></div><input id="grain" type="range" min="0" max="200" step="5" value="100">
+<div class="row"><label for="strength">Wear intensity</label><output id="amount"></output></div><input id="strength" type="range" min="0" max="250" value="100">
+<hr><div class="row"><small>Wear layers</small><button id="all" style="padding:4px 9px;font-size:12px">Show all</button></div><div id="layers"></div>
+<p>Light and material study. Final reflections will be tuned in Godot.</p></aside></main>
+<script>
+const $=id=>document.getElementById(id),stage=$('stage'),card=$('card'),W=1080,H=1494;
+const profiles=[
+['Barely handled','Near mint','A few fine marks in the clear finish. Try sweeping the light over the dark frame.',[.16,.06,0,0,0,.05,0,0]],
+['Sleeve rub','Light play','Small clusters of abrasions with an occasional hairline. The ink stays intact.',[.62,.27,0,0,.08,.12,0,0]],
+['Table slide','Moderate play','Several parallel trails of different lengths, with pin dents near the contact point.',[.68,.85,.66,.18,.1,.12,.65,0]],
+['Shuffled edges','Moderate play','Exposed paper at the corners and along the rails. The artwork stays relatively clean.',[.28,.2,.15,0,.85,.19,.22,0]],
+['Thumb polish','Moderate play','Partial fingerprints and patches of polished finish collect along the grip.',[.54,.23,.1,0,.32,.95,.1,0]],
+['Regular play','Moderate play','A mix of shuffling, sliding and handling. Compare against a clean copy at the same angle.',[.76,.65,.48,.15,.59,.52,.32,.1]],
+['Bent corner','Heavy play','Short compression lines radiate from a stressed corner with exposed paper fibres.',[.6,.55,.48,.23,.95,.44,.52,.82]],
+['Grit and scuffs','Heavy play','Abrasions, dragged grit and interrupted scratches across a frequently used face.',[.95,1,.92,.72,.68,.65,.89,.25]],
+['Long campaign','Damaged','A stress test for chipped edges, creases, deep marks and grime together.',[1,.95,.96,1,1,.87,.91,.98]]]
+const names=['Micro-abrasions','Hairlines','Surface scratches','Deep scratches','Edge wear','Fingerprints & grime','Pockmarks','Creases']
+let index=5,seeds=profiles.map((_,i)=>4137+i*793),enabled=names.map(()=>true),zoom=1,x=0,y=0,rx=0,ry=0,drag=null,clean=false,held=false,mask=false,sweeping=false
+function rng(seed){return ()=>{
+ let v=seed=(seed+0x6d2b79f5)|0
+ v=Math.imul(v^(v>>>15),v|1)
+ v^=v+Math.imul(v^(v>>>7),v|61)
+ return ((v^(v>>>14))>>>0)/4294967296
+}}
+function surface(w=W,h=H,el=document.createElement('canvas')){el.width=w;el.height=h;return el.getContext('2d')}
+const base=surface(W,H,$('base')),shine=surface(W,H,$('shine')),gloss=surface(),library=new Map()
+// Shared, lazily drawn specimens. The same shape can be placed repeatedly in different events.
+function stamp(k,id){
+ const key=k*16+id;if(library.has(key))return library.get(key)
+ const r=rng(75901+key*181),c=surface(240,k<4?42:218)
+ c.lineCap='round'
+ if(k<4){
+  const n=k===0?3+Math.floor(r()*9):1
+  for(let j=0;j<n;j++){
+   let y= n===1?21:6+r()*30, bend=r()*6-3, slope=r()*5-2.5, start=r()*50,end=230-r()*42
+   for(let i=0;i<100;i++){
+    const t=i/100,force=Math.sin(t*Math.PI)**.55*(.25+r()*.75)
+    let u=start+(end-start)*t,v=y+bend*Math.sin(t*3.14)+slope*t
+    c.strokeStyle='rgba(255,254,240,'+force+')';c.lineWidth=[.8,1.1,1.75,2.6][k]*(.3+force)
+    c.beginPath();c.moveTo(u,v);c.lineTo(u+2.15,v+r()*.25);c.stroke()
+   }
+  }
+ }else if(k===4){
+  for(let i=0;i<540;i++){
+   let u=r()*240,v=(r()**4)*Math.sin(u/240*Math.PI)**2*65
+   c.fillStyle='rgba(255,242,215,'+(.1+.8*r())+')'
+   c.fillRect(u,v,1+r()*9,1+r()*3)
+  }
+ }else if(k===5){
+  const g=c.createRadialGradient(120,108,8,120,108,107)
+  g.addColorStop(0,'#fff4');g.addColorStop(1,'#fff0');c.fillStyle=g;c.fillRect(0,0,240,218)
+  for(let j=2;j<23;j++){
+   c.strokeStyle='rgba(255,255,255,'+(.07+r()*.38)+')';c.lineWidth=1+r()*1.6;c.beginPath()
+   const a=r()*6;c.ellipse(120+Math.sin(j*.3)*4,108,j*3.44,j*4.4,.1,a,a+2+r()*4);c.stroke()
+  }
+ }else if(k===6){
+  for(let i=0,n=2+r()*16;i<n;i++){
+   const u=20+r()*200,v=20+r()*178,s=1+r()*6
+   const g=c.createRadialGradient(u,v,0,u,v,s)
+   g.addColorStop(0,'#3a2819aa');g.addColorStop(.65,'#46383344');g.addColorStop(.8,'#ffedc6c0');g.addColorStop(1,'#fff0')
+   c.fillStyle=g;c.fillRect(u-s,v-s,2*s,2*s)
+  }
+ }else{
+  for(let j=0;j<4;j++){
+   const path=new Path2D();let y=85+r()*45
+   path.moveTo(0,y);for(let i=1;i<24;i++){y+=r()*5-2.5;path.lineTo(i*10,y)}
+   c.strokeStyle='#41281344';c.lineWidth=2+r()*4;c.stroke(path)
+   c.translate(0,-2);c.strokeStyle='#fff4ca99';c.lineWidth=1.8;c.stroke(path)
+  }
+ }
+ library.set(key,c.canvas);return c.canvas
+}
+function draw(c,img,u,v,a,w,h,opacity){
+ c.save();c.translate(u,v);c.rotate(a);c.globalAlpha=Math.min(1,opacity);c.drawImage(img,-w/2,-h/2,w,h);c.restore()
+}
+function generate(){
+ base.clearRect(0,0,W,H);gloss.clearRect(0,0,W,H)
+ let seed=seeds[index],level=profiles[index][3],gain=+$('strength').value/100
+ const common=rng(seed),dir=common()*Math.PI,corner=Math.floor(common()*4),grip=common()<.5
+ const corners=[[18,18],[W-18,18],[W-18,H-18],[18,H-18]]
+ for(let k=0;k<8;k++){
+  if(!enabled[k]||!level[k]||!gain)continue
+  const r=rng(seed+3907*(k+1)),f=level[k],n=Math.floor(f*[19,12,6,2,80,5,5,3][k]*(.5+r())+r())
+  for(let i=0;i<n;i++){
+   const event=rng(seed+331*(i+1)),u=W*(.1+.8*event()),v=H*(.08+.84*event())
+   const a=(index===2||event()<.5?dir:event()*Math.PI)+(event()-.5)*.48
+   let s=stamp(k,Math.floor(r()*16)),alpha=gain*(.4+r()*.6)*(.45+.55*f)
+   if(k<4){
+    let count=k===0?1:1+Math.floor(r()*[0,4,2,1][k])
+    for(let j=0;j<count;j++){
+     let w=[28,50,55,48][k]+r()*[115,205,300,220][k],h=[17,27,30,38][k]*(.48+r()*.69)
+     let px=u+30*r(),py=v+50*r(),rot=a+.1*r()
+     draw(gloss,s,px,py,rot,w,h,alpha)
+     if(k>0)draw(base,s,px,py,rot,w,h,alpha*[0,.05,.22,.65][k])
+    }
+   }else if(k===4){
+    const side=r()<.53?corner:Math.floor(r()*4),len=side%2?H:W
+    const [ox,oy]=[[0,0],[W,0],[W,H],[0,H]][side],t=side*Math.PI/2
+    const offset=r()<.64?25+len*.18*r()**2:r()*len,depth=12+f*r()*62
+    draw(base,s,ox+Math.cos(t)*offset-Math.sin(t)*depth/2,oy+Math.sin(t)*offset+Math.cos(t)*depth/2,t,38+105*r(),depth,alpha)
+   }else if(k===5){
+    const px=grip?42+r()*230:W-42-r()*230,py=H*(.44+r()*.5),rot=(r()-.5)*1.7
+    draw(gloss,s,px,py,rot,252,310,.82*alpha)
+    base.globalCompositeOperation='destination-over';draw(base,s,px,py,rot,252,310,.14*alpha);base.globalCompositeOperation='source-over'
+    const dirt=base.createRadialGradient(px,py,10,px,py,150)
+    dirt.addColorStop(0,'rgba(66,39,9,'+Math.min(.46,.21*alpha)+')');dirt.addColorStop(1,'#54311900')
+    base.fillStyle=dirt;base.fillRect(px-150,py-150,300,300)
+   }else if(k===6){
+    let size=60+r()*150;draw(base,s,u,v,a,size,size,.73*alpha);draw(gloss,s,u,v,a,size,size,.67*alpha)
+   }else{
+    const [cx,cy]=corners[corner],sx=cx<W/2?1:-1,sy=cy<H/2?1:-1,d=40+120*r()
+    draw(base,s,cx+sx*d,cy+sy*d,-sx*sy*(.5+.53*r()),d*4,165,alpha)
+   }
+  }
+ }
+ render()
+}
+// Match godot/linen_stock.gd's repeating normal tile. Keep it separate from damage.
+const linen=surface(648,896,$('linen')),tile=surface(128,128),pixels=tile.createImageData(128,128)
+const slopes=new Float32Array(128*128*2)
+for(let j=0;j<128;j++)for(let i=0;i<128;i++){
+ const u=Math.PI*2*i/128,v=Math.PI*2*j/128
+ const warp=u*16+.33*Math.sin(v*3+Math.sin(u*5)),weft=v*16+.28*Math.sin(u*4+Math.cos(v*3))
+ const over=.5+.38*Math.cos(warp*.5)*Math.cos(weft*.5)
+ const a=Math.sin(warp)*over,b=Math.sin(weft)*(1-over),n=Math.hypot(a,b,1),k=2*(j*128+i)
+ slopes[k]=a/n;slopes[k+1]=b/n
+}
+function shadeLinen(pos,mid,band){
+ const strength=+$('grain').value/100
+ $('grainVal').textContent=strength.toFixed(2)+'×'
+ // Same 7 repeats and minification fade as stock_print.gdshaderinc.
+ const d=112/(Math.max(1,card.offsetHeight)*zoom*devicePixelRatio*Math.cos(Math.max(Math.abs(rx),Math.abs(ry))*Math.PI/180))
+ const q=clamp((d-.31)/.26,0,1),relief=.043*strength*(1-q*q*(3-2*q))
+ linen.canvas.style.opacity=relief?1:0
+ if(!relief)return
+ const lx=Math.sin(pos*1.35-.65-ry*Math.PI/180),ly=Math.sin(-.7+rx*Math.PI/180)
+ const data=pixels.data
+ for(let i=0;i<data.length;i+=4){
+  const a=slopes[i/2],b=slopes[i/2+1]
+  const gray=127.5+relief*640*(a*lx+b*ly)
+  data[i]=data[i+1]=data[i+2]=gray;data[i+3]=255
+ }
+ tile.putImageData(pixels,0,0)
+ linen.globalCompositeOperation='source-over'
+ linen.fillStyle=linen.createPattern(tile.canvas,'repeat');linen.fillRect(0,0,648,896)
+ // More visible within the reflection, with a faint diffuse response elsewhere.
+ const m=mid*648/W,h=band*648/W
+ const l=linen.createLinearGradient(m-h,448-h*.35,m+h,448+h*.35)
+ for(const [p,b] of [[0,.38],[.5,1],[1,.38]])l.addColorStop(p,'rgba(255,255,255,'+b+')')
+ linen.globalCompositeOperation='destination-in';linen.fillStyle=l;linen.fillRect(0,0,648,896)
+}
+function render(){
+ card.style.transform='translate('+x+'px,'+y+'px) scale('+zoom+') rotateX('+rx+'deg) rotateY('+ry+'deg)'
+ $('count').textContent=Math.round(100*zoom)+'%'
+ let pos=+$('angle').value/100
+ $('deg').textContent=Math.round(pos*90)+'°'
+ $('amount').textContent=$('strength').value+'%'
+ const bare=held||clean
+ card.classList.toggle('clean',bare);card.classList.toggle('mask',mask&&!bare)
+ $('badge').hidden=!bare&&!mask;$('badge').textContent=bare?'Clean print':'Wear only'
+ shine.clearRect(0,0,W,H);shine.globalCompositeOperation='source-over'
+ if(mask&&!bare){shine.drawImage(gloss.canvas,0,0);return}
+ let mid=W*(.5+.88*pos+.031*ry+.012*rx),band=W*($('band').classList.contains('on')?1.65:.30)
+ shadeLinen(pos,mid,band)
+ const light=shine.createLinearGradient(mid-band,H*.5-band*.35,mid+band,H*.5+band*.35)
+ for(let [p,b] of [[0,0],[.24,.13],[.46,.91],[.54,1],[.73,.19],[1,0]])light.addColorStop(p,'rgba(255,247,222,'+b+')')
+ if(!bare){
+  shine.drawImage(gloss.canvas,0,0)
+  shine.globalCompositeOperation='source-in';shine.fillStyle=light;shine.fillRect(0,0,W,H)
+ }
+ shine.globalCompositeOperation='source-over';shine.globalAlpha=.135;shine.fillStyle=light;shine.fillRect(0,0,W,H);shine.globalAlpha=1
+}
+const nav=document.querySelector('nav')
+profiles.forEach(([title,grade],i)=>{
+ const b=document.createElement('button');b.innerHTML='<i>0'+(i+1)+'</i><span>'+title+'<em>'+grade+'</em></span>';b.onclick=()=>choose(i);nav.append(b)
+})
+names.forEach((name,k)=>{
+ const row=document.createElement('div');row.className='row';row.innerHTML='<label><input type="checkbox" checked>'+name+'</label><button>Solo</button>'
+ row.querySelector('input').onchange=e=>{enabled[k]=e.target.checked;generate()}
+ row.querySelector('button').onclick=()=>{enabled=names.map((_,i)=>i===k);sync()}
+ $('layers').append(row)
+})
+function sync(){document.querySelectorAll('#layers input').forEach((el,i)=>el.checked=enabled[i]);generate()}
+$('all').onclick=()=>{enabled.fill(true);sync()}
+function choose(i){
+ index=(i+profiles.length)%profiles.length
+ const [title,grade,desc]=profiles[index]
+ $('condition').textContent=grade;$('name').textContent=title;$('desc').textContent=desc;$('seed').value=seeds[index]
+ Array.from(nav.children).forEach((b,j)=>b.classList.toggle('active',j===index))
+ nav.children[index].scrollIntoView({block:'nearest',inline:'nearest'})
+ generate()
+}
+$('roll').onclick=()=>{seeds[index]=1+Math.floor(Math.random()*999999);choose(index)}
+$('seed').onchange=e=>{seeds[index]=Math.max(1,Math.min(999999,Math.round(+e.target.value)));choose(index)}
+$('art').onchange=()=>{$('print').src='../godot/art/map/'+$('art').value}
+$('print').onerror=()=>{$('hint').textContent='Print unavailable. Open this page from the Oasis tools directory.'}
+$('art').onchange()
+function fit(){card.style.width=Math.min(stage.clientWidth*.84,stage.clientHeight*.87*W/H)+'px';render()}
+new ResizeObserver(fit).observe(stage)
+const clamp=(a,b,c)=>Math.max(b,Math.min(c,a))
+function magnify(next,px=0,py=0){
+ next=clamp(next,.2,5);x=px-(px-x)*next/zoom;y=py-(py-y)*next/zoom;zoom=next;render()
+}
+$('more').onclick=()=>magnify(zoom*1.3);$('less').onclick=()=>magnify(zoom/1.3)
+$('reset').onclick=()=>{zoom=1;x=y=rx=ry=0;$('angle').value=10;stop();render()}
+$('table').onclick=()=>{x=y=rx=ry=0;zoom=185/card.offsetHeight;render()}
+$('band').onclick=()=>{$('band').classList.toggle('on');$('band').textContent=$('band').classList.contains('on')?'Broad gloss':'Narrow gloss';render()}
+$('mask').onclick=()=>{mask=!mask;$('mask').classList.toggle('on',mask);render()}
+$('clean').onclick=()=>{clean=!clean;$('clean').classList.toggle('on',clean);render()}
+$('angle').oninput=()=>{stop();render()};$('strength').oninput=generate
+$('grain').oninput=render
+function stop(){sweeping=false;$('sweep').textContent='Sweep light';cancelAnimationFrame(anim)}
+let anim
+$('sweep').onclick=()=>{
+ if(sweeping){stop();return}
+ sweeping=true;$('sweep').textContent='Pause light'
+ const start=performance.now(),a=Math.asin(+$('angle').value/100)
+ function tick(t){$('angle').value=100*Math.sin(a+(t-start)*.00085);render();anim=requestAnimationFrame(tick)}
+ anim=requestAnimationFrame(tick)
+}
+stage.onwheel=e=>{e.preventDefault();let b=stage.getBoundingClientRect();magnify(zoom*Math.exp(-clamp(e.deltaY,-125,125)*.0017),e.clientX-b.x-b.width/2,e.clientY-b.y-b.height/2)}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,rx,ry,x,y,e.shiftKey||e.button===1||e.pointerType==='touch'&&zoom>1]}
+stage.onlostpointercapture=()=>drag=null
+stage.onpointermove=e=>{
+ if(!drag)return
+ let dx=e.clientX-drag[0],dy=e.clientY-drag[1]
+ if(drag[6]){x=drag[4]+dx;y=drag[5]+dy}else{ry=clamp(drag[3]+dx*.16,-55,55);rx=clamp(drag[2]-dy*.16,-55,55)}
+ render()
+}
+stage.ondblclick=()=>$('reset').click()
+window.onkeydown=e=>{
+ if(e.target.matches('input,select'))return
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();choose(index+(e.key==='ArrowLeft'?-1:1))}
+ if(e.code==='Space'){e.preventDefault();held=true;render()}
+}
+window.onkeyup=e=>{if(e.code==='Space'){held=false;render()}}
+window.onblur=()=>{held=false;render()}
+choose(index);fit()
+</script></html>

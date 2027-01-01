@@ -8,6 +8,33 @@ var waiting := false
 var started := 0
 var build := "editor"
 
+const Presets = preload("res://map/tabletop_defaults.gd")
+
+# Only the explicit F6 action supplies slider values here. Never parse or
+# apply user-authored feedback, archived reports, or bridge responses.
+func save_tab(tab: String, values: Dictionary) -> bool:
+	var path := repo.path_join("godot").path_join(Presets.FILE)
+	var disk := Presets.read(path)
+	if not disk.has(tab) or not Presets.tabs.has(tab): return false
+	if disk[tab].size() != values.size() or values.is_empty(): return false
+	for key in values:
+		if not disk[tab].has(key) or not Presets.tabs[tab].has(key): return false
+		if not (values[key] is float or values[key] is int) or not is_finite(values[key]): return false
+	if disk[tab] != values:
+		var original := disk.duplicate(true)
+		disk[tab] = values
+		var tmp := path + "." + str(OS.get_process_id()) + ".tmp"
+		var file := FileAccess.open(tmp,FileAccess.WRITE)
+		if not file: return false
+		file.store_string(JSON.stringify(disk,"  ",false) + "\n")
+		file.close()
+		if Presets.read(tmp) != disk or Presets.read(path) != original or DirAccess.rename_absolute(tmp,path) != OK:
+			DirAccess.remove_absolute(tmp)
+			return false
+		if Presets.read(path) != disk: return false
+	Presets.tabs[tab].merge(values,true)
+	return true
+
 func _init(root := ""):
 	repo = root
 	if repo.is_empty():

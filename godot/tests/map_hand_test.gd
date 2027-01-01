@@ -49,6 +49,38 @@ func _run() -> void:
 	screen = app.map_screen
 	screen.pending_ai = true
 	await create_timer(0.5).timeout
+	var tuning = screen.hover_preview.tuning
+	var motion = preload("res://game_motion.gd")
+	var animated: bool = not motion.skip_visuals()
+	motion.preview.animations = false
+	tuning._sliders.board_scale.value = 100.
+	tuning._sliders.side_inset.value = 0.
+	tuning._apply_camera()
+	await process_frame
+	var full_width: float = screen.tabletop.card_size.x
+	var full_span: float = screen.tabletop.span.x
+	tuning._sliders.board_scale.value = 85.
+	tuning._sliders.side_inset.value = 2.5
+	tuning._apply_camera()
+	await process_frame
+	check(absf(screen.tabletop.card_size.x/full_width-.85)<.001,"Camera pulls back without resizing stock")
+	check(absf(screen.tabletop.span.x/full_span-.95)<.001,"Equal side insets preserve the centered map")
+	for entry in screen.hand_meshes[0]:
+		check(visible_point(entry.mesh) != Vector2.ZERO,"Pulled-back hand remains pickable")
+	tuning._sliders.board_scale.value = tuning.CAMERA.board_scale
+	tuning._sliders.side_inset.value = tuning.CAMERA.side_inset
+	for facing in [0,100,65]:
+		tuning._sliders.hand_face.value = facing
+		tuning._apply_camera()
+		await process_frame
+		var cam: Camera3D = screen.table.cam
+		for entry in screen.hand_meshes[0]:
+			var normal: Vector3 = entry.mesh.global_basis.y.normalized()
+			check(is_equal_approx(normal.angle_to(Vector3.UP),Vector3.UP.angle_to(cam.global_basis.z)*facing*0.01),"Fan faces camera by the requested fraction")
+			check(visible_point(entry.mesh) != Vector2.ZERO,"Tilted hand remains pickable")
+	tuning._sliders.hand_face.value = tuning.CAMERA.hand_face
+	tuning._apply_camera()
+	motion.preview.animations = animated
 	var hand: Array = screen.hand_meshes[0]
 	var poses := []
 	for entry in hand:
@@ -74,7 +106,7 @@ func _run() -> void:
 		check(screen._front_card(screen.pointer).card == hand[index].mesh, "Switching order keeps the intended slot")
 		for i in hand.size():
 			var pose: Transform3D = hand[i].mesh.global_transform
-			check(is_equal_approx(pose.origin.y, poses[i].origin.y) and pose.basis.is_equal_approx(poses[i].basis), "Each order keeps its original layer during the spread")
+			check(absf(pose.basis.y.dot(pose.origin - poses[i].origin)) < 0.0001 and pose.basis.is_equal_approx(poses[i].basis), "Each order keeps its original layer during the spread")
 	mouse(Vector2(96,340), false, true)
 	await create_timer(0.8).timeout
 	for i in hand.size():
@@ -84,7 +116,13 @@ func _run() -> void:
 	var slots: int = state.board.stacks[0].size()
 	var orders: Dictionary = state.players[0].orders.duplicate()
 	for attempt in ["invalid", "escape", "fast", "valid"]:
-		Feel.values.return_ms = {"escape":600.0, "fast":100.0}.get(attempt, Feel.MOTION.return_ms)
+		tuning._sliders.order_cancel_ms.value = {"escape":600.0, "fast":100.0}.get(attempt, Feel.MOTION.order_cancel_ms)
+		if attempt == "valid":
+			tuning._sliders.order_distance_ms.value = 0
+			tuning._sliders.order_flight_ms.value = 640
+			tuning._sliders.order_flip_delay_ms.value = 160
+			tuning._sliders.order_flip_ms.value = 260
+			tuning._sliders.order_reflow_ms.value = 180
 		var start := visible_point(card)
 		var end: Vector2 = screen.field_cards[0].rect.get_center() if attempt == "valid" else Vector2(96, 340)
 		mouse(start, false, true)
@@ -102,15 +140,23 @@ func _run() -> void:
 			escape.pressed = true
 			root.push_input(escape, true)
 		mouse(end, false)
+		if attempt == "valid":
+			await create_timer(0.09).timeout
+			check(card.global_basis.y.y > 0,"Order stays face up until flip start")
+			await create_timer(0.39).timeout
+			check(screen.placing_order and card.global_basis.y.y < 0,"Order finishes turning before flight ends")
+			await create_timer(0.23).timeout
+			check(not screen.placing_order and screen.resolving_motion,"Hand closes after landing")
 		if attempt != "valid":
 			var neighbor: MeshInstance3D = hand[1].mesh
 			var retracted: Vector2 = screen.table.cam.unproject_position(neighbor.global_position)
-			var midpoint: float = Feel.values.return_ms * 0.0005
+			var midpoint: float = Feel.values.order_cancel_ms * 0.0005
 			await create_timer(midpoint).timeout
 			var rising: Vector2 = screen.table.cam.unproject_position(neighbor.global_position)
 			check(screen.has_meta("returning_hand") and card.has_meta("returning_to_slot"), "Return still in flight")
 			check(rising.y < retracted.y - 1.0, "Hand rises while the dragged order is in flight")
-			check(rising.x > hand[1].rect.get_center().x + hand[1].rect.size.x * 0.4, "Neighbor leaves an open landing slot")
+			var home_x: float = hand[1].rect.get_center().x
+			check(home_x < rising.x and rising.x < retracted.x - 1.0, "Neighbor closes the slot gradually as the hand rises")
 			screen._choose_order(hand[1].action, 1)
 			check(screen.choice.is_empty(), "Cannot restart selection mid-return")
 		await create_timer(1.2).timeout

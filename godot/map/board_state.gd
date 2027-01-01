@@ -16,6 +16,10 @@ func _init(rosters: Array) -> void:
 func location_of(unit: Dictionary) -> int:
 	return unit.at
 
+# The river blocks direct deployment, not movement or control.
+func can_deploy(location: int) -> bool:
+	return location >= 0 and location < fields.size() and fields[location].name != "Namak River"
+
 func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	next_id += 1
 	var unit := {"id": next_id, "name": name, "at": at, "gear": ""}
@@ -23,12 +27,16 @@ func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	return unit
 
 func at(seat: int, location: int) -> Array:
-	return players[seat].units.filter(func(unit): return location_of(unit) == location)
+	var found := []
+	for unit in players[seat].units:
+		if location_of(unit) == location: found.append(unit)
+	return found
 
 func control(location: int) -> int:
 	if location >= 3: return Config.BASES.find(location)
 	for seat in 2:
-		if not at(seat, location).is_empty(): return seat
+		for unit in players[seat].units:
+			if location_of(unit) == location: return seat
 	return -1
 
 func location_name(location: int) -> String:

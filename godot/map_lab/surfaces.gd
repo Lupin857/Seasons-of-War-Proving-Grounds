@@ -2,7 +2,7 @@ extends RefCounted
 
 # Remember paths, leaving the dropped files untouched.
 const SETTINGS := "user://map_lab_surfaces.cfg"
-var paper: Texture2D = preload("res://art/map/table/parchment.png")
+var paper: Texture2D = preload("res://art/map/table/parchment-warm.png")
 var wood: Texture2D = preload("res://art/map/table/walnut.png")
 var cloth: Texture2D = preload("res://art/map/table/blue-mat.png")
 var rival_cloth: Texture2D = preload("res://art/map/table/red-mat.png")
@@ -33,7 +33,7 @@ func _read(path: String) -> String:
 	if ratio >= 3.0:
 		var center := source.get_pixel(source.get_width() / 2, source.get_height() / 2)
 		key = "rival_cloth" if center.r > center.b else "cloth"
-	elif ratio >= 1.65 and ratio <= 1.95: key = "paper"
+	elif ratio >= 1.45 and ratio <= 1.95: key = "paper"
 	elif absf(ratio - 1.0) < 0.1: key = "wood"
 	else: return ""
 	source.generate_mipmaps()

@@ -51,19 +51,6 @@ func _run() -> void:
 	var tray: Node3D = model.make(width, depth)
 	screen.board.root.add_child(tray)
 	tray.global_position = center
-	var shadow := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(width, depth) + Vector2.ONE * 1.6
-	shadow.mesh = plane
-	shadow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://map/tray_contact.gdshader")
-	material.set_shader_parameter("span", Vector2(width, depth))
-	var ray: Vector3 = -screen.table.sun.global_basis.z
-	material.set_shader_parameter("light_dir", Vector2(ray.x,ray.z)/maxf(0.25,-ray.y))
-	shadow.material_override = material
-	tray.add_child(shadow)
-	shadow.position.y = Layout.PAPER_Y + 0.006 - center.y
 	await _capture("Oasis-brass-tray")
 	cam.global_position = center + Vector3(1.4, 6.7, 7.7) * width / 10.0
 	cam.look_at(center + Vector3(0, 0, 0.38), Vector3.UP)

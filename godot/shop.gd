@@ -836,15 +836,21 @@ func _match_setup(startup: = false) -> void :
 	for text in ["Novice", "Short-sighted hasty", "Short-sighted", "Glimpses ahead", "Quick", "Thinks", "Thinks harder", "Thinks deeply", "Thinks deepest"]:
 		strength.add_item(text)
 	content.add_child(strength)
+	var map_strength := OptionButton.new()
+	for level in MapScreen.Rival.LEVELS: map_strength.add_item(level.capitalize())
+	map_strength.select(MapScreen.Rival.LEVELS.find("hard"))
+	map_strength.hide()
+	content.add_child(map_strength)
 	mode.item_selected.connect( func(index):
 		battle_miracles.visible = index == 1
 		map_target.visible = index == 3
 		match_length.visible = index < 2
 		refill.visible = index != 3
 		opponent.visible = index != 3
-		strength_label.visible = index != 3 and opponent.selected == 0
-		strength.visible = strength_label.visible)
-	for selector in [mode, match_length, map_target, opponent, strength]:
+		strength_label.visible = index == 3 or opponent.selected == 0
+		strength.visible = index != 3 and opponent.selected == 0
+		map_strength.visible = index == 3)
+	for selector in [mode, match_length, map_target, opponent, strength, map_strength]:
 		selector.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		HudStyle.apply(selector, "secondary", hud.size.x <= 640)
 	var selected_strength: = strength_ids.find(rules.g.get("rival_strength", "f100"))
@@ -854,7 +860,7 @@ func _match_setup(startup: = false) -> void :
 		strength.visible = index == 0)
 	var start: = _button(content, "Start match" if startup else "Start new match", func():
 		if mode.selected == 3:
-			_start_map(map_target.get_selected_id(), startup)
+			_start_map(map_target.get_selected_id(), startup, null, MapScreen.Rival.LEVELS[map_strength.selected])
 			return
 		raid = mode.selected == 2
 		miracles = mode.selected == 1
@@ -991,12 +997,13 @@ func _input(event: InputEvent) -> void :
 		_close()
 		get_viewport().set_input_as_handled()
 
-func _start_map(target: int, return_to_picker: = false, position_rules = null) -> void :
+func _start_map(target: int, return_to_picker: = false, position_rules = null, level := "hard") -> void :
 	choosing_mode = false
 	_close()
 	hud.hide()
 	table.set_map_view(true)
 	var map: = MapScreen.new()
+	map.ai = MapScreen.Rival.new(level)
 	if return_to_picker: map.exit_label = "Return to mode selection"
 	map_screen = map
 	var layer: = CanvasLayer.new()

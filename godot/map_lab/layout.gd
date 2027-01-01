@@ -5,11 +5,18 @@ const Stock = preload("res://card_stock.gd")
 const TileStock = preload("res://map/tile_stock.gd")
 const SIZE := Vector2(1600, 900)
 const CARD_RATIO := Stock.Shape.PRINT_RATIO
+# World units are authoritative for physical cards. UNIT below is only
+# the footprint used by the authored layout and UI spacing.
+const WORLD_CARD := Vector2(1.162, 1.162 / CARD_RATIO)
 const UNIT := Vector2(158.0 * CARD_RATIO, 158.0)
 const FIELD := Vector2(UNIT.x * 2.0, UNIT.y)
 const HAND_SCALE := 1.54
 const SUPPORT_GAP := 12.0
-const MAT := Vector2(744, UNIT.y + 16)
+const MAT := Vector2(1380, UNIT.y + 32)
+const GEAR_X := 501.0
+const SUPPORT_X := 875.0
+const BASE_ORDER_X := 1255.0
+const BOWL_X := 1399.0
 const FIELD_Y := 439.0
 const ARMY_OFFSET := 152.0
 const PAPER_Y := 0.025
@@ -38,10 +45,10 @@ static func location(index: int) -> Rect2:
 	return rect(base(index - 3), MAT)
 
 static func pile(seat: int, fresh: bool) -> Vector2:
-	return Vector2(295 if fresh else 158, base(seat).y if seat == 0 else 143)
+	return Vector2(373 if fresh else 223, base(seat).y)
 
 static func support(seat: int, index: int, count: int) -> Vector2:
-	return base(seat) + Vector2((UNIT.x + SUPPORT_GAP) * (index - (count - 1) * 0.5), 0)
+	return Vector2(SUPPORT_X + (UNIT.x + SUPPORT_GAP) * (index - (count - 1) * 0.5), base(seat).y)
 
 static func army(seat: int, site: int, index: int, count: int) -> Vector2:
 	var delta := index - (count - 1) * 0.5
@@ -49,22 +56,23 @@ static func army(seat: int, site: int, index: int, count: int) -> Vector2:
 	var step := minf(84.0, 144.0 / maxi(count - 1, 1))
 	return field(site) + Vector2(delta * step - 22, (ARMY_OFFSET if seat == 0 else -ARMY_OFFSET))
 
-# Depth counts down from the exposed order. Keep its inner corner on the
-# battlefield while spreading the older cards into the open lane beside it.
-static func stack(site: int, depth: int, corner := 1, lane := 1) -> Vector2:
-	var below := maxi(0, depth)
+# Stack indices count up from the first order. Later orders fan outward
+# without changing the corner, position or angle of any earlier print.
+static func stack(site: int, index: int, corner := 1, lane := 1) -> Vector2:
 	if site < 3:
-		return field(site) + Vector2(146 + 6.4 * below, 25 * corner + 14 * lane * below)
-	# Four orders fit between the fresh pile and five supports. Mirror the
+		return field(site) + Vector2(146 + 6.4 * index, 25 * corner + 14 * lane * index)
+	# Four orders fit between the support row and Water bowl. Mirror the
 	# vertical spread so the outermost card stays clear of each screen edge.
 	var side := 1 if site == 3 else -1
-	return Vector2(location(site).position.x - 7, base(site - 3).y + side * (6 - 15 * below))
+	return Vector2(BASE_ORDER_X, base(site - 3).y + side * (7 * index - 12))
 
-static func stack_angle(site: int, depth: int, corner := 1) -> float:
-	var below := maxi(0, depth)
-	if site < 3: return deg_to_rad(corner * (-11.0 + 2.7 * below))
-	return deg_to_rad((1 if site == 3 else -1) * (-4.5 + 3.0 * below))
+static func stack_angle(site: int, index: int, corner := 1) -> float:
+	if site < 3: return deg_to_rad(corner * (-11.0 + 2.7 * index))
+	return deg_to_rad((1 if site == 3 else -1) * (4.5 - 3.0 * index))
 
 # Anchor the local fan to the window edge, independent of the paper's crop.
+static func hand_offset(camera: Dictionary, key: String, height: float) -> float:
+	return height * float(camera.get(key, 0.0)) * 0.01
+
 static func hand_center(viewport: Vector2, card_height: float) -> Vector2:
-	return Vector2(viewport.x * 0.5, viewport.y - card_height * 0.60)
+	return Vector2(viewport.x * 0.5, viewport.y - card_height * 0.67)

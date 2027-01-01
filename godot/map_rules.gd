@@ -13,14 +13,18 @@ const State = preload("res://map/game_state.gd")
 const CAP = Config.CAP
 const BASES = Config.BASES
 const ACTIONS = Config.ACTIONS
+const COPIES_PER_ACTION = Config.COPIES_PER_ACTION
 const ORDERS_PER_ROUND = Config.ORDERS_PER_ROUND
 const SEATS = Config.SEATS
 
 var state: State
 
-func _init(goal := 10, seed_value := 0, opening_draft := true):
+func _init(goal := 10, seed_value := 0, opening_draft := true, simulation_state: State = null):
+	if simulation_state != null:
+		state = simulation_state
+		return
 	state = State.new(goal, seed_value)
-	Catalog.load_cards(state)
+	Catalog.load_cards(state, opening_draft)
 	for player in state.players:
 		player.water = 2
 	if opening_draft:
@@ -35,11 +39,22 @@ func _init(goal := 10, seed_value := 0, opening_draft := true):
 func pick_draft(seat: int, index: int) -> bool:
 	if state.phase != "draft" or seat != state.active: return false
 	if index < 0 or index >= state.draft.size(): return false
-	# A free starting unit is not a purchase. No Shop effects fire.
-	state.board.add_unit(seat, state.draft.pop_at(index), BASES[seat])
-	state.active = 1 - seat
-	if state.draft.is_empty(): Rounds.begin_round(state)
+	# Reuse the private bonus offer / deployment UI without opening ordinary shopping.
+	state.order = {"action":"Draft", "seat":seat, "at":BASES[seat]}
+	state.phase = "shop"
+	state.market.draws = State.Market.DRAW_COUNT
+	Shop.draft(state, state.draft.pop_at(index))
+	_resume_draft()
 	return true
+
+func _resume_draft() -> void:
+	if state.order.get("action") != "Draft": return
+	if not state.deployment.is_empty() or not state.market.fence_offers.is_empty(): return
+	state.market.close(state.cards)
+	state.order.clear()
+	state.phase = "draft"
+	state.active = 1 - state.active
+	if state.draft.is_empty(): Rounds.begin_round(state)
 
 func add_unit(seat: int, name: String, at: int) -> Dictionary:
 	return state.board.add_unit(seat, name, at)
@@ -65,8 +80,14 @@ func strength(unit: Dictionary) -> int:
 func recovering(seat: int) -> Array:
 	return Rounds.recovering(state, seat)
 
-func next_round(keep: Array = []) -> bool:
-	return Rounds.next_round(state, keep)
+func first_chooser() -> int:
+	return Rounds.first_chooser(state)
+
+func automatic_starter() -> int:
+	return Rounds.automatic_starter(state)
+
+func next_round(keep: Array = [], chooser: int = -1, starter: int = -1) -> bool:
+	return Rounds.next_round(state, keep, chooser, starter)
 
 func can_reorder_supports(seat: int) -> bool:
 	return seat == state.active and state.phase in ["planning", "resolve", "shop"] and state.players[seat].support.size() > 1
@@ -87,6 +108,7 @@ func draw_units(seat: int, cost: int) -> bool:
 func skip_fence() -> bool:
 	if state.phase != "shop" or state.market.fence_offers.is_empty(): return false
 	state.market.finish_fence(state.cards)
+	_resume_draft()
 	return true
 
 func shop_offers() -> Array:
@@ -99,7 +121,9 @@ func can_start_purchase(seat: int, index: int) -> bool:
 	return Shop.can_start_purchase(state, seat, index)
 
 func buy(index: int, replace_id := -1) -> bool:
-	return Shop.buy(state, index, replace_id)
+	if not Shop.buy(state, index, replace_id): return false
+	_resume_draft()
+	return true
 
 func deploy_pipewalker(location: int) -> bool:
 	if state.phase != "shop" or state.deployment.is_empty(): return false
@@ -107,10 +131,17 @@ func deploy_pipewalker(location: int) -> bool:
 		if location not in state.deployment.options or control(location) >= 0: return false
 		state.deployment.unit.at = location
 	state.deployment.clear()
+	_resume_draft()
 	return true
 
 func sale_cost(unit_id: int) -> int:
 	return Shop.sale_cost(state, unit_id)
+
+func can_sell_support(index: int, title: String) -> bool:
+	return Shop.can_sell_support(state,index,title)
+
+func sell_support(index: int, title: String) -> bool:
+	return Shop.sell_support(state,index,title)
 
 func sell(unit_id: int, deck_cost := -1) -> bool:
 	return Shop.sell(state, unit_id, sale_cost(unit_id) if deck_cost == -1 else deck_cost)
@@ -133,8 +164,8 @@ func produce_shift(unit_id: int, destination: int) -> bool:
 func battle_bonuses(seat: int) -> Dictionary:
 	return Combat.battle_bonuses(state, seat)
 
-func enter_battle(formations: Array) -> Dictionary:
-	return Combat.enter_battle(state, formations)
+func enter_battle(formations: Array, capture_frames := true) -> Dictionary:
+	return Combat.enter_battle(state, formations, capture_frames)
 
 func finish_battle(result: Dictionary) -> void:
 	Combat.finish_battle(state, result)
@@ -152,4 +183,4 @@ func reveal(location: int) -> bool:
 	return Orders.reveal(state, location)
 
 func finish_order() -> void:
-	Orders.finish_order(state)
+	if state.order.get("action") != "Draft": Orders.finish_order(state)

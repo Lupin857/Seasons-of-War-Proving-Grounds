@@ -89,7 +89,7 @@ func test_round() -> void:
 	check(game.reveal(Rules.BASES[1]), "Resolve the final Produce")
 	check(s.players[1].sh == 0, "Bathhouse only grants battle shields")
 	check(s.phase == "score" and s.scores == [int(s.board.fields[0].vp), 0], "Only held fields score")
-	check(game.next_round() and s.first == 1 and s.active == 1, "Initiative alternates")
+	check(game.first_chooser() == 1 and game.next_round([], 1, 0) and s.active == 0, "Trailing rival may give initiative back")
 	check(s.players[0].water == 2 and s.players[1].water == 3, "Only produced water carries forward with starting reserves")
 
 func test_full_match(seed_value: int) -> void:
@@ -110,6 +110,6 @@ func test_full_match(seed_value: int) -> void:
 					check(battles > 0, "This fixture exercises combat")
 					return
 				var keep := game.strongest(game.recovering(0)).map(func(u): return u.id)
-				if not game.next_round(keep): break
+				if not game.next_round(keep, game.first_chooser(), ai.choose_starter(game)): break
 			_: ai.resolve(game)
 	check(false, "Seed %d failed to finish in phase %s" % [seed_value, s.phase])

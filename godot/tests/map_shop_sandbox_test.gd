@@ -51,8 +51,8 @@ func run() -> void:
 	lab.restore(s)
 	check(not lab.active() and s.rules == original and s.rules.state.players == snapshot, "Restores original match")
 	lab.start(s,0)
-	await create_timer(0.8).timeout
-	await s._finish_order()
+	await create_timer(1.1).timeout
+	await s.merchant.finish(s)
 	check(s.rules == original and not lab.active() and s.rules.state.phase == "planning", "Bell returns to original planning")
 	if failures == 0: print("PASS: sandbox stages, shop purchase, replay, refill and return")
 	quit(failures)

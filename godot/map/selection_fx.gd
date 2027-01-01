@@ -3,11 +3,13 @@ extends MeshInstance3D
 # The effect rides the physical card, including its fan, tilt and flip.
 # It never claims a pointer event or reads either side of the print.
 const Stock = preload("res://card_stock.gd")
+const TileStock = preload("res://map/tile_stock.gd")
 const Feel = preload("res://map/feel.gd")
 const Sand = preload("res://map/order_guide.gdshader")
 const Wake = preload("res://map/selection_wake.gd")
-const HALF_PRINT := Stock.FACE_SIZE * 56.0 / Stock.FACE_SIZE.x
-const CORNER := Stock.CARD_RADIUS * 112.0 / Stock.FACE_SIZE.x
+const PRINT_SCALE := 112.0 / Stock.FACE_SIZE.x
+const HALF_PRINT := Stock.FACE_SIZE * (PRINT_SCALE * 0.5)
+const CORNER := Stock.CARD_RADIUS * PRINT_SCALE
 const RIM_Y := Stock.CARD_THICKNESS * 0.5 + 0.001
 var _ink := ShaderMaterial.new()
 var _screen
@@ -33,6 +35,13 @@ static func tune(ink: ShaderMaterial, previous: int) -> int:
 			ink.set_shader_parameter(key, Feel.values[key])
 	return current
 
+static func fit_print(ink: ShaderMaterial, card: MeshInstance3D) -> void:
+	var bevel := Stock.CARD_BEVEL
+	if card.mesh == TileStock.meshes.get(false) or card.is_in_group(TileStock.GROUP): bevel = TileStock.CARD_BEVEL
+	elif card.mesh == TileStock.meshes.get(true): bevel = TileStock.FIELD_BEVEL
+	ink.set_shader_parameter("corner", CORNER)
+	ink.set_shader_parameter("print_inset", bevel * PRINT_SCALE)
+
 func attach(screen, card: MeshInstance3D, hit: Control, payload := {}) -> void:
 	_screen = screen
 	_hit = hit
@@ -42,11 +51,11 @@ func attach(screen, card: MeshInstance3D, hit: Control, payload := {}) -> void:
 	var plane := PlaneMesh.new()
 	# Fit the physical print, including the bevel. The card's own transform
 	# then scales the rim and corners in both directions with its stock.
-	position.y = RIM_Y
+	position.y = RIM_Y + TileStock.rim_lift(card)
 	plane.size = Stock.FACE_SIZE * (HALF_PRINT + Vector2.ONE * 25.0) / HALF_PRINT
 	_ink.shader = Sand
 	_ink.set_shader_parameter("half_size",HALF_PRINT)
-	_ink.set_shader_parameter("corner",CORNER)
+	fit_print(_ink, card)
 	_ink.set_shader_parameter("phase",float(card.get_instance_id() % 997) * 0.061)
 	_ink.set_shader_parameter("actionable",true)
 	_settings = tune(_ink, _settings)
@@ -73,6 +82,7 @@ func fade_out() -> void:
 	_leaving = true
 
 func _process(delta: float) -> void:
+	if _execution < 0.0 and not _leaving: position.y = RIM_Y + TileStock.rim_lift(get_parent())
 	_settings = tune(_ink, _settings)
 	var held: bool = is_instance_valid(_screen.drag_mesh) and get_parent() == _screen.drag_mesh
 	var lit: bool = not _leaving and (_execution >= 0.0 or held or (is_instance_valid(_hit) and _action_visible()))
@@ -95,6 +105,11 @@ func _process(delta: float) -> void:
 	if not visible:
 		if _leaving or not is_instance_valid(_hit): queue_free()
 		return
+	if _leaving:
+		# Stay on the visible side when a unit or gear card turns face down.
+		var thickness := preload("res://map/tile_stock.gd").CARD_THICKNESS
+		position.y = Stock.CARD_THICKNESS - RIM_Y - thickness if global_basis.y.y < 0.0 else RIM_Y
+		return
 	if _execution >= 0.0:
 		_execution += delta
 		_ink.set_shader_parameter("execution",_execution)
@@ -113,7 +128,10 @@ func _exit_tree() -> void:
 
 func _action_visible() -> bool:
 	if not _hit.is_visible_in_tree() or _screen.rules.state.active != 0: return false
-	if is_instance_valid(_screen.drag_mesh) or is_instance_valid(_screen.modal): return false
+	if is_instance_valid(_screen.drag_mesh): return false
+	if is_instance_valid(_screen.modal):
+		if not _screen.modal.is_ancestor_of(_hit) or not is_instance_valid(_screen.board_fan): return false
+		if not _screen.board_fan.ready_for_input or _screen.board_fan.retracted: return false
 	if _screen.placing_order or _screen.resolving_motion: return false
 	# Click selection keeps the chosen card lit alongside its legal destinations.
 	# Cancelling restores the existing fan in place without rebuilding the screen.

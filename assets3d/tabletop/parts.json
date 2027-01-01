@@ -1,0 +1,27 @@
+{
+  "asset": "tabletop",
+  "revision": 3,
+  "units": "1 Blender unit = 1 Godot world unit",
+  "axes": "Blender (x,y,z) maps to Godot (x,z,-y)",
+  "width": 56,
+  "length": 34,
+  "thickness": 0.36,
+  "gap": 0.006,
+  "bevel": 0.008,
+  "segments": 3,
+  "backing": {"top": -0.36, "bottom": -0.39},
+  "planks": [
+    {"id": "Board01", "xmin": -28.000, "xmax": -23.603, "top": -0.004},
+    {"id": "Board02", "xmin": -23.597, "xmax": -18.703, "top": -0.001},
+    {"id": "Board03", "xmin": -18.697, "xmax": -14.203, "top": -0.005},
+    {"id": "Board04", "xmin": -14.197, "xmax": -8.943, "top": -0.002},
+    {"id": "Board05", "xmin": -8.937, "xmax": -4.803, "top": -0.006},
+    {"id": "Board06", "xmin": -4.797, "xmax": 0.297, "top": 0.000},
+    {"id": "Board07", "xmin": 0.303, "xmax": 4.697, "top": -0.003},
+    {"id": "Board08", "xmin": 4.703, "xmax": 9.597, "top": -0.001},
+    {"id": "Board09", "xmin": 9.603, "xmax": 13.997, "top": -0.005},
+    {"id": "Board10", "xmin": 14.003, "xmax": 18.797, "top": -0.002},
+    {"id": "Board11", "xmin": 18.803, "xmax": 23.297, "top": -0.006},
+    {"id": "Board12", "xmin": 23.303, "xmax": 28.000, "top": -0.003}
+  ]
+}

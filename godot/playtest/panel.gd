@@ -25,8 +25,10 @@ var pending_view := {}
 var pending_image := false
 var sending_settings := false
 var settings_button: Button
-const SETTINGS_HINT := "Send this tab’s settings to Codex without a screenshot."
+const SETTINGS_HINT := "Save this tab as the project defaults and send it to Codex."
+var defaults_saved := false
 var timer := 0.0
+var previous_window_mode := Window.MODE_WINDOWED
 
 func _button(parent: Node, title: String, action: Callable, role := "secondary") -> Button:
 	var btn := Button.new()
@@ -133,7 +135,16 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not event is InputEventKey or not event.pressed or event.echo: return
-	if event.keycode in [KEY_F7,KEY_F8]:
+	if event.keycode == KEY_F11:
+		get_viewport().set_input_as_handled()
+		if in_capture or backdrop.visible or get_viewport().gui_is_dragging(): return
+		var window := get_window()
+		if window.mode in [Window.MODE_FULLSCREEN,Window.MODE_EXCLUSIVE_FULLSCREEN]:
+			window.mode = previous_window_mode
+		else:
+			previous_window_mode = window.mode
+			window.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+	elif event.keycode in [KEY_F7,KEY_F8]:
 		get_viewport().set_input_as_handled()
 		if backdrop.visible: close()
 		else: open(event.keycode == KEY_F8)
@@ -225,8 +236,11 @@ func attach_tuning(tuning: Control, actions: Control) -> void:
 
 func _send_settings(tuning) -> void:
 	if reports.waiting: return
+	var tab := str(tuning.pages.get_current_tab_control().name)
+	defaults_saved = reports.save_tab(tab,tuning.current_settings())
 	var message: String = tuning.tab_note()
 	var context := reports.describe(get_parent().map_screen,get_window().size)
+	context["defaults_saved"] = defaults_saved
 	_deliver(message,context,null,true,true)
 
 func submit(to_codex: bool) -> void:
@@ -243,7 +257,7 @@ func _deliver(message: String, context: Dictionary, image: Image, to_codex: bool
 	var error := reports.record(message,context,image,to_codex)
 	if not error.is_empty():
 		status.text = error
-		if settings: _settings_status("Saved locally" if error.begins_with("Saved locally") else "Send failed",error)
+		if settings: _settings_status("Applied, retry send" if defaults_saved else "Save failed",error)
 		return
 	if not settings: draft.clear()
 	if not to_codex:
@@ -295,7 +309,10 @@ func _process(delta: float) -> void:
 		status.text = "Saved locally. " + str(result.error)
 		trigger.text = "Retry   F6" if sending_settings else "Retry   F7"
 	if sending_settings:
-		_settings_status("Received" if result.get("received") == true else "Saved locally",status.text)
+		var sent: bool = result.get("received") == true
+		var caption := "Applied + sent" if sent else "Applied, retry send"
+		if not defaults_saved: caption = "Sent, save failed" if sent else "Save failed"
+		_settings_status(caption,status.text + (" Project defaults saved." if defaults_saved else " Could not save project defaults."))
 		sending_settings = false
 	if backdrop.visible: draft.grab_focus()
 	pending = ""

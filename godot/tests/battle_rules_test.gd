@@ -11,6 +11,40 @@ func check(ok: bool, message: String):
 		push_error(message)
 		failures += 1
 
+# Use the legacy catalog here. In particular War Banner is a positional
+# power bonus, whereas its Map counterpart triggers on Reveal.
+func _survival(cards: Dictionary, army: Array, enemy: String, source: String, tent := false):
+	var game := {"first":0,"round":1,"raid":false,"players":[{"caravan":{}},{"caravan":{}}]}
+	if tent: game.players[0].caravan["Infirmary Tent"] = 1
+	var decks := [[{"name":"Second Wind"}]+army,[{"name":enemy}]]
+	for capture in [true,false]:
+		var rules := Battle.new()
+		rules.capture_frames = capture
+		var fight := rules.resolve(game,decks,cards)
+		var front: Dictionary = rules.units_by_id[1]
+		var side: Dictionary = rules.sides[0]
+		var saved := source in ["Field Medic","Infirmary Tent","Second Wind"]
+		check(fight.winner == 0 and fight.left == [army.size(),0],source + " preserves the whole army")
+		check(front.dmg == 0 and front.wind == int(not saved),source + " clears damage and spends Wind only on a save")
+		check(side.infirmary == (tent and source != "Infirmary Tent"),source + " consumes only the applicable Infirmary charge")
+		if saved:
+			check(side.charge == null and not side.deck.is_empty() and side.deck.back().uid == 1,source + " returns the charger to the bottom")
+		else:
+			check(side.charge != null and side.charge.uid == 1,source + " keeps the charger in play")
+		if not capture:
+			check(fight.frames.is_empty(),"No playback during headless resolution")
+			continue
+		var saves: Array = fight.frames.filter(func(frame): return frame.moves.any(func(m):
+			return m.kind == "save" and m.uid == 1 and m.from == "charge" and m.to == "deck_bottom"))
+		check(saves.size() == int(saved),source + " has the expected save count")
+		if saved and not saves.is_empty():
+			check(saves[0].notes.any(func(n): return n.source == source and 1 in n.targets),source + " owns the save")
+		check(fight.frames.any(func(f): return f.kind == "Lethal") == (enemy == "Executioner" and source != "Shield"),source + " resolves Lethal before healing")
+		check(fight.frames.any(func(f): return f.kind == "Survival heals") == (source == "Brawler"),source + " heals only surviving damage")
+		if source == "Infirmary Tent":
+			check(fight.frames.any(func(f): return f.kind == "Fight" and f.snap[0].charge.pow == 3),"War Banner boosts the unit immediately ahead")
+			check(fight.frames.back().snap[0].deck.back().pow == 1,"A saved unit loses the Banner bonus when moved behind it")
+
 func _initialize():
 	var shop = Shop.new()
 	shop.setup(false,false,73)
@@ -55,5 +89,10 @@ func _initialize():
 	check(sailed.frames.any(func(frame): return frame.get("moves",[]).any(func(move):
 		return move.kind=="back" and move.from=="deck" and move.to=="deck_bottom")),
 		"Sand Sailor records a physical tuck even though its zone is still deck")
+	_survival(shop.cards,[{"name":"Brawler"}],"Drifter","Brawler")
+	_survival(shop.cards,[{"name":"Brawler","sh":1}],"Executioner","Shield")
+	_survival(shop.cards,[{"name":"Brawler"}],"Executioner","Second Wind")
+	_survival(shop.cards,[{"name":"Drifter"},{"name":"Field Medic"}],"Drifter","Field Medic",true)
+	_survival(shop.cards,[{"name":"Drifter"},{"name":"Drifter","gear":"War Banner"}],"Executioner","Infirmary Tent",true)
 	print("Battle rules checks: ",failures," failure(s)")
 	quit(failures)

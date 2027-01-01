@@ -1,0 +1,20 @@
+	var result := {}
+	if not capture_frames:
+		result = NativeProjection.run(formations, state.combat)
+		if result.is_empty(): return {}
+	if capture_frames or NativeProjection.shadow_check:
+		var resolver := Battle.new()
+		resolver.capture_frames = capture_frames
+		var reference := resolver.resolve(playback, formations, state.combat)
+		reference.defeated_gear = resolver.defeated_gear
+		reference.discarded = resolver.lost_equipment
+		reference.water = resolver.water
+		reference.losses = resolver.losses
+		if capture_frames:
+			result = reference
+		elif result != reference:
+			return NativeProjection._fail("Shadow mismatch %s: %s vs %s" % [formations, result, reference])
+	for seat in 2:
+		result.water[seat] += result.losses[seat] * state.players[seat].support.count("Altar of Sublimation")
+	result.erase("losses")
+	playback.battle = result

@@ -22,6 +22,10 @@ const REST: = 0.109
 const GOLD: = Color("#d2b071")
 
 @onready var cam: Camera3D = $Camera
+var _projected_faces := {}
+var _projection_view := Transform3D.IDENTITY
+var _projection_lens := Projection()
+var _projection_size := Vector2.ZERO
 var overview_position: = Vector3.ZERO
 var overview_fov: = 40.0
 var zoom_level: = 1.0
@@ -62,6 +66,8 @@ var hovered_card: Node3D
 var pickup_orientation: = Quaternion.IDENTITY
 var pickup_scale: = Vector3.ONE
 var pickup_blend: = 0.0
+var tray_lift_seconds := -1.0
+var tray_lift_elapsed := 0.0
 var lean: = Vector2.ZERO
 var last_pointer: = Vector2.ZERO
 var interaction_enabled: = true
@@ -166,7 +172,7 @@ func _reset_zoom() -> void:
 	cam.rotation.x = -atan2(overview_position.y - REST, overview_position.z)
 	cam.fov = overview_fov
 
-func set_map_camera(angle: float, height: float) -> void:
+func set_map_camera(angle: float, height: float, board_scale := 1.0) -> void:
 	# Orbit around the table centre. Compensate distance with the lens so
 	# changing height changes perspective without cropping either seat.
 	var tilt := deg_to_rad(angle)
@@ -175,7 +181,10 @@ func set_map_camera(angle: float, height: float) -> void:
 	cam.position = Vector3(0, REST + rise, rise * tan(tilt))
 	cam.rotation.x = tilt - PI * 0.5
 	var baseline := overview_position.distance_to(Vector3.UP * REST)
-	cam.fov = rad_to_deg(2.0 * atan(tan(deg_to_rad(overview_fov) * 0.5) * baseline / distance))
+	# At overhead angles the three rows and both mats lose foreshortening.
+	# Widen the view to keep them clear without squeezing the card meshes.
+	var half_span := maxf(tan(deg_to_rad(overview_fov) * 0.5) * baseline, 5.12 * cos(tilt))
+	cam.fov = rad_to_deg(2.0 * atan(half_span / (distance * board_scale)))
 
 func _zoom_at(from_pixel: Vector2, to_pixel: Vector2, factor: float) -> void:
 	var world_anchor := _project(from_pixel,REST)
@@ -692,6 +701,26 @@ func _face_quad(pose: Transform3D) -> PackedVector2Array:
 		quad.append(cam.unproject_position(pose*Vector3(xy.x,CARD_THICKNESS*.5,xy.y)))
 	return quad
 
+# Several wakes can need the same occluder. Cache geometry only, never a
+# visibility decision. Check the actual pose and lens even within one frame.
+func _cached_face_quad(card: MeshInstance3D, pose: Transform3D) -> PackedVector2Array:
+	var view := cam.get_camera_transform()
+	var lens := cam.get_camera_projection()
+	var size := cam.get_viewport().get_visible_rect().size
+	if view != _projection_view or lens != _projection_lens or size != _projection_size:
+		_projected_faces.clear()
+		_projection_view = view
+		_projection_lens = lens
+		_projection_size = size
+	var id := card.get_instance_id()
+	var entry: Dictionary = _projected_faces.get(id, {})
+	if not entry.is_empty() and entry.pose == pose: return entry.quad
+	# Short-lived inspector and animation nodes may disappear between redraws.
+	if _projected_faces.size() >= 256: _projected_faces.clear()
+	var quad := _face_quad(pose)
+	_projected_faces[id] = {"pose":pose,"quad":quad}
+	return quad
+
 func _handoff_transform(screen: Vector2) -> Transform3D:
 	return Transform3D(Basis.from_euler(Vector3(-.13,0,.065)),_project(screen,REST+tuning.lift))
 
@@ -742,9 +771,11 @@ func _card_hit_depth(node: Node3D, pos: Vector2, at_rest: bool = false) -> float
 	return _pose_hit_depth(_rest_pose(node) if at_rest else node.global_transform, pos)
 
 func _pose_hit_depth(pose: Transform3D, pos: Vector2) -> float:
-	var inv := pose.affine_inverse()
-	var origin := inv * cam.project_ray_origin(pos)
-	var ray := inv.basis * cam.project_ray_normal(pos)
+	return _ray_hit_depth(pose.affine_inverse(),cam.project_ray_origin(pos),cam.project_ray_normal(pos))
+
+func _ray_hit_depth(inv: Transform3D, world_origin: Vector3, world_ray: Vector3) -> float:
+	var origin := inv * world_origin
+	var ray := inv.basis * world_ray
 	if ray.y >= -.001: return INF
 	var distance := (CARD_THICKNESS*.5-origin.y)/ray.y
 	if distance < 0.0: return INF
@@ -951,6 +982,11 @@ func _move_card_to(card: Node3D, destination: Transform3D, duration: float, floa
 		if returning:
 			# Travel over the stack first, then lower into the open hand slot.
 			var clearance := crest + _low_edge_depth(orientation) + 0.012
+			if landing < 1.0:
+				# A perspective-enlarged hand can sit above the board drag
+				# plane. Cross the adjacent prints before descending into it.
+				var over_hand := destination.origin.y + _low_edge_depth(orientation) + _low_edge_depth(destination.basis) + 0.10
+				clearance = lerpf(start.y, maxf(clearance,over_hand),smoothstep(0.0,0.34,t))
 			position.y = maxf(position.y, lerpf(clearance, destination.origin.y, smoothstep(0.70, 1.0, t)))
 			position.y += 0.26 * pow(sin(PI * t), 2.0)
 		if t < 1.0 and card.has_meta("table_surface"):
@@ -1073,7 +1109,11 @@ func _follow_held(delta: float) -> void :
 	last_pointer = mouse
 	if not map_view and dragged and held_name != "" and fan_seat == int(state.turn):
 		_preview_fan(mouse)
-	pickup_blend *= exp( - delta * 17.0)
+	if held == map_drag_card and tray_lift_seconds >= 0.0:
+		tray_lift_elapsed += delta
+		pickup_blend = 1.0 - minf(1.0, tray_lift_elapsed / maxf(0.001, tray_lift_seconds))
+	else:
+		pickup_blend *= exp( - delta * 17.0)
 	var orientation: = _held_orientation()
 	var requested: float = tuning.lift if dragged else PRESS_LIFT
 	var target_lift: = maxf(requested, _low_edge_depth(orientation) + 0.045)
@@ -1086,10 +1126,13 @@ func _follow_map_pointer(velocity: Vector2, delta: float) -> void:
 	var screen_height := get_viewport().get_visible_rect().size.y
 	var response := 1.0 - exp(-delta * 24.0 / maxf(0.25, weight))
 	lean = lean.lerp(velocity, response)
-	var offset := -lean * screen_height * 0.009 * weight
+	# Tilt carries the card's inertia. Keep grip lag independent of resolution.
+	var offset := -lean * float(Feel.values.grip_trail)
 	if map_drag_target.is_finite():
 		var pull := (map_drag_target - mouse).limit_length(screen_height * 0.095)
-		offset += pull * float(Feel.values.magnet)
+		# Ease into a target when slowing down, without tugging on a pass.
+		var settle := 1.0 - smoothstep(.04,.48,lean.length())
+		offset += pull * float(Feel.values.magnet) * settle
 	_drag_offset = _drag_offset.lerp(offset, 1.0 - exp(-delta * 36.0))
 
 func _settle_landing(node: Node3D, progress: float) -> void:
@@ -1121,15 +1164,6 @@ func _held_orientation() -> Basis:
 		# Raise the gripped edge slightly even after the hand stops moving.
 		var bias := Vector3(-grip.y, 0.0, grip.x) * minf(limit * float(Feel.values.grip), deg_to_rad(3.0))
 		drift = Quaternion.from_euler((travel * limit + bias).limit_length(limit))
-		if _map_hand_height > 0.0:
-			# Tray and rack sheets compensate for tabletop perspective. Once
-			# airborne, measure one scale at camera depth and keep stock rigid.
-			var tip := mouse + _drag_offset
-			var center := _project(tip, maxf(home.y + lift, map_drag_clearance))
-			var depth := (cam.global_position - center).dot(cam.global_basis.z)
-			var height := cam.project_position(tip, depth).distance_to(cam.project_position(tip + Vector2.DOWN * _map_hand_height, depth))
-			var target := Vector3(height * CardStock.Shape.PRINT_RATIO / FACE_SIZE.x, pickup_scale.y, height / FACE_SIZE.y)
-			held_scale = pickup_scale.lerp(target, smoothstep(0.0, 1.0, 1.0 - pickup_blend))
 	var rest: = Quaternion.from_euler(base_rotation)
 	var facing: = rest.slerp(_camera_face(), float(tuning.drag_facing))
 	return Basis((facing * drift).slerp(pickup_orientation, pickup_blend)).scaled_local(held_scale)
@@ -1145,6 +1179,14 @@ func _update_hold() -> void:
 	var local_offset := orientation * anchor
 	var tip := mouse + _drag_offset if map_view else mouse
 	var position := _project(tip,home.y+lift+local_offset.y)-local_offset
+	if held == map_drag_card and _map_hand_height > 0. and dragged:
+		# Solve for the depth that projects a rigid sheet to the hand height.
+		# Both endpoints put the same local grip on the cursor ray.
+		var projected := cam.project_position(tip,1.).distance_to(cam.project_position(tip+Vector2.DOWN*_map_hand_height,1.))
+		var depth := FACE_SIZE.y*pickup_scale.z/maxf(.0001,projected)
+		var grip_depth := depth - local_offset.dot(cam.global_basis.z)
+		var target := cam.project_position(tip,grip_depth)-local_offset
+		position = position.lerp(target,smoothstep(0.,1.,1.-pickup_blend))
 	if held == map_drag_card and map_drag_clearance > 0 and dragged:
 		var floor_y := map_drag_clearance + _low_edge_depth(orientation) + 0.012
 		if floor_y > position.y:
@@ -1160,7 +1202,7 @@ func _settle() -> Tween:
 	var destination: = _rest_pose(held)
 	if map_view and dragged:
 		if held == map_drag_card: destination = _map_drag_rest
-		return _move_card_to(held, destination, float(Feel.values.return_ms) * 0.001, true)
+		return _move_card_to(held, destination, Feel.return_seconds(held), true)
 	var travel: = held.global_position.distance_to(destination.origin)
 	var duration: = clampf(0.21 + travel * 0.024, 0.21, 0.4)
 	if dragged:
@@ -1451,8 +1493,10 @@ func set_map_view(enabled: bool) -> void :
 		cam.make_current()
 		_reset_zoom()
 
-func begin_map_drag(card: MeshInstance3D, at: Vector2, clearance := 0.0, hand_height := 0.0) -> void :
+func begin_map_drag(card: MeshInstance3D, at: Vector2, clearance := 0.0, hand_height := 0.0, tray_lift_ms := -1.0) -> void :
 	end_map_drag()
+	tray_lift_elapsed = 0.0
+	tray_lift_seconds = tray_lift_ms * 0.001
 	map_drag_target = Vector2.INF
 	_drag_offset = Vector2.ZERO
 	map_drag_card = card

@@ -84,22 +84,28 @@ vec2 rim(float location, float fraction) {
 
 void start() {
 	vec2 id = vec2(float(NUMBER), float(INDEX)) + gust_seed;
-	// Vary the release along the perimeter with Mirage's erosion noise.
-	// Only the birth position follows the print. Wind owns all later motion.
-	float arc = hash(id + 72.0);
-	float beat = clock * flow_rate * swirl_drift;
-	vec2 ring = vec2(cos(TAU*arc), sin(TAU*arc));
-	float erosion = release_time(ring*0.36 + vec2(0.12*sin(beat),0.13*cos(beat)), vec2(1.0));
-	float fold = sin(TAU * (erosion * 3.0 - beat * 0.33));
-	arc = fract(arc + 0.022 * fold * swirl_pulse);
-	vec2 birth = rim(arc, hash(id + 51.0));
-	ACTIVE = hash(id) < emission && !covered(birth);
-	CUSTOM = vec4(clock, hash(id + 18.0), hash(id + 41.0), hash(id + 34.0));
-	TRANSFORM[3].xy = birth;
-	// Capture the lifespan at birth so picking up a card never revives old
-	// specks, and dropping it cannot abruptly shorten an existing trail.
-	VELOCITY = vec3(ambient_flow(birth, CUSTOM.z, clock, wind_gain), life_fraction);
-	COLOR = vec4(1.0, 0.92, 0.65, 0.0);
+	// Most idle slots are unused. Reject them before sampling erosion noise.
+	ACTIVE = hash(id) < emission;
+	if (ACTIVE) {
+		// Vary the release along the perimeter with Mirage's erosion noise.
+		// Only the birth position follows the print. Wind owns all later motion.
+		float arc = hash(id + 72.0);
+		float beat = clock * flow_rate * swirl_drift;
+		vec2 ring = vec2(cos(TAU*arc), sin(TAU*arc));
+		float erosion = release_time(ring*0.36 + vec2(0.12*sin(beat),0.13*cos(beat)), vec2(1.0));
+		float fold = sin(TAU * (erosion * 3.0 - beat * 0.33));
+		arc = fract(arc + 0.022 * fold * swirl_pulse);
+		vec2 birth = rim(arc, hash(id + 51.0));
+		ACTIVE = !covered(birth);
+		if (ACTIVE) {
+			CUSTOM = vec4(clock, hash(id + 18.0), hash(id + 41.0), hash(id + 34.0));
+			TRANSFORM[3].xy = birth;
+			// Capture the lifespan at birth so picking up a card never revives old
+			// specks, and dropping it cannot abruptly shorten an existing trail.
+			VELOCITY = vec3(ambient_flow(birth, CUSTOM.z, clock, wind_gain), life_fraction);
+			COLOR = vec4(1.0, 0.92, 0.65, 0.0);
+		}
+	}
 }
 
 void process() {
@@ -107,28 +113,30 @@ void process() {
 	float life = grain_life * VELOCITY.z * max(0.025, 1.0 - randomness * CUSTOM.y);
 	float t = age / max(0.001,life);
 	if (t >= 1.0) { ACTIVE = false; }
-	float dt = min(DELTA, age) * grain_speed;
-	vec2 pos = TRANSFORM[3].xy;
-	VELOCITY.xy = drift(pos, VELOCITY.xy, CUSTOM.z, dt, clock, wind_gain);
-	VELOCITY.xy += card_flow(pos) * (1.0 - exp(-dt * 6.0));
-	TRANSFORM[3].xy += VELOCITY.xy * dt;
-	// Fade with age. A gust changes a grain's path, never its diameter.
-	float size = grain_size * mix(1.16, 1.34, CUSTOM.w);
-	TRANSFORM[0].x = size;
-	TRANSFORM[1].y = size;
-	COLOR.rgb = mix(vec3(1.0, 0.95, 0.73), sand_gold(CUSTOM.z), smoothstep(0.0,max(0.001,color_time*(0.7+0.6*CUSTOM.y)),age));
-	COLOR.a = (1.0 - smoothstep(0.25, 1.0, t)) * min(0.85,gain * 0.59);
-	// Keep drifting grains off the print when the card doubles back.
-	if (mask_print) {
-		vec2 p = TRANSFORM[3].xy;
-		vec2 a = top_edge.xy;
-		vec2 b = top_edge.zw;
-		vec2 c = bottom_edge.zw;
-		vec2 d = bottom_edge.xy;
-		float distance_out = max(max(dot(p-a,outward(a,b)),dot(p-b,outward(b,c))),
-			max(dot(p-c,outward(c,d)),dot(p-d,outward(d,a))));
-		// Keep the rim legible even where a current runs along the edge.
-		COLOR.a *= smoothstep(0.0, max(4.0,face.y*0.045), distance_out);
+	if (ACTIVE) {
+		float dt = min(DELTA, age) * grain_speed;
+		vec2 pos = TRANSFORM[3].xy;
+		VELOCITY.xy = drift(pos, VELOCITY.xy, CUSTOM.z, dt, clock, wind_gain);
+		VELOCITY.xy += card_flow(pos) * (1.0 - exp(-dt * 6.0));
+		TRANSFORM[3].xy += VELOCITY.xy * dt;
+		// Fade with age. A gust changes a grain's path, never its diameter.
+		float size = grain_size * mix(1.16, 1.34, CUSTOM.w);
+		TRANSFORM[0].x = size;
+		TRANSFORM[1].y = size;
+		COLOR.rgb = mix(vec3(1.0, 0.95, 0.73), sand_gold(CUSTOM.z), smoothstep(0.0,max(0.001,color_time*(0.7+0.6*CUSTOM.y)),age));
+		COLOR.a = (1.0 - smoothstep(0.25, 1.0, t)) * min(0.85,gain * 0.59);
+		// Keep drifting grains off the print when the card doubles back.
+		if (mask_print) {
+			vec2 p = TRANSFORM[3].xy;
+			vec2 a = top_edge.xy;
+			vec2 b = top_edge.zw;
+			vec2 c = bottom_edge.zw;
+			vec2 d = bottom_edge.xy;
+			float distance_out = max(max(dot(p-a,outward(a,b)),dot(p-b,outward(b,c))),
+				max(dot(p-c,outward(c,d)),dot(p-d,outward(d,a))));
+			// Keep the rim legible even where a current runs along the edge.
+			COLOR.a *= smoothstep(0.0, max(4.0,face.y*0.045), distance_out);
+		}
+		if (covered(TRANSFORM[3].xy)) { COLOR.a = 0.0; }
 	}
-	if (covered(TRANSFORM[3].xy)) { COLOR.a = 0.0; }
 }

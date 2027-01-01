@@ -28,7 +28,7 @@ func _run():
 	check(screen.get_script() == preload("res://map_screen.gd"), "Lab runs the actual Map screen")
 	check(screen.on_map and screen.fixture, "Desktop fixture uses the tabletop at %s (preset %s)" % [screen.rendered_size, screen.fixture])
 	var art = screen.tabletop.materials
-	check(art.paper.resource_path.ends_with("/parchment.png") and art.wood.resource_path.ends_with("/walnut.png"), "Map loads its bundled tabletop")
+	check(art.paper.resource_path.ends_with("/parchment-warm.png") and art.wood.resource_path.ends_with("/walnut.png"), "Map loads its bundled tabletop")
 	check(art.cloth.resource_path.ends_with("/blue-mat.png") and art.rival_cloth.resource_path.ends_with("/red-mat.png"), "Each seat uses its own mat")
 	var game = screen.rules
 	check(game.state.phase == "planning" and game.state.round_number == 2, "The lab starts in planning")

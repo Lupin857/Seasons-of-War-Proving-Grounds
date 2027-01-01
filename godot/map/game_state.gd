@@ -22,7 +22,13 @@ var first := 0
 var active := 0
 var phase := "planning"
 var order := {}
+# Public counts include face-down placements and unplayed orders together.
+var unrevealed_orders := [{}, {}]
 var battle := {}
+# Public face observations by army owner. Rules never use them to decide outcomes.
+var sightings := [[], []]
+# Multiset of public-row purchases still known to be spare.
+var seen_gear := [[], []]
 var scores := [0, 0]
 var round_points := []
 var winner := -1

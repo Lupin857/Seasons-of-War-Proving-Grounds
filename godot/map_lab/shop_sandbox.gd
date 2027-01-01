@@ -1,17 +1,13 @@
-extends RefCounted
+extends "res://map_lab/sandbox_session.gd"
 
 # A disposable rules instance drives the real merchant, input and animation
 # paths. The suspended match never receives a sandbox command.
 const Positions = preload("res://map_lab/positions.gd")
 const WATER := 12
-var _saved := {}
 var _army: OptionButton
 var _status: Label
 var _back: Button
 var _replay: Button
-
-func active() -> bool:
-	return not _saved.is_empty()
 
 func setup(screen, tuning) -> void:
 	var rows: GridContainer = tuning.shop_rows
@@ -32,6 +28,9 @@ func setup(screen, tuning) -> void:
 	tuning._label(rows, "Water refills")
 
 func _available(s) -> bool:
+	if s.battle_lab.active():
+		_status.text = "Exit battle test first"
+		return false
 	if not s.on_map or s.resolving_motion or s.placing_order or is_instance_valid(s.drag_mesh) or is_instance_valid(s.modal) or is_instance_valid(s.board_fan) or s.focused_field >= 0:
 		_status.text = "Finish the current action"
 		return false
@@ -56,20 +55,10 @@ func start(s, draws: int) -> void:
 	if not game.reveal(3): return
 	for i in draws:
 		if not game.draw_units(0,i+1): return
-	if not active():
-		_saved = {"rules":s.rules, "fixture":s.fixture, "choice":s.choice, "index":s.choice_index,
-			"selected":s.selected.duplicate(), "cue":s.order_cue.duplicate(), "round":s.animated_score_round}
-	s.choice = ""
-	s.choice_index = -1
-	s.selected.clear()
-	s.order_cue.clear()
-	s.fixture = true
-	s.rules = game
-	s.map_glossary = game.inspection_glossary()
+	suspend(s,game)
 	_back.disabled = false
 	_replay.disabled = false
 	_status.text = "Sandbox active"
-	s.merchant.reset_motion()
 	s.render()
 
 func replay(s) -> void:
@@ -83,17 +72,7 @@ func refill(s) -> void:
 
 func restore(s) -> void:
 	if not active() or s.resolving_motion or s.placing_order or is_instance_valid(s.drag_mesh): return
-	s.rules = _saved.rules
-	s.fixture = _saved.fixture
-	s.map_glossary = s.rules.inspection_glossary()
-	s.choice = _saved.choice
-	s.choice_index = _saved.index
-	s.selected = _saved.selected
-	s.order_cue = _saved.cue
-	s.animated_score_round = _saved.round
-	_saved.clear()
 	_back.disabled = true
 	_replay.disabled = true
 	_status.text = "Choose a stage to start"
-	s.merchant.reset_motion()
-	s.render()
+	resume(s)

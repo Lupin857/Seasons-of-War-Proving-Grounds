@@ -5,6 +5,8 @@ extends SceneTree
 func _initialize() -> void:
 	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://map_catalog.json"))
 	var prints := ["res://art/oasis-back.webp"]
+	for file in DirAccess.get_files_at("res://art/map/prints"):
+		if file.ends_with(".png"): prints.append("res://art/map/prints/" + file)
 	prints.append_array(data.orders.values())
 	for card in data.cards + data.fields: prints.append(card.art)
 	var failures := 0

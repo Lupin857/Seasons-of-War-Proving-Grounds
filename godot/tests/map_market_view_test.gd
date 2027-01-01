@@ -21,7 +21,10 @@ func _run() -> void:
 		root.add_child(app)
 		await process_frame
 		app._start_map(10)
-		for pick in 4: app.map_screen.rules.pick_draft(pick % 2, 0)
+		for pick in 4:
+			app.map_screen.rules.pick_draft(pick % 2, 0)
+			app.map_screen.rules.deploy_pipewalker(-1)
+			app.map_screen.rules.skip_fence()
 		var screen = app.map_screen
 		screen.pending_ai = true
 		var rules = screen.rules
@@ -58,6 +61,13 @@ func _run() -> void:
 				check(screen.dock_rect.encloses(source.rect), "Offer within tray at %s" % extent)
 				check(is_instance_valid(screen._front_card(source.rect.get_center())), "Card center is inspectable")
 		check(screen.content.find_child("Draw1", true, false) == null, "No third draw button")
+		if screen.on_map:
+			var hand: Array = market.hand.duplicate()
+			market.bonus_offer("Scrap Dealer")
+			screen.render()
+			check(not market.fence_offers.is_empty(), "Private offer opened")
+			screen.merchant.finish(screen)
+			check(state.phase == "shop" and market.fence_offers.is_empty() and market.hand == hand, "Bell passes only the current offer")
 		check(screen._can_drop(3, {"kind":"purchase", "index":4}), "Shared item can be dragged to base")
 		screen._drop(3, {"kind":"purchase", "index":4})
 		await process_frame

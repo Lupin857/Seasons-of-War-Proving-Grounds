@@ -1,80 +1,59 @@
 extends Node3D
 
+signal card_airflow(start: Vector2, finish: Vector2, speed: Vector2, half_width: float)
+
 const Stock = preload("res://card_stock.gd")
 const TileStock = preload("res://map/tile_stock.gd")
+const Feel = preload("res://map/feel.gd")
 const Motion = preload("res://game_motion.gd")
 const Layout = preload("res://map_lab/layout.gd")
 const Contact = preload("res://map/card_shadow.gdshader")
 
-# Stock is measured on screen, then projected at each card's resting depth.
+# Screen footprint is a layout hint. It never determines physical card size.
 var stock_footprint := Vector2.ZERO
+var hand_facing := 0.0
 var table: Node3D
 var root := Node3D.new()
 var shadow_plane := PlaneMesh.new()
+var stack_shadow: ShaderMaterial
+var unit_shadow: ShaderMaterial
+var _air_positions := {}
 
-# The tray can slide away below a picked card. Keep a second, clipped
-# projection on its floor while the original projection falls on the map.
-# Depth testing hides the part of the lower shadow underneath the brass.
-class TrayProjection extends MeshInstance3D:
-	var tray: MeshInstance3D
-	var half_span: Vector2
+func standard_clearance() -> float:
+	var top := 0.
+	for site in 3:
+		var marker = root.get_node_or_null("Standard%d" % site)
+		if marker and marker.is_visible_in_tree(): top = maxf(top,marker.clearance_y())
+	return top
 
-	# Shared offers reparent from the sliding tray to the board on pickup.
-	func _enter_tree() -> void:
-		if not is_instance_valid(tray): return
-		var extent := tray.mesh.get_aabb().size
-		half_span = Vector2(extent.x, extent.z) * 0.5
-		RenderingServer.frame_pre_draw.connect(_align)
-		_align()
-
-	func _align() -> void:
-		if not is_instance_valid(tray) or not tray.is_inside_tree():
-			queue_free()
-			return
-		var at := tray.global_position
-		material_override.set_shader_parameter("tray_bounds", Vector4(at.x, at.z, half_span.x, half_span.y))
-
-	func _exit_tree() -> void:
-		if RenderingServer.frame_pre_draw.is_connected(_align):
-			RenderingServer.frame_pre_draw.disconnect(_align)
-
-func lift_shadow(card: MeshInstance3D, group: Node3D = null, tray_ink: ShaderMaterial = null) -> void:
-	var shadow := card.get_node_or_null("ContactShadow") as MeshInstance3D
-	if not shadow or shadow.has_meta("rest_state"): return
-	# Avoid a second, hard-edged sun shadow crossing the softer projection.
-	shadow.set_meta("rest_state", {"ink":shadow.material_override, "casting":card.cast_shadow})
-	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ink: ShaderMaterial = shadow_plane.material.duplicate()
-	ink.set_shader_parameter("airborne", true)
-	shadow.material_override = ink
-	if not is_instance_valid(group) or not tray_ink: return
-	var tray := group.get_node_or_null("MerchantTray") as MeshInstance3D
-	if not tray: return
-	var upper := TrayProjection.new()
-	upper.name = "TrayProjection"
-	upper.mesh = shadow_plane
-	upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	upper.extra_cull_margin = 3.0
-	upper.material_override = tray_ink.duplicate()
-	upper.material_override.set_shader_parameter("airborne", true)
-	upper.tray = tray
-	shadow.add_child(upper)
-
-func return_shadow(card: MeshInstance3D, motion: Tween) -> void:
-	var shadow := card.get_node_or_null("ContactShadow") as MeshInstance3D
-	if not shadow or not shadow.has_meta("rest_state"): return
-	var finish := func():
-		if not is_instance_valid(shadow) or not shadow.has_meta("rest_state"): return
-		var rest: Dictionary = shadow.get_meta("rest_state")
-		shadow.material_override = rest.ink
-		card.cast_shadow = rest.casting
-		shadow.remove_meta("rest_state")
-		var upper := shadow.get_node_or_null("TrayProjection")
-		if upper:
-			shadow.remove_child(upper)
-			upper.queue_free()
-	if motion and motion.is_valid(): motion.finished.connect(finish, CONNECT_ONE_SHOT)
-	else: finish.call()
+func stir_standards(delta: float) -> void:
+	var flags := []
+	for site in 3:
+		var marker = root.get_node_or_null("Standard%d" % site)
+		if marker: flags.append(marker)
+	var share_wind := card_airflow.has_connections()
+	if (flags.is_empty() and not share_wind) or Motion.skip_visuals():
+		_air_positions.clear()
+		return
+	var now := {}
+	var cam: Camera3D = table.cam
+	for card: MeshInstance3D in get_tree().get_nodes_in_group(&"map_wind_cards"):
+		if not card.is_visible_in_tree() or card.get_viewport() != get_viewport(): continue
+		var pos := card.global_position
+		var id := card.get_instance_id()
+		now[id] = pos
+		var old: Vector3 = _air_positions.get(id,pos)
+		if old.distance_squared_to(pos) < .000001: continue
+		# Project both endpoints through today's camera so camera motion
+		# alone never appears to be a card sweeping over the board.
+		var start := cam.unproject_position(old)
+		var finish := cam.unproject_position(pos)
+		var speed := (finish-start)/maxf(delta,.001)
+		if speed.length_squared() < 900.: continue
+		var width := finish.distance_to(cam.unproject_position(pos+card.global_basis.x*Stock.FACE_SIZE.x*.5))
+		for marker in flags: marker.card_pass(start,finish,speed,width)
+		if share_wind: card_airflow.emit(start,finish,speed,width)
+	_air_positions = now
 
 func setup(bazaar: Node3D) -> void :
 	table = bazaar
@@ -84,12 +63,15 @@ func setup(bazaar: Node3D) -> void :
 	ink.shader = Contact
 	ink.set_shader_parameter("paper_y", Layout.PAPER_Y)
 	ink.set_shader_parameter("rest_y", Layout.CONTACT_Y)
+	ink.set_shader_parameter("back_offset", TileStock.BACK_OFFSET)
 	ink.set_shader_parameter("mat_thickness", Layout.MAT_THICKNESS)
 	ink.set_shader_parameter("corner", Stock.Shape.CORNER_FRACTION)
 	shadow_plane.size = Stock.FACE_SIZE
 	shadow_plane.material = ink
 
 func reset() -> void :
+	stack_shadow = null
+	unit_shadow = null
 	stock_footprint = Vector2.ZERO
 	table.end_map_drag()
 	remove_child(root)
@@ -97,23 +79,35 @@ func reset() -> void :
 	root = Node3D.new()
 	add_child(root)
 
+func cast_on_stack(card: MeshInstance3D, unit := false) -> void:
+	# Order cards share one projection material and the normal shadow mesh.
+	if not stack_shadow:
+		stack_shadow = shadow_plane.material.duplicate()
+		stack_shadow.set_shader_parameter("stacked", true)
+	if unit and not unit_shadow:
+		unit_shadow = stack_shadow.duplicate()
+		unit_shadow.set_shader_parameter("unit_fan",true)
+	card.get_node("ContactShadow").material_override = unit_shadow if unit else stack_shadow
+
 func place_battlefield(footprint: Rect2, art: String) -> MeshInstance3D:
 	var height := Layout.CONTACT_Y + TileStock.FIELD_THICKNESS - TileStock.CARD_THICKNESS
 	return place_card(footprint, art, height, Color.WHITE, Vector2.ZERO, null, true)
 
-func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHITE, from_offset: = Vector2.ZERO, card_root: Node3D = null, field := false) -> MeshInstance3D:
+func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHITE, from_offset: = Vector2.ZERO, card_root: Node3D = null, field := false, enlarged := false) -> MeshInstance3D:
 	var card: MeshInstance3D = table._card(card_root if card_root else root, art, Vector3.ZERO)
-	var pose := _card_pose(footprint, height)
+	card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
+	var pose := _card_pose(footprint, height, enlarged)
 	if field:
 		# Anchor the base on the paper. Raising the print alone must never
 		# shrink a two-card tile or slide it toward the camera.
 		var center: Vector3 = table._project(footprint.get_center(), Layout.PAPER_Y)
 		center.y = height
-		pose = {"origin": center, "span": stock_size(center) * Vector2(2, 1)}
+		pose = {"origin": center, "span": Layout.WORLD_CARD * Vector2(2, 1)}
 	card.position = pose.origin
 	card.scale = Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
 	if stock_footprint != Vector2.ZERO:
 		TileStock.apply(card, field)
+		card.add_to_group(&"map_wind_cards")
 		# Inherit visibility and lifetime, including temporary cards during flights.
 		var shadow := MeshInstance3D.new()
 		shadow.name = "ContactShadow"
@@ -130,24 +124,48 @@ func place_card(footprint: Rect2, art: String, height: = 0.09, tint: = Color.WHI
 		Motion.tween(card).tween_property(card, "position", destination, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	return card
 
-func stock_size(center: Vector3) -> Vector2:
-	var face := center + Vector3.UP * TileStock.FACE_Y
-	var pixel: Vector2 = table.cam.unproject_position(face)
-	return plane_rect(Layout.rect(pixel, stock_footprint), face.y).span
+# One inclined plane for the fan. Rotate the fan first in its own plane,
+# then lean the entire row toward the lens. Raising the pivot keeps its
+# bottom corners out of the table without moving the printed screen anchors.
+func hand_basis(yaw: float) -> Basis:
+	var pitch := Vector3.UP.angle_to(table.cam.global_basis.z) * hand_facing
+	return Basis(Vector3.RIGHT,pitch) * Basis(Vector3.UP,yaw)
 
-func _card_pose(rect: Rect2, height: float) -> Dictionary:
-	if stock_footprint != Vector2.ZERO and rect.size.is_equal_approx(stock_footprint):
-		var center: Vector3 = table._project(rect.get_center(), Layout.PAPER_Y)
-		if is_equal_approx(height, Layout.CONTACT_Y + Layout.MAT_THICKNESS):
-			# In perspective the middle of the projected print is slightly
-			# nearer than the projection of the mesh origin.
-			var half := Vector2.DOWN * stock_footprint.y * 0.5
-			var north: Vector3 = table._project(rect.get_center() - half, height + TileStock.FACE_Y)
-			var south: Vector3 = table._project(rect.get_center() + half, height + TileStock.FACE_Y)
-			center = (north + south) * 0.5
-		center.y = height
-		return {"origin":center, "span":stock_size(center)}
-	return plane_rect(rect, height)
+func hand_pose(flat: Transform3D, yaw: float, anchor_y := INF, layer := 0.) -> Transform3D:
+	var cam: Camera3D = table.cam
+	var basis := hand_basis(yaw)
+	var size := flat.basis.get_scale()
+	var pixel := cam.unproject_position(flat.origin)
+	var pivot: Vector3 = table._project(Vector2(pixel.x, pixel.y if is_inf(anchor_y) else anchor_y),flat.origin.y-layer)
+	var rise := Stock.FACE_SIZE.y * size.z * 0.70 * absf(basis.y.z)
+	# Scale the distance to the reference fan about the lens. Every point
+	# keeps its projected position, while actual stock stays the same size.
+	var physical := stock_scale()
+	var ratio := physical.x / size.x
+	var centre := cam.global_position.lerp(pivot + Vector3.UP * rise,ratio)
+	var plane := Plane(basis.y, centre + basis.y*layer)
+	var point: Vector3 = plane.intersects_ray(cam.project_ray_origin(pixel),cam.project_ray_normal(pixel))
+	return Transform3D(basis * Basis.from_scale(physical),point)
+
+func stock_scale() -> Vector3:
+	return Vector3(Layout.WORLD_CARD.x / Stock.FACE_SIZE.x, 1.0, Layout.WORLD_CARD.y / Stock.FACE_SIZE.y)
+
+# All enlarged copies in a row use the same reference depth. Never stretch
+# a print independently on X and Z to compensate for the angle of the lens.
+func enlarged_span(rect: Rect2) -> Vector2:
+	var center := get_viewport().get_visible_rect().size * 0.5
+	var width: float = plane_rect(Layout.rect(center,rect.size),Layout.PAPER_Y).span.x
+	return Layout.WORLD_CARD * (width / Layout.WORLD_CARD.x)
+
+func _card_pose(rect: Rect2, height: float, enlarged := false) -> Dictionary:
+	if stock_footprint == Vector2.ZERO: return plane_rect(rect, height)
+	if enlarged:
+		return {"origin":table._project(rect.get_center(),height), "span":enlarged_span(rect)}
+	# Stacks grow vertically from the paper. An elevated source such as a
+	# hand or tray instead specifies its own screen anchor at that height.
+	var center: Vector3 = table._project(rect.get_center(),Layout.PAPER_Y if rect.size.is_equal_approx(stock_footprint) else height)
+	center.y = height
+	return {"origin":center, "span":Layout.WORLD_CARD}
 
 func plane_rect(rect: Rect2, height: float) -> Dictionary:
 	var origin: Vector3 = table._project(rect.get_center(), height)
@@ -179,14 +197,20 @@ func tint_face(card: MeshInstance3D, side: int, tint: Color) -> void :
 	ink.set_shader_parameter("print_tint", tint)
 	card.set_surface_override_material(side, ink)
 
-func fly_order(card: MeshInstance3D, destination: Rect2, height: float, flip: bool, tint: Color, yaw := 0.0) -> void :
-	if flip:
-		tint_face(card, 1, tint)
-		if stock_footprint != Vector2.ZERO:
-			height -= TileStock.CARD_THICKNESS - Stock.CARD_THICKNESS
+func fly_order(card: MeshInstance3D, destination: Rect2, height: float, flip: bool, yaw := 0.0) -> void :
+	if flip and stock_footprint != Vector2.ZERO:
+		TileStock.flatten(card)
+		height -= TileStock.CARD_THICKNESS - Stock.CARD_THICKNESS
 	var travel: float = table.cam.unproject_position(card.global_position).distance_to(destination.get_center())
 	var reach := clampf(travel / maxf(destination.size.y * 3.0, 1.0), 0.0, 1.0)
-	var duration := lerpf(0.46, 0.61, reach) if flip else 0.50
+	var duration: float = (lerpf(0.46,0.61,reach) if flip else 0.50) * table.tuning.flight_time
+	var flip_start := 0.0
+	var flip_duration := 0.0
+	if stock_footprint != Vector2.ZERO:
+		duration = (Feel.values.order_flight_ms + reach*Feel.values.order_distance_ms)*0.001
+		if flip:
+			flip_start = Feel.values.order_flip_delay_ms*0.001
+			flip_duration = Feel.values.order_flip_ms*0.001
 	# A card released above the stack needs less extra lift than a card
 	# flying from the hand. Protect the turning edge throughout the flip.
 	var arc := maxf(0.38, card.scale.x * Stock.FACE_SIZE.x * 0.55 - maxf(0, card.position.y - height) * 0.55) if flip else 0.65
@@ -194,7 +218,7 @@ func fly_order(card: MeshInstance3D, destination: Rect2, height: float, flip: bo
 	var pose := _card_pose(destination, height)
 	var scale_to := Vector3(pose.span.x / Stock.FACE_SIZE.x, 1.0, pose.span.y / Stock.FACE_SIZE.y)
 	var goal := Transform3D(Basis(Vector3.UP,yaw) * Basis.from_scale(scale_to), pose.origin)
-	preload("res://map/card_flight.gd").play(flight,card,card.global_transform,goal,duration * table.tuning.flight_time,arc,flip)
+	preload("res://map/card_flight.gd").play(flight,card,card.global_transform,goal,duration,arc,flip,false,0.0,flip_start,flip_duration)
 	await flight.finished
 
 func turn_card(card: MeshInstance3D, facing: Quaternion, lift: = 0.0) -> void :

@@ -22,6 +22,7 @@ theme/custom="res://oasis_theme.tres"
 
 [rendering]
 anti_aliasing/quality/msaa_3d=2
+rendering_device/vsync/frame_queue_size.windows=3
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.oasis_playtest="forward_plus"
 renderer/rendering_method.mobile="gl_compatibility"
@@ -29,6 +30,104 @@ textures/default_filters/use_nearest_mipmap_filter=false
 environment/defaults/default_clear_color=Color(0.09,0.075,0.052,1)
 
 [shader_globals]
+oasis_case_finish={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+oasis_linen_detail={
+"type": "vec2",
+"value": Vector2(1, 1)
+}
+oasis_card_direction={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+oasis_card_window={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_furl={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 0)
+}
+oasis_paper_detail={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_wood_detail={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_rug_detail={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+
+oasis_polish={
+"type": "vec3",
+"value": Vector3(1, 0, 1)
+}
+oasis_depth_tests={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_surface_marks={
+"type": "vec3",
+"value": Vector3(0.4, 1, 1)
+}
+oasis_scratch_detail={
+"type": "vec2",
+"value": Vector2(1, 1)
+}
+oasis_scratches={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+oasis_battle_finish={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+oasis_battle_detail={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 12)
+}
+oasis_wear={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_finish={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 1)
+}
+
+oasis_brass_env={
+"type": "vec4",
+"value": Vector4(0, 1, 0, 1)
+}
+oasis_brass_finish={
+"type": "vec4",
+"value": Vector4(1, 0, 1, 1)
+}
+oasis_brass_turn={
+"type": "vec2",
+"value": Vector2(1, 0)
+}
+oasis_brass_window={
+"type": "vec4",
+"value": Vector4(0, 0, 1, 0)
+}
+oasis_tent={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+oasis_sun_slope={
+"type": "vec2",
+"value": Vector2(0, 0)
+}
+oasis_contact={
+"type": "vec4",
+"value": Vector4(1, 1, 1, 0)
+}
 
 oasis_satin={
 "type": "float",
