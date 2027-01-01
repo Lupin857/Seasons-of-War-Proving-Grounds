@@ -1,0 +1,69 @@
+name: Oasis playtest
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/playtest.yml'
+      - 'tools/release/**'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'release' || startsWith(github.event.release.tag_name, 'playtest-')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2022
+            platform: Windows
+          - runner: macos-15
+            platform: macOS
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Godot and release templates
+        shell: pwsh
+        run: ./tools/release/install.ps1
+      - name: Stage, export and smoke test
+        run: node tools/release/build.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oasis-${{ matrix.platform }}
+          path: dist/Oasis-*.zip
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'release' && startsWith(github.event.release.tag_name, 'playtest-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Oasis-*
+          merge-multiple: true
+      - name: Attach both verified packages to the published playtest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          files=(Oasis-Windows-*.zip Oasis-macOS-*.zip)
+          [[ ${#files[@]} == 2 ]]
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > Oasis-SHA256.txt
+          gh release upload "$TAG" "${files[@]}" Oasis-SHA256.txt --repo "$GITHUB_REPOSITORY"
