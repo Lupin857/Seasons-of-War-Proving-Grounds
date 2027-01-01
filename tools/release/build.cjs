@@ -1,0 +1,62 @@
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const root = path.resolve(__dirname, '../..');
+const mac = process.platform === 'darwin';
+assert(mac ? process.arch === 'arm64' : process.platform === 'win32' && process.arch === 'x64');
+const engine = process.env.GODOT;
+assert(engine && path.isAbsolute(engine));
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'oasis-release-'));
+const project = path.join(work,'godot');
+const output = path.join(work,'package');
+const dist = path.join(root,'dist');
+const native = fs.existsSync(path.join(root,'native/map'));
+const mode = native ? 'Native' : 'Reference';
+const label = 'Oasis-' + (mac ? 'macOS-arm64-' : 'Windows-x64-') + mode;
+const archive = path.join(dist,label+'.zip');
+const app = path.join(output,'Oasis.app');
+const exe = mac ? path.join(app,'Contents/MacOS/Oasis') : path.join(output,'Oasis.exe');
+function run(bin,args,cwd=work) {
+  execFileSync(bin,args,{cwd,stdio:'inherit',windowsHide:true,timeout:600000});
+}
+function godot(binary,args,name) {
+  const log = path.join(work,name+'.log');
+  run(binary,['--headless','--log-file',log,...args],binary===engine ? project : output);
+  const data = fs.readFileSync(log,'utf8');
+  assert.match(data,/Godot Engine v4\.6\.2/);
+  assert.doesNotMatch(data,/SCRIPT ERROR:|^ERROR:|Failed to load extension/im);
+}
+console.log('Building '+label);
+fs.mkdirSync(output);
+fs.mkdirSync(dist,{recursive:true});
+assert(!fs.existsSync(archive),'Use a fresh output directory');
+fs.cpSync(path.join(root,'godot'),project,{recursive:true,filter:file=>{
+  if (['.godot','.git','.playtest','export_credentials.cfg'].includes(path.basename(file))) return false;
+  assert(!fs.lstatSync(file).isSymbolicLink(),file);
+  return true;
+}});
+if (native) run(process.execPath,[path.join(__dirname,'native.cjs'),engine,project],root);
+else assert(!fs.existsSync(path.join(root,'tools/native-bridge/player.patch')), 'Incomplete native sources');
+const presetFile = path.join(project,'export_presets.cfg');
+const preset = fs.readFileSync(presetFile,'utf8').replace(/\r\n/g,'\n')
+  .split(/(?=^\[preset\.\d+\]$)/m).find(p=>p.includes('name="Map Playtest"'));
+assert(preset && preset.includes('custom_features="oasis_playtest"'));
+if (mac) {
+  const common = preset.split(/^\[preset\.\d+\.options\]/m)[0]
+    .replace(/^\[preset\.\d+\]/,'[preset.0]').replace('platform="Windows Desktop"','platform="macOS"')
+    .replace(/^export_path=.*$/m,'export_path=""').replace(',rival/*.exe','');
+  fs.writeFileSync(presetFile,common+'[preset.0.options]\napplication/bundle_identifier="com.lupin857.oasis.playtest"\napplication/architecture="arm64"\ncodesign/codesign=1\n');
+}
+godot(engine,['--import'],'import');
+godot(engine,['--export-release','Map Playtest',mac ? app : exe],'export');
+assert(fs.statSync(exe).size>0);
+if (native) assert(fs.existsSync(mac ? path.join(app,'Contents/Frameworks/libbridge.dylib') : path.join(output,'bridge.dll')));
+if (mac) run('codesign',['--verify','--deep','--strict',app]);
+godot(exe,['--quit-after','12'],'launch');
+if (mac) run('ditto',['-c','-k','--keepParent',app,archive]);
+else run('7z',['a','-tzip',archive,'*'],output);
+assert(fs.statSync(archive).size>0);
+console.log('Packaged '+archive);
