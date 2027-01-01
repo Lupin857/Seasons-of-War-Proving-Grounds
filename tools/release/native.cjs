@@ -57,6 +57,8 @@ for (const dir of [abi,fixture]) {
   write(join(dir,'project.godot'), 'config_version=5\n[application]\nconfig/name="Oasis Native Diagnostics"\n');
   for (const folder of ['', 'map', 'tests']) {
     for (const file of fs.readdirSync(join(stage,folder))) {
+      // The old shop has its own rival_test.gd. Only Map fixtures belong here.
+      if (folder === 'tests' && !file.startsWith('map_')) continue;
       if (/\.(gd|json)$/.test(file)) copy(join(stage,folder,file),join(dir,folder,file));
     }
   }

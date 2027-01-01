@@ -59,7 +59,12 @@ if (mac) {
 }
 // Godot loads the custom theme before importing its font on a clean checkout.
 const config = path.join(project,'project.godot');
-const settings = fs.readFileSync(config,'utf8');
+let settings = fs.readFileSync(config,'utf8');
+if (mac) {
+  const key = 'textures/vram_compression/import_etc2_astc';
+  settings = settings.replace(/^textures\/vram_compression\/import_etc2_astc=.*$/m,'')
+    + '\n[rendering]\n'+key+'=true\n';
+}
 fs.writeFileSync(config,settings.replace(/^theme\/custom=.*$/m,''));
 try { godot(engine,['--import'],'import'); }
 finally { fs.writeFileSync(config,settings); }
