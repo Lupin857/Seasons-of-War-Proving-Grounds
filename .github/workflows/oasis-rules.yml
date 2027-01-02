@@ -1,0 +1,90 @@
+name: Oasis | Rules Experiment
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        type: choice
+        description: Games per version (1000 means 2000 total)
+        options: ['16', '128', '512', '1000', '2000']
+        default: '1000'
+      seed:
+        type: number
+        description: First deal (0 for a fresh batch)
+        default: 0
+      rule:
+        type: choice
+        description: Change one setting against the checked-out baseline
+        options: [opening_water, target, price]
+      value:
+        type: number
+        description: New Water (0–12), VP goal (5–20) or purchase price (1–9)
+        default: 3
+        required: true
+      card:
+        type: string
+        description: Exact card name for price only
+        default: Moisture Harvester
+
+permissions:
+  contents: read
+env:
+  STUDY: rules
+  GAMES: ${{ inputs.games }}
+  FIRST: ${{ inputs.seed }}
+  CHALLENGER: ${{ inputs.challenger }}
+  RULE: ${{ inputs.rule }}
+  VALUE: ${{ inputs.value }}
+  CARD: ${{ inputs.card }}
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /tools/simulation/
+            /tools/native-strength/balance.cpp
+            /tools/native-map-catalog.cjs
+            /tools/native-combat.cjs
+            /native/
+            /godot/map_catalog.json
+            /godot/catalog.json
+            /godot/map/catalog.gd
+      - run: python3 tools/simulation/study.py simulate ${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: part-${{ matrix.shard }}
+          path: parts/*.gz
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+  report:
+    needs: simulate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/simulation
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: part-*
+          merge-multiple: true
+          path: parts
+      - run: python3 tools/simulation/study.py report
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oasis-rules-${{ github.run_id }}
+          path: |
+            results/
+            parts/*.gz
+          retention-days: 7
+          if-no-files-found: error
+          overwrite: true
